@@ -1,0 +1,446 @@
+"""
+Erzeugt das Caller-Paket fuer den Dart-Scorer mit ElevenLabs (Modell Eleven v3).
+Alles landet im Ordner sounds/caller und wird danach ohne Internet abgespielt.
+
+Einmalig den API-Key sicher speichern (Eingabe bleibt unsichtbar):
+    python3.13 ansagen_erzeugen.py --key-speichern
+
+Danach:
+    python3.13 ansagen_erzeugen.py --stimmen                        # Stimmen anzeigen
+    python3.13 ansagen_erzeugen.py --stimme "Caller" --probe          # Probe anhoeren
+    python3.13 ansagen_erzeugen.py --stimme "Caller" --namen Vincent Max   # alles erzeugen
+    python3.13 ansagen_erzeugen.py --stimme "Caller" --probe 180      # 180-Varianten erzeugen + anhoeren
+    python3.13 ansagen_erzeugen.py --stimme "Caller" --neu 180        # nur die 180 neu erzeugen
+    python3.13 ansagen_erzeugen.py --mc "MC" --probe                  # Master of Ceremonies testen
+    python3.13 ansagen_erzeugen.py --mc "MC" --namen Vincent Max      # MC-Ansagen erzeugen
+    python3.13 ansagen_erzeugen.py --mc "MC" --profis                 # alle Profi-Vorstellungen auf einmal
+
+Fertige Dateien werden uebersprungen. Neue Spielernamen erzeugt die App spaeter automatisch.
+"""
+import getpass
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+API = "https://api.elevenlabs.io/v1"
+HIER = os.path.dirname(os.path.abspath(__file__))
+SOUNDS = os.path.join(HIER, "sounds")
+CALLER = os.path.join(SOUNDS, "caller")
+KEYDATEI = os.path.join(HIER, ".elevenlabs_key")
+STIMMDATEI = os.path.join(CALLER, "stimme.json")
+MC = os.path.join(SOUNDS, "mc")
+MC_STIMMDATEI = os.path.join(MC, "stimme.json")
+
+MC_SAETZE = {
+    "welcome": ["[booming arena announcer, building hype] Ladies and gentlemen... please welcome to the stage...",
+                "[excited, hyping up the crowd] Making the walk to the oche... put your hands together for...",
+                "[theatrical, big build-up] And now, ladies and gentlemen... are you ready? Here comes..."],
+    # Wie beim echten WM-Finale im Ally Pally, bevor die Finalisten einlaufen
+    "finale": ["[slow, dramatic, building huge anticipation] Thirty-two players came... only two remain. "
+               "[booming arena announcer] Ladies and gentlemen... it's time to meet our finalists!"],
+}
+
+# ------------------------------------------------------------ Zahlen
+EINER = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+         "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+ZEHNER = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+ANZAHL_WORT = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+               "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+               "twenty", "twenty-one"]
+
+
+def zahl_wort(n):
+    if n < 20:
+        return EINER[n]
+    if n < 100:
+        z, e = divmod(n, 10)
+        return ZEHNER[z] + ("" if e == 0 else "-" + EINER[e])
+    h, r = divmod(n, 100)
+    return EINER[h] + " hundred" + ("" if r == 0 else " and " + zahl_wort(r))
+
+
+# Die 180 als ein zusammenhaengender, leicht gesungener Ruf (ohne Pausen zwischen den Woertern)
+TEXTE_180 = [
+    "[shouts] One hundred and eightyyyy!",
+    "[shouts, singing it out in one smooth breath] Oooone hundred and eiiightyyyy!",
+    "[loud, sung in one long flowing phrase, voice lifting on and] Ooone hundred and eiiiiighty!",
+    "[shouts excitedly, one continuous phrase] Oone hundred aand eiiightyyy!",
+]
+
+UNMOEGLICH = {163, 166, 169, 172, 173, 175, 176, 178, 179}
+# Restwerte, die man mit 3 Darts und Double-Out checken kann
+CHECKBAR = [n for n in range(2, 171) if n not in (159, 162, 163, 165, 166, 168, 169)]
+
+
+def gross(t):
+    return t[0].upper() + t[1:]
+
+
+# ------------------------------------------------------------ Was erzeugt wird
+def paket():
+    """Liste von (Dateiname, Text, Stabilitaet). Stabilitaet 0.0 = sehr ausdrucksstark, 0.5 = natuerlich."""
+    p = []
+    for n in range(1, 181):
+        if n in UNMOEGLICH:
+            continue
+        w = gross(zahl_wort(n))
+        if n == 180:
+            p += [(f"scores/180/v{i}", t, 0.0) for i, t in enumerate(TEXTE_180, 1)]
+        elif n >= 140:
+            p.append((f"scores/{n}/v1", f"[shouts excitedly] {w}!", 0.0))
+        elif n >= 100:
+            p.append((f"scores/{n}/v1", f"[excited] {w}!", 0.5))
+        elif n >= 60:
+            p.append((f"scores/{n}/v1", f"[confident] {w}!", 0.5))
+        else:
+            p.append((f"scores/{n}/v1", f"[matter-of-fact] {w}.", 0.5))
+    for n in CHECKBAR:
+        p.append((f"require/{n}", f"[calm, clear] You require {zahl_wort(n)}.", 0.5))
+    saetze = {
+        "no_score": ["[firmly] No score!", "[flatly] No score."],
+        "game_on": ["[loud, energetic] Game on!", "[booming] Game... ON!"],
+        "game_shot_leg": ["[excited] Game shot, and the leg!", "[loud] Game shot... and the leg!"],
+        "game_shot_set": ["[shouts] Game shot, and the set!", "[very excited] Game shot... and the SET!"],
+        "game_shot_match": ["[shouting with huge excitement] Game shot, and the MATCH!",
+                            "[triumphant, booming] Game shot... and the MATCH!"],
+        "to_throw_first": ["[calm, announcing] to throw first.", "[clear] to throw first."],
+        "to_throw_first_game_on": ["[announcing] to throw first. [loud, energetic] Game on!"],
+        "final": ["[booming, theatrical, building huge excitement] Ladies and gentlemen... this is the FINAL!"],
+        "semifinal": ["[booming, theatrical] Ladies and gentlemen... this is the semi-final!"],
+        "quarterfinal": ["[booming] Ladies and gentlemen... this is the quarter-final!"],
+    }
+    for name, texte in saetze.items():
+        for i, t in enumerate(texte, 1):
+            p.append((f"saetze/{name}/v{i}", t, 0.0 if "MATCH" in t or "SET" in t or "ON!" in t else 0.5))
+    for fmt, fwort in (("best", "the best of"), ("first", "first to")):
+        for einheit in ("legs", "sets"):
+            for n in range(1, 22):
+                if fmt == "best" and n % 2 == 0:
+                    continue
+                wort = einheit[:-1] if n == 1 else einheit
+                p.append((f"intro/{fmt}_{n}_{einheit}",
+                          f"[booming, theatrical] Ladies and gentlemen... this is {fwort} {ANZAHL_WORT[n]} {wort}!", 0.5))
+    return p
+
+
+EFFEKTE = {
+    "effekte/checkout": ("Short excited crowd cheer and applause in a darts arena after a checkout", 4),
+    "effekte/set": ("Big darts arena crowd roar with loud applause and whistles, celebratory", 6),
+    "effekte/match": ("Huge arena celebration, crowd roaring, applause and cheering, triumphant victory moment", 8),
+    "effekte/180": ("Darts arena crowd erupting in a loud excited cheer", 4),
+}
+
+
+# ------------------------------------------------------------ API
+class ApiFehler(Exception):
+    def __init__(self, code, text):
+        super().__init__(f"{code}: {text}")
+        self.code, self.text = code, text
+
+
+def schluessel():
+    k = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+    if not k and os.path.exists(KEYDATEI):
+        k = open(KEYDATEI).read().strip()
+    return k
+
+
+def anfrage(pfad, daten=None):
+    k = schluessel()
+    if not k:
+        raise ApiFehler(0, "Kein API-Key. Bitte zuerst: python3.13 ansagen_erzeugen.py --key-speichern")
+    req = urllib.request.Request(API + pfad, method="POST" if daten is not None else "GET")
+    req.add_header("xi-api-key", k)
+    if daten is not None:
+        req.add_header("Content-Type", "application/json")
+        req.data = json.dumps(daten).encode("utf-8")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return r.read(), r.headers.get("character-cost")
+    except urllib.error.HTTPError as e:
+        raise ApiFehler(e.code, e.read().decode("utf-8", "ignore")[:400])
+
+
+def stimmen():
+    daten, _ = anfrage("/voices")
+    return json.loads(daten).get("voices", [])
+
+
+def stimme_finden(name):
+    alle = stimmen()
+    for v in alle:
+        if v.get("name", "").lower() == name.lower() or v.get("voice_id") == name:
+            return v["voice_id"]
+    for v in alle:
+        if name.lower() in v.get("name", "").lower():
+            return v["voice_id"]
+    raise ApiFehler(404, f'Stimme "{name}" nicht gefunden. Liste mit --stimmen.')
+
+
+def gespeicherte_stimme(datei=None):
+    datei = datei or STIMMDATEI
+    if os.path.exists(datei):
+        return json.load(open(datei)).get("voice_id")
+    return None
+
+
+def speichern(datei, audio):
+    os.makedirs(os.path.dirname(datei), exist_ok=True)
+    with open(datei, "wb") as f:
+        f.write(audio)
+
+
+def sprechen(voice_id, text, datei, stabilitaet=0.5):
+    """Erzeugt Sprache mit Eleven v3. Klappt v3 nicht, wird das aeltere Modell ohne Regieanweisungen genutzt."""
+    try:
+        audio, kosten = anfrage(f"/text-to-speech/{voice_id}?output_format=mp3_44100_128", {
+            "text": text, "model_id": "eleven_v3", "voice_settings": {"stability": stabilitaet}})
+    except ApiFehler as e:
+        if e.code in (0, 401, 429) or "quota" in e.text.lower():
+            raise
+        ohne_tags = re.sub(r"\[[^\]]*\]\s*", "", text)
+        audio, kosten = anfrage(f"/text-to-speech/{voice_id}?output_format=mp3_44100_128", {
+            "text": ohne_tags, "model_id": "eleven_multilingual_v2",
+            "voice_settings": {"stability": 0.35, "similarity_boost": 0.8, "style": 0.6}})
+    speichern(datei, audio)
+    return kosten
+
+
+def mc_datei(name, spitzname="", intro=None):
+    schluessel = name + ("__" + spitzname if spitzname else "")
+    if intro:
+        import hashlib
+        text = json.dumps(intro, sort_keys=True) if isinstance(intro, dict) else intro
+        schluessel += "__" + hashlib.md5(text.encode("utf-8")).hexdigest()[:6]
+    return name_datei(schluessel)
+
+
+def mc_name(name, spitzname=""):
+    """Wie beim echten MC: Vorname, Spitzname, Nachname ("Luke... The Nuke... Littler!").
+    Bei nur einem Namen: Spitzname, dann Name."""
+    teile = name.strip().split(" ", 1)
+    if spitzname and len(teile) == 2:
+        return f"{teile[0]}... {spitzname}... {teile[1]}!"
+    if spitzname:
+        return f"{spitzname}... {name}!"
+    return f"{name}!"
+
+
+def mc_text(name, spitzname="", intro=None):
+    if isinstance(intro, dict):              # eigener Namensaufruf, z. B. "Rapid... Ricky Evans!"
+        return (f"[booming arena announcer, building huge hype, slow and dramatic] Ladies and gentlemen... "
+                f"{intro.get('intro', '')}... [shouting the name, long and stretched out] {intro.get('name', name)}")
+    if intro:
+        return (f"[booming arena announcer, building huge hype, slow and dramatic] Ladies and gentlemen... "
+                f"{intro}... [shouting the name, long and stretched out] {mc_name(name, spitzname)}")
+    if spitzname:
+        return f"[building up, then shouting like a boxing ring announcer] {mc_name(name, spitzname)}"
+    return MC_NAME.format(name=name)
+
+
+def mc_satz_sicherstellen(key):
+    """Erzeugt einen festen MC-Satz (z. B. "finale"), falls er noch fehlt. True, wenn er bereitliegt."""
+    mc = gespeicherte_stimme(MC_STIMMDATEI)
+    if not mc:
+        return False
+    ok = True
+    for i, t in enumerate(MC_SAETZE.get(key, []), 1):
+        datei = os.path.join(MC, "saetze", key, f"v{i}.mp3")
+        if not os.path.exists(datei):
+            try:
+                os.makedirs(os.path.dirname(datei), exist_ok=True)
+                sprechen(mc, t, datei, 0.0)
+            except Exception as e:
+                print("MC-Satz konnte nicht erzeugt werden:", e)
+                ok = False
+    return ok
+
+
+def mc_intro(name):
+    """Vorstellungstext fuer einen Profi aus mc_intros.json (oder None)."""
+    try:
+        d = json.load(open(os.path.join(HIER, "mc_intros.json"), encoding="utf-8"))
+        return d["intros"].get(name)
+    except Exception:
+        return None
+
+
+def name_erzeugen(name, voice_id=None, spitzname="", intro=None):
+    """Wird auch von der App genutzt, um neue Spielernamen automatisch zu erzeugen
+    (fuer den Caller und, falls eingerichtet, fuer den Master of Ceremonies)."""
+    vid = voice_id or gespeicherte_stimme()
+    if vid:
+        datei = os.path.join(CALLER, "namen", name_datei(name) + ".mp3")
+        if not os.path.exists(datei):
+            sprechen(vid, f"[clear, announcing] {name},", datei, 0.5)
+    mc = gespeicherte_stimme(MC_STIMMDATEI)
+    if mc:
+        datei = os.path.join(MC, "namen", mc_datei(name, spitzname, intro) + ".mp3")
+        if not os.path.exists(datei):
+            sprechen(mc, mc_text(name, spitzname, intro), datei, 0.0)
+            print(f"MC-Ansage erzeugt: {spitzname + ' … ' if spitzname else ''}{name}")
+    elif spitzname:
+        print("Spitzname kann nicht angesagt werden: Es ist noch keine MC-Stimme eingerichtet.\n"
+              "  Einmalig ausfuehren:  python3.13 ansagen_erzeugen.py --mc \"MC\" --probe")
+    return bool(vid)
+
+
+MC_NAME = "[shouting the name like a boxing ring announcer, long and stretched out] {name}!"
+
+
+def name_datei(name):
+    return re.sub(r"[^a-z0-9äöüß_-]", "_", name.strip().lower())
+
+
+def effekt(text, dauer, datei):
+    audio, kosten = anfrage("/sound-generation", {"text": text, "duration_seconds": dauer, "prompt_influence": 0.5})
+    speichern(datei, audio)
+    return kosten
+
+
+def abspielen(datei):
+    if sys.platform == "darwin":
+        subprocess.run(["afplay", datei])
+
+
+# ------------------------------------------------------------ Hauptprogramm
+def main():
+    args = sys.argv[1:]
+    if not args or "-h" in args or "--hilfe" in args:
+        print(__doc__)
+        return
+    try:
+        ausfuehren(args)
+    except ApiFehler as e:
+        if "quota of" in e.text and "API key" in e.text:
+            sys.exit("Das Credit-Limit des API-Keys ist erreicht (nicht unbedingt dein ElevenLabs-Guthaben).\n"
+                     "ElevenLabs -> Developers -> API Keys -> Key 'Dart-Scorer' bearbeiten -> Credit-Limit erhoehen\n"
+                     "oder entfernen. Alternativ neuen Key anlegen und mit --key-speichern hinterlegen.")
+        if e.code == 401:
+            sys.exit("API-Key abgelehnt. Mit --key-speichern einen gueltigen Key (beginnt mit sk_) hinterlegen.\n" + e.text)
+        if e.code == 429 or "quota" in e.text.lower():
+            sys.exit("Credits aufgebraucht oder zu viele Anfragen. Spaeter einfach nochmal starten.\n" + e.text)
+        sys.exit(f"Fehler von ElevenLabs ({e.code}):\n{e.text}")
+
+
+def ausfuehren(args):
+    if "--key-speichern" in args:
+        k = getpass.getpass("API-Key einfuegen (bleibt unsichtbar) und Enter druecken: ").strip()
+        if not k.startswith("sk_"):
+            sys.exit("Das sieht nicht wie ein API-Key aus (der beginnt mit sk_).")
+        with open(KEYDATEI, "w") as f:
+            f.write(k)
+        os.chmod(KEYDATEI, 0o600)
+        print("Key gespeichert. Er liegt nur auf deinem Mac in", KEYDATEI)
+        return
+    if "--stimmen" in args:
+        for v in stimmen():
+            print("-", v.get("name"))
+        return
+    if "--mc" in args:
+        mc_name = args[args.index("--mc") + 1]
+        mc_vid = stimme_finden(mc_name)
+        os.makedirs(MC, exist_ok=True)
+        json.dump({"name": mc_name, "voice_id": mc_vid}, open(MC_STIMMDATEI, "w"))
+        auftraege = []
+        for key, texte in MC_SAETZE.items():
+            for i, t in enumerate(texte, 1):
+                auftraege.append((os.path.join(MC, "saetze", key, f"v{i}.mp3"), t))
+        namen = []
+        if "--namen" in args:
+            for n in args[args.index("--namen") + 1:]:
+                if n.startswith("--"):
+                    break
+                namen.append(n)
+        for n in namen:
+            auftraege.append((os.path.join(MC, "namen", name_datei(n) + ".mp3"), MC_NAME.format(name=n)))
+        if "--profis" in args:
+            import wm as _wm
+            for pr in _wm.profis(True):
+                it = mc_intro(pr["name"])
+                auftraege.append((os.path.join(MC, "namen", mc_datei(pr["name"], pr.get("spitzname", ""), it) + ".mp3"),
+                                  mc_text(pr["name"], pr.get("spitzname", ""), it)))
+        if "--probe" in args:
+            datei = os.path.join(MC, "probe.mp3")
+            sprechen(mc_vid, MC_SAETZE["welcome"][0] + " " + MC_NAME.format(name=namen[0] if namen else "Vincent"), datei, 0.0)
+            abspielen(datei)
+            return
+        offen = [a for a in auftraege if not os.path.exists(a[0])]
+        for i, (datei, t) in enumerate(offen, 1):
+            sprechen(mc_vid, t, datei, 0.0)
+            print(f"[{i}/{len(offen)}] {os.path.relpath(datei, SOUNDS)}")
+        print("MC fertig. Neue Namen erzeugt die App ab jetzt auch fuer den MC automatisch.")
+        return
+    if "--stimme" not in args:
+        sys.exit('Bitte eine Stimme angeben, z. B. --stimme "Caller"')
+    name = args[args.index("--stimme") + 1]
+    vid = stimme_finden(name)
+    os.makedirs(CALLER, exist_ok=True)
+    json.dump({"name": name, "voice_id": vid}, open(STIMMDATEI, "w"))
+
+    if "--probe" in args and args[args.index("--probe") + 1:args.index("--probe") + 2] == ["180"]:
+        ordner = os.path.join(CALLER, "scores", "180")
+        os.makedirs(ordner, exist_ok=True)
+        for f in os.listdir(ordner):
+            os.remove(os.path.join(ordner, f))
+        for i, t in enumerate(TEXTE_180, 1):
+            datei = os.path.join(ordner, f"v{i}.mp3")
+            sprechen(vid, t, datei, 0.0)
+            print(f"Variante {i}")
+            abspielen(datei)
+        print("\nAlle Varianten liegen in sounds/caller/scores/180 (v1.mp3 ... v4.mp3).")
+        print("Nicht gefallen? Einzelne Datei dort loeschen, oder alle neu: --probe 180")
+        return
+
+    if "--probe" in args:
+        for i, (t, s) in enumerate([("[booming, theatrical] Ladies and gentlemen... this is the best of five legs!", 0.5),
+                                     ("[shouts] One hundred and eightyyyy!", 0.0),
+                                     ("[calm, clear] You require one hundred and thirty-five.", 0.5),
+                                     ("[excited] Game shot, and the leg!", 0.5)]):
+            datei = os.path.join(CALLER, f"probe_{i}.mp3")
+            sprechen(vid, t, datei, s)
+            print("Probe:", re.sub(r"\[[^\]]*\]\s*", "", t))
+            abspielen(datei)
+        return
+
+    if "--neu" in args:
+        was = args[args.index("--neu") + 1]
+        ziel = {"180": "scores/180", "scores": "scores", "require": "require", "saetze": "saetze",
+                "intro": "intro", "alles": ""}.get(was)
+        if ziel is None:
+            sys.exit("--neu kennt: 180, scores, require, saetze, intro, alles")
+        import shutil
+        pfad = os.path.join(CALLER, ziel)
+        for eintrag in os.listdir(pfad) if os.path.isdir(pfad) else []:
+            if eintrag == "stimme.json":
+                continue
+            v = os.path.join(pfad, eintrag)
+            shutil.rmtree(v) if os.path.isdir(v) else os.remove(v)
+        print(f"Alte Dateien in '{was}' geloescht, werden neu erzeugt.")
+
+    auftraege = [(os.path.join(CALLER, d + ".mp3"), "sprache", t, s) for d, t, s in paket()]
+    if "--namen" in args:
+        for n in args[args.index("--namen") + 1:]:
+            if n.startswith("--"):
+                break
+            auftraege.append((os.path.join(CALLER, "namen", name_datei(n) + ".mp3"), "sprache",
+                              f"[clear, announcing] {n},", 0.5))
+    auftraege += [(os.path.join(SOUNDS, k + ".mp3"), "effekt", t, d) for k, (t, d) in EFFEKTE.items()]
+    offen = [a for a in auftraege if not os.path.exists(a[0])]
+    zeichen = sum(len(a[2]) for a in offen if a[1] == "sprache")
+    print(f"{len(auftraege)} Dateien insgesamt, davon {len(offen)} zu erzeugen (ca. {zeichen} Zeichen).")
+    for i, (datei, art, txt, x) in enumerate(offen, 1):
+        if art == "sprache":
+            sprechen(vid, txt, datei, x)
+        else:
+            effekt(txt, x, datei)
+        print(f"[{i}/{len(offen)}] {os.path.relpath(datei, SOUNDS)}")
+    print("\nFertig! Sounds liegen in:", SOUNDS)
+
+
+if __name__ == "__main__":
+    main()

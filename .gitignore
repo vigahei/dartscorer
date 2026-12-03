@@ -1,0 +1,19 @@
+# Alles, was auf jedem Rechner selbst entsteht, bleibt draußen:
+# Spielstände, Profile, Rekorde, Einstellungen, Kalibrierung, Stimmen-IDs …
+*.json
+# … außer den mitgelieferten Daten
+!mc_intros.json
+!walkon_songs.json
+
+# Privat: ElevenLabs-Schlüssel
+.elevenlabs_key
+
+# Erzeugte Ansagen und Kamerabilder
+sounds/
+protokoll_kameras/
+kamerabilder/
+
+# Python / macOS
+__pycache__/
+*.pyc
+.DS_Store

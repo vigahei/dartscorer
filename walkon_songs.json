@@ -1,0 +1,52 @@
+{
+  "hinweis": "Walk-on-Songs der Profis. Ueberschreibt die Songs aus wm_spieler.json, ohne deine Refrain-Einstellungen anzufassen. refrain = Sekunde, ab der der Refrain laeuft (optional). intro_modus: laufen (Anfang laeuft), schleife (Anfang wiederholt sich, bis der MC fertig ist) oder lied (eigenes Intro-Lied, dann Wechsel zum Walk-on).",
+  "songs": {
+    "Ryan Searle": {
+      "song": "Paranoid",
+      "artist": "Black Sabbath"
+    },
+    "Damon Heta": {
+      "song": "Skandal im Sperrbezirk",
+      "artist": "Spider Murphy Gang",
+      "refrain": 95
+    },
+    "Krzysztof Ratajski": {
+      "song": "Whatever You Want",
+      "artist": "Status Quo"
+    },
+    "Ryan Joyce": {
+      "song": "Tetris",
+      "artist": "Doctor Spin"
+    },
+    "Gabriel Clemens": {
+      "song": "Wonderwall",
+      "artist": "Oasis"
+    },
+    "Ricardo Pietreczko": {
+      "song": "Pokémon Theme",
+      "artist": "Jason Paige"
+    },
+    "Mensur Suljović": {
+      "song": "The Best",
+      "artist": "Tina Turner"
+    },
+    "Ritchie Edhouse": {
+      "song": "Our House",
+      "artist": "Madness"
+    },
+    "Kevin Doets": {
+      "song": "You Give Love a Bad Name",
+      "artist": "Bon Jovi"
+    },
+    "Peter Wright": {
+      "intro_modus": "lied",
+      "intro_song": "The Greatest Show",
+      "intro_artist": "Hugh Jackman"
+    },
+    "Nathan Aspinall": {
+      "intro_modus": "lied",
+      "intro_song": "Lose Yourself",
+      "intro_artist": "Eminem"
+    }
+  }
+}

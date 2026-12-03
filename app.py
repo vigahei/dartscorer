@@ -1,0 +1,1096 @@
+"""
+Dart-Scorer App
+Start:   python3.13 app.py                  (alle Ringkameras, Kalibrierung im Browser: Einstellungen > Kameras)
+         python3.13 app.py --kameras 1,2,3  (nur diese Kameras benutzen)
+         python3.13 app.py --ohne-kamera    (nur Handeingabe, z. B. zum Testen)
+         python3.13 app.py --stumm          (ohne Ansagen)
+
+Danach im Browser oeffnen:
+  Fernseher/Laptop:  http://localhost:8080
+  Handy (gleiches WLAN): die Adresse, die beim Start angezeigt wird (…/remote)
+
+"""
+import json
+import os
+import pickle
+import socket
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from ansage import Ansage
+import bot
+import musik
+import wm
+import liga
+import spielerprofile as profile_db
+from spiel import Match, dart, checkout
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+WEB = os.path.join(HIER, "web")
+PORT = 8080
+
+
+# ------------------------------------------------------------------ App-Zustand
+EINSTELLUNGEN = os.path.join(HIER, "einstellungen.json")
+REKORDE = os.path.join(HIER, "rekorde.json")
+
+
+def json_laden(pfad, standard):
+    try:
+        return json.load(open(pfad, encoding="utf-8"))
+    except Exception:
+        return standard
+
+
+def json_speichern(pfad, daten):
+    with open(pfad, "w", encoding="utf-8") as f:
+        json.dump(daten, f, ensure_ascii=False, indent=1)
+
+
+STANDARD_REFRAIN = 45        # Sekunde, an der der Refrain meist laeuft (pro Song in den Einstellungen anpassbar)
+
+
+class App:
+    def __init__(self, ansage):
+        self.lock = threading.RLock()
+        self.ansage = ansage
+        self.match = None
+        self.bildschirm = "menue"
+        self.config = None
+        self.banner = None          # z. B. {"typ": "fehlt", "text": ...}
+        self.alternative = None     # Vorschlag bei knappen Wuerfen
+        self.kamera = "Kamera wird gestartet …"
+        self.kamera_laeuft = False
+        self._aufnahme_nr = 0
+        self.version = 0
+        self.kalibrieren_angefordert = False
+        self.system = None          # MehrkameraSystem, wenn Kameras laufen
+        self.remote_url = ""
+        self.bot_pause_bis = 0.0     # Bot wartet z. B. waehrend Vorstellung/Game Shot
+        self.walkon = None           # gerade laufender Walk-on (fuer die Anzeige)
+        self.walkon_laeuft = False
+        self.walkon_abbruch = False
+        self.walkon_test = None      # Probe aus den Einstellungen: {name, phase: laden|intro|refrain}
+        self.bot_naechster = 0.0
+        self.effekt = None           # Vollbild-Effekt (180, No Score, Game Shot, Big Fish, Matchsieg)
+        self.wm = wm.laden()         # laufendes Turnier (Speicherstand) oder None
+        self.ausbullen = None        # {werfer, wuerfe:[{name,x,y,mm}], ergebnis, danach}
+        self.remotes = {}            # Handy-Fernbedienungen: Adresse -> letzter Kontakt
+        self.pause = False
+        self.endsong = False
+        self._intros = {}
+        self.einstellungen = json_laden(EINSTELLUNGEN, dict(thema="klassik", auto_thema=True))
+        self.rekorde = json_laden(REKORDE, {})
+        self.wm_match = None         # {runde, index, ids} wenn gerade ein WM-Match laeuft
+        self.liga = liga.laden()     # laufende Liga (Speicherstand) oder None
+        self.liga_match = None       # {index, ids, titel} wenn gerade ein Liga-Match laeuft
+        self.einblendung = None      # Caller-Text unten auf dem Scoreboard
+
+    def _geaendert(self):
+        self.version += 1
+
+    # ---------------------------------------------- Zustand fuer den Browser
+    def zustand(self):
+        with self.lock:
+            z = dict(version=self.version, bildschirm=self.bildschirm, config=self.config, banner=self.banner,
+                     walkon=self.walkon, walkon_test=self.walkon_test, effekt=self.effekt, einblendung=self.einblendung,
+                     wm=wm.uebersicht(self.wm) if self.wm else None, wm_match=self.wm_match,
+                     liga=liga.uebersicht(self.liga) if self.liga else None, liga_match=self.liga_match,
+                     ausbullen=self._ausbullen_zustand(), pause=self.pause, gespeichert=self._spielstand_info(),
+                     einstellungen=self.einstellungen, rekorde=self.rekorde,
+                     kameras=self._kamera_info(),
+                     handys=sum(1 for t in self.remotes.values() if time.time() - t < 6),
+                     ansagen=self.ansage.an, status=dict(
+                         caller=os.path.isdir(os.path.join(HIER, "sounds", "caller", "scores")),
+                         mc=os.path.isdir(os.path.join(HIER, "sounds", "mc", "saetze"))),
+                     alternative=self.alternative, kamera=self.kamera, remote_url=self.remote_url)
+            if self.match:
+                z["spiel"] = self.match.zustand()
+                if self.bildschirm == "ende":
+                    z["statistik"] = self.match.statistik()
+            return z
+
+    # ---------------------------------------------- Spielablauf
+    def neues_spiel(self, cfg):
+        spieler = [p for p in cfg.get("spieler", []) if isinstance(p, dict)] or [{}]
+        profis = {p["name"]: p for p in wm.profis(True)}
+        for p in spieler:
+            if p.get("profi") and p.get("name") in profis:
+                pr = profis[p["name"]]
+                p["bot_avg"] = float(p.get("bot_avg") or pr["avg"])
+                p["profil"] = wm.profil(pr)
+                p["form"] = bot.form_wuerfeln(p["profil"])
+                p.setdefault("spitzname", pr.get("spitzname", ""))
+                p.setdefault("land", pr.get("land", ""))
+                p.pop("bot", None)
+                if cfg.get("walkons_an", True) and not p.get("walkon"):
+                    p["walkon"] = self._wm_walkon(dict(name=pr["name"], mensch=False, song=pr.get("song"),
+                                                       artist=pr.get("artist", "")))
+        self.match = Match(spieler, start=cfg.get("start", 501), fmt=cfg.get("fmt", "best"),
+                           einheit=cfg.get("einheit", "legs"), anzahl=cfg.get("anzahl", 3),
+                           legs_pro_set=cfg.get("lps", 3))
+        self.config = cfg
+        self.bildschirm = "spiel"
+        self.pause = False
+        self.banner = self.alternative = None
+        m = self.match
+        self.bot_pause_bis = time.time() + 9.0
+        erster = m.spieler[m.dran]["name"]
+
+        def intro(starter):
+            if self.match is not m:      # Spiel wurde inzwischen abgebrochen
+                return
+            self.bot_pause_bis = time.time() + 9.0
+            runde = self.wm_match["rundenname"] if self.wm_match else (
+                self.liga_match["titel"] if self.liga_match and self.liga_match["titel"] in ("Finale", "Halbfinale") else None)
+            self.ansage.match_start(m.spieler[starter]["name"], m.fmt, m.einheit, m.anzahl, runde)
+
+        def vorstellung():
+            if self.match is not m:
+                return
+            if cfg.get("beginn") == "ausbullen" and len(m.spieler) > 1:
+                self._ausbullen_starten(m, intro)
+            else:
+                intro(m.dran)
+
+        self.effekt = self.einblendung = None
+        walkons = [(p["name"], (p.get("spitzname") or "").strip(),
+                    p["walkon"] if p["walkon"].get("start") else dict(p["walkon"], start=STANDARD_REFRAIN))
+                   for p in cfg.get("spieler", [])
+                   if isinstance(p, dict) and p.get("walkon") and cfg.get("walkons_an", True)]
+        import ansagen_erzeugen as _gen
+        namen = [(p["name"], p["spitzname"], _gen.mc_intro(p["name"]) if (p["bot_avg"] or p["bot"]) else None)
+                 for p in m.spieler]
+        intros = {n: i for n, _, i in namen}
+        self._intros = intros
+        if walkons:
+            self.walkon_laeuft, self.walkon_abbruch = True, False
+            self.ansage.namen_sicherstellen(namen, danach=lambda: self._walkons_abspielen(walkons, vorstellung))
+        else:
+            self.ansage.namen_sicherstellen(namen, danach=vorstellung)
+
+    def _walkons_abspielen(self, walkons, danach, zeigen=True, bis=None):
+        """Walk-ons wie im TV: Das Intro laeuft, waehrend der MC vorstellt, genau mit dem Namen springt die
+        Musik zum Refrain (bzw. zur gewaehlten Stelle), am Ende wird ausgeblendet.
+        zeigen=False: Probe aus den Einstellungen (kein Walk-on-Bildschirm). bis="intro": nach dem MC Schluss."""
+        if zeigen and self.wm_match and self.wm_match.get("rundenname") == "Finale" and not self.walkon_abbruch:
+            # Wie im Ally Pally: "Thirty-two players came... only two remain..."
+            import ansagen_erzeugen as _gen
+            if _gen.mc_satz_sicherstellen("finale"):
+                with self.lock:
+                    self.walkon = dict(name="Finale", spitzname="", titel="Darts-WM", artist="Die Finalisten",
+                                       ansage="Thirty-two players came … only two remain. Ladies and gentlemen … "
+                                              "it's time to meet our finalists!")
+                    self._geaendert()
+                if self.ansage.mc_satz("finale"):
+                    time.sleep(0.5)
+                    self.ansage.warten(15.0)
+                    time.sleep(0.8)
+
+        def phase(name, ph):
+            if not zeigen:
+                with self.lock:
+                    self.walkon_test = dict(name=name, phase=ph) if ph else None
+                    self._geaendert()
+
+        for name, spitz, w in walkons:
+            if self.walkon_abbruch:
+                break
+            if zeigen:
+                with self.lock:
+                    self.walkon = dict(name=name, spitzname=spitz, titel=w.get("titel", ""), artist=w.get("artist", ""),
+                                       ansage=self._ansage_text(name, spitz))
+                    self._geaendert()
+            refrain = float(w.get("start") or 0)
+            gesamt = float(w.get("dauer", 22))
+            modus = w.get("intro_modus", "laufen")
+            intro_ab = float(w.get("intro_start") or 0)
+            lied = modus == "lied" and w.get("intro_id")
+            # mit Intro, wenn zwischen Intro-Start und Refrain genug Musik liegt (oder Schleife/eigenes Lied)
+            mit_intro = bool(lied) or modus == "schleife" or (refrain - intro_ab) >= 8
+            if lied:
+                ok = musik.abspielen(w["intro_id"], intro_ab)
+            else:
+                ok = musik.abspielen(w.get("id"), intro_ab if mit_intro else refrain)
+            if not ok:
+                print("Walk-on konnte nicht abgespielt werden:", name, "-", w.get("titel", ""))
+                continue
+            phase(name, "intro")
+            time.sleep(1.2)
+            if not self.walkon_abbruch:
+                self.ansage.mc_vorstellung(name, spitz, self._intros.get(name))
+                if modus == "schleife" and mit_intro:
+                    # Anfang des Songs wiederholen, bis der MC (fast) fertig ist
+                    schleife = max(4.0, float(w.get("schleife") or 8))
+                    ende_mc = getattr(self.ansage, "mc_ende", None) or (time.time() + 35)
+                    time.sleep(0.4)
+                    while (self.ansage.spricht() and time.time() < ende_mc - 0.6 and not self.walkon_abbruch):
+                        if musik.position() >= intro_ab + schleife:
+                            musik.springen(intro_ab)
+                        time.sleep(0.2)
+                else:
+                    # kurz vor dem Ende des Namens ausblenden, damit der Refrain genau danach einsetzt
+                    self.ansage.warten_bis_kurz_vor_ende(0.6 if mit_intro else 0.0)
+            if bis == "intro":
+                if not self.walkon_abbruch:
+                    self.ansage.warten(5.0)
+                musik.ausblenden(1.0)
+                continue
+            if not self.walkon_abbruch and mit_intro:
+                if lied:
+                    musik.wechseln_weich(w.get("id"), refrain)   # Intro-Lied -> Walk-on-Song
+                else:
+                    musik.springen_weich(refrain)      # Intro vorbei -> Refrain
+            phase(name, "refrain")
+            ende = time.time() + max(8.0, gesamt)
+            while time.time() < ende and not self.walkon_abbruch:
+                time.sleep(0.2)
+            if self.walkon_abbruch:
+                musik.stopp()
+            else:
+                musik.ausblenden()
+        if zeigen:
+            with self.lock:
+                self.walkon, self.walkon_laeuft = None, False
+                self._geaendert()
+        else:
+            phase("", None)
+        danach()
+
+    def walkon_testen(self, name, spitz, w, profi=False, bis=None):
+        """Probe eines Walk-ons aus den Einstellungen: Intro, MC-Ansage, Sprung zum Refrain."""
+        if self.walkon_laeuft or self.bildschirm == "spiel":
+            return
+        self.walkon_abbruch = True
+        time.sleep(0.4)                     # eine laufende Probe beendet sich
+        self.walkon_abbruch = False
+        import ansagen_erzeugen as _gen
+        intro = _gen.mc_intro(name) if profi else None
+        self._intros = dict(getattr(self, "_intros", None) or {}, **{name: intro})
+        with self.lock:
+            self.walkon_test = dict(name=name, phase="laden")
+            self._geaendert()
+        if not w.get("start"):
+            w = dict(w, start=STANDARD_REFRAIN)
+        self.ansage.namen_sicherstellen([(name, spitz, intro)],
+                                        danach=lambda: self._walkons_abspielen([(name, spitz, w)], lambda: None,
+                                                                              zeigen=False, bis=bis))
+
+    def _ansage_text(self, name, spitz):
+        """Untertitel der MC-Vorstellung (ohne Regieanweisungen)."""
+        import re as _re
+        import ansagen_erzeugen as gen
+        intro = self._intros.get(name)
+        if isinstance(intro, dict):
+            text = f"Ladies and gentlemen … {intro.get('intro', '')} … {intro.get('name', name)}"
+        elif intro:
+            text = f"Ladies and gentlemen … {intro} … {gen.mc_name(name, spitz)}"
+        else:
+            text = f"Ladies and gentlemen … please welcome to the stage … {gen.mc_name(name, spitz)}"
+        text = _re.sub(r"o{3,}", "oo", text).replace("...", " …")
+        return _re.sub(r"\s+", " ", text).strip()
+
+    def _nach_aenderung(self, vorher_fertig):
+        """Nach jedem neuen/geaenderten Dart: Ansage und ggf. Leg abschliessen."""
+        m = self.match
+        e = m.ergebnis
+        if e["gewonnen"]:
+            self._abschliessen()
+            return
+        if m.aufnahme_fertig() and not vorher_fertig:
+            self.ansage.aufnahme(e["punkte"], e["bust"])
+            self._effekt_aufnahme(e["punkte"], e["bust"])
+            if e["bust"] and not self.kamera_laeuft and not m.bot_am_zug():
+                nr = self._aufnahme_nr
+                threading.Thread(target=self._auto_weiter, args=(m, nr), daemon=True).start()
+
+    @staticmethod
+    def _finish_variante(weg, finish):
+        if finish == 170:
+            return "bigfish"
+        if len(weg) == 3:
+            segs = {w.lstrip("TD") for w in weg}
+            mults = {("T" if w.startswith("T") else "D" if w.startswith("D") else "S") for w in weg}
+            if len(segs) == 1 and mults == {"S", "D", "T"} and "BULL" not in weg:
+                return "shanghai"
+        if weg and weg[-1] == "BULL":
+            return "bullseye"
+        if finish >= 100:
+            return "high"
+        return None
+
+    def _auto_weiter(self, m, nr, warten=2.6):
+        """Nach No Score ohne Kamera automatisch zum naechsten Spieler (nach kurzer Anzeige)."""
+        time.sleep(warten)
+        with self.lock:
+            if self.match is m and self._aufnahme_nr == nr and m.aufnahme and m.ergebnis["bust"] and not self.pause:
+                self._abschliessen()
+                self._geaendert()
+
+    def _effekt_aufnahme(self, punkte, bust):
+        m = self.match
+        sp = m.spieler[m.dran]
+        if bust:
+            self.effekt = dict(id=time.time(), typ="bust", name=sp["name"], darts=[d["label"] for d in m.aufnahme],
+                               rest=m.rest[m.dran])
+        elif punkte == 180:
+            self.effekt = dict(id=time.time(), typ="180", name=sp["name"], spitzname=sp["spitzname"],
+                               anzahl=m.stats[m.dran]["n180"] + 1)
+        elif punkte == 26:
+            self.effekt = dict(id=time.time(), typ="26", name=sp["name"], darts=[d["label"] for d in m.aufnahme])
+
+    def _abschliessen(self):
+        m = self.match
+        e = m.ergebnis
+        if not m.aufnahme and not e["gewonnen"]:
+            return
+        if not m.aufnahme_fertig():
+            # Aufnahme wird mit Fehlwuerfen aufgefuellt -> Punktzahl ansagen
+            pass
+        punkte, bust, voll = e["punkte"], e["bust"], m.aufnahme_fertig()
+        self._aufnahme_nr += 1
+        typ = m.abschliessen()
+        if typ == "match":
+            self._spielstand_loeschen()
+            self._rekorde_aktualisieren(m)
+            try:
+                modus = "WM" if self.wm_match else ("Liga" if self.liga_match else "Spiel")
+                finale = bool(self.wm_match and self.wm_match.get("rundenname") == "Finale")
+                profile_db.match_eintragen(m, modus, {p["name"] for p in wm.profis(True)}, wm_finale=finale)
+                if finale and m.spieler[m.sieger]["bot"] is None and not m.spieler[m.sieger]["bot_avg"]:
+                    profile_db.titel_eintragen(m.spieler[m.sieger]["name"], "weltmeister")
+            except Exception as e:
+                print("Profil konnte nicht aktualisiert werden:", e)
+            threading.Thread(target=self._endsong_starten, daemon=True).start()
+        elif not self.wm_match and not self.liga_match:
+            self._spielstand_speichern()
+        self.banner = None
+        self.alternative = None
+        if typ:
+            self.ansage.game_shot(typ)
+            ov = m.overlay or {}
+            self.effekt = dict(id=time.time(), typ=typ, name=ov.get("name"), finish=ov.get("finish"),
+                               weg=ov.get("weg"), stand=ov.get("stand"), big_fish=ov.get("finish") == 170,
+                               variante=self._finish_variante(ov.get("weg") or [], ov.get("finish") or 0))
+            if typ == "match" and self.wm_match and self.wm:
+                self._wm_ergebnis()
+            if typ == "match" and self.liga_match and self.liga:
+                stand, stats = wm.ergebnis_aus_match(m)
+                liga.eintragen(self.liga, self.liga_match["index"], self.liga_match["ids"][m.sieger], stand, stats)
+                self.liga_match["beendet"] = True
+            if typ == "match":
+                i = m.sieger
+                k = m.kennzahlen(i)
+                gegner = [p["name"] for j, p in enumerate(m.spieler) if j != i]
+                if m.einheit == "sets":
+                    weiss = all(m.sets[j] == 0 for j in range(len(m.spieler)) if j != i)
+                else:
+                    weiss = all(m.legs_gesamt[j] == 0 for j in range(len(m.spieler)) if j != i)
+                self.effekt.update(whitewash=weiss and m.legs_gesamt[i] > 1)
+                self.effekt.update(spitzname=m.spieler[i]["spitzname"], gegner=gegner,
+                                   statistik=dict(avg=k["avg"], quote=k["checkout_quote"], n180=k["n180"],
+                                                  finish=k["hoechstes_finish"]))
+                if self.wm_match and self.wm and self.wm.get("fertig") and self.wm.get("champion"):
+                    ch = wm.spieler(self.wm, self.wm["champion"])
+                    if ch and ch["mensch"]:
+                        self.effekt.update(typ="weltmeister", turnier=wm.turnier_stats(self.wm, ch["id"]))
+                self.bildschirm = "ende"
+            else:
+                self.bot_pause_bis = time.time() + (8.0 if typ == "leg" else 10.0)
+                naechster = m.spieler[m.dran]["name"]
+                threading.Timer(4.5 if typ == "leg" else 6.0, lambda: self.ansage.leg_start(naechster)).start()
+        else:
+            if not voll:
+                self.ansage.aufnahme(punkte, bust)
+            sp = m.spieler[m.dran]
+            rest = m.rest[m.dran]
+            if m.drin[m.dran] and checkout(rest, 3, sp["out"]):
+                self.einblendung = dict(id=time.time() + 1.6, text=f"{sp['name']}, you require {rest}")
+                threading.Timer(1.6, lambda: self.ansage.require(sp["name"], rest)).start()
+
+    # ---------------------------------------------- Spielstand, Pause, Endsong
+    SPIELSTAND = os.path.join(HIER, "spielstand.pkl")
+
+    def _kamera_info(self):
+        s = self.system
+        if not s:
+            return None
+        aus = []
+        for i in sorted(s.kameras):
+            e = s.kalib["kameras"].get(str(i), {})
+            aus.append(dict(index=i, status=s.status.get(i, ""), vorne=e.get("vorne"), aus=bool(e.get("aus")),
+                            aktiv=i in s.erk, bild=s.kameras[i].bild() is not None))
+        return aus
+
+    def _spielstand_speichern(self):
+        try:
+            with open(self.SPIELSTAND, "wb") as f:
+                pickle.dump(dict(match=self.match, config=self.config, zeit=time.time()), f)
+        except Exception as e:
+            print("Spielstand konnte nicht gespeichert werden:", e)
+
+    def _spielstand_loeschen(self):
+        if os.path.exists(self.SPIELSTAND):
+            os.remove(self.SPIELSTAND)
+
+    def _spielstand_info(self):
+        if not os.path.exists(self.SPIELSTAND) or self.bildschirm == "spiel":
+            return None
+        try:
+            with open(self.SPIELSTAND, "rb") as f:
+                d = pickle.load(f)
+            m = d["match"]
+            return dict(namen=[s["name"] for s in m.spieler], stand=m.stand_text(), format=m.format_text(),
+                        zeit=time.strftime("%d.%m. %H:%M", time.localtime(d["zeit"])))
+        except Exception:
+            return None
+
+    def fortsetzen(self):
+        try:
+            with open(self.SPIELSTAND, "rb") as f:
+                d = pickle.load(f)
+        except Exception:
+            return
+        self.match, self.config = d["match"], d["config"]
+        self.wm_match, self.banner, self.effekt, self.einblendung, self.ausbullen = None, None, None, None, None
+        self.pause = False
+        self.bildschirm = "spiel"
+        self.bot_pause_bis = time.time() + 4.0
+        self.ansage.leg_start(self.match.spieler[self.match.dran]["name"])
+
+    def _rekorde_aktualisieren(self, m):
+        """Rekorde fuer den Bildschirmschoner (nur Menschen)."""
+        try:
+            r = self.rekorde
+            datum = time.strftime("%d.%m.%Y")
+            namen = [s["name"] for s in m.spieler]
+            for i, s in enumerate(m.spieler):
+                if s["bot"] or s["bot_avg"]:
+                    continue
+                k = m.kennzahlen(i)
+                gegner = ", ".join(n for j, n in enumerate(namen) if j != i)
+                if k["hoechstes_finish"] and k["hoechstes_finish"] > r.get("finish", {}).get("wert", 0):
+                    r["finish"] = dict(wert=k["hoechstes_finish"], name=s["name"], gegner=gegner, datum=datum)
+                if k["n180"] and k["n180"] > r.get("n180", {}).get("wert", 0):
+                    r["n180"] = dict(wert=k["n180"], name=s["name"], gegner=gegner, datum=datum)
+                if k["darts"] >= 30 and k["avg"] > r.get("avg", {}).get("wert", 0):
+                    r["avg"] = dict(wert=round(k["avg"], 2), name=s["name"], gegner=gegner, datum=datum)
+            r["letztes"] = dict(namen=namen, stand=m.stand_text(), sieger=namen[m.sieger] if m.sieger is not None else "",
+                                avgs=[round(m.kennzahlen(i)["avg"], 1) for i in range(len(namen))], datum=datum)
+            json_speichern(REKORDE, r)
+        except Exception as e:
+            print("Rekorde konnten nicht gespeichert werden:", e)
+
+    def _endsong_starten(self):
+        time.sleep(3.0)
+        if self.bildschirm == "ende" and musik.endsong():
+            self.endsong = True
+
+    def _endsong_stoppen(self):
+        if self.endsong:
+            self.endsong = False
+            threading.Thread(target=musik.ausblenden, args=(1.5,), daemon=True).start()
+
+    # ---------------------------------------------- Ausbullen
+    def _ausbullen_starten(self, m, danach):
+        with self.lock:
+            self.ausbullen = dict(werfer=0, wuerfe=[None] * len(m.spieler), ergebnis=None, danach=danach,
+                                  naechster=time.time() + 1.5, match=m)
+            self._geaendert()
+
+    def _ausbullen_zustand(self):
+        ab = self.ausbullen
+        if not ab or not self.match:
+            return None
+        return dict(werfer=ab["werfer"], ergebnis=ab["ergebnis"],
+                    spieler=[dict(name=p["name"], land=p["land"], bot=bool(p["bot"] or p["bot_avg"]), wurf=ab["wuerfe"][k])
+                             for k, p in enumerate(self.match.spieler)])
+
+    def ausbullen_wurf(self, x, y):
+        """Ein Dart beim Ausbullen (x, y in mm vom Bull-Mittelpunkt)."""
+        import math
+        with self.lock:
+            ab = self.ausbullen
+            if not ab or ab["ergebnis"] is not None:
+                return
+            k = ab["werfer"]
+            ab["wuerfe"][k] = dict(x=round(x, 1), y=round(y, 1), mm=round(math.hypot(x, y), 1))
+            if k + 1 < len(ab["wuerfe"]):
+                ab["werfer"] = k + 1
+                ab["naechster"] = time.time() + 1.8
+            else:
+                abst = [w["mm"] for w in ab["wuerfe"]]
+                bester = min(abst)
+                if abst.count(bester) > 1:     # Gleichstand: alle nochmal
+                    ab["wuerfe"] = [None] * len(abst)
+                    ab["werfer"] = 0
+                    ab["naechster"] = time.time() + 2.0
+                    self.banner = dict(typ="info", text="Gleichstand beim Ausbullen – nochmal!")
+                else:
+                    sieger = abst.index(bester)
+                    ab["ergebnis"] = sieger
+                    m = ab["match"]
+                    m.leg_starter = m.set_starter = sieger
+                    m._neues_leg(sieger)
+                    danach = ab["danach"]
+
+                    def weiter():
+                        time.sleep(3.5)
+                        with self.lock:
+                            if self.ausbullen is ab:
+                                self.ausbullen = None
+                                self._geaendert()
+                        danach(sieger)
+                    threading.Thread(target=weiter, daemon=True).start()
+            self._geaendert()
+
+    # ---------------------------------------------- Darts-WM
+    def _wm_ergebnis(self):
+        m, info = self.match, self.wm_match
+        stand, stats = wm.ergebnis_aus_match(m)
+        ids = info["ids"]
+        wm.eintragen(self.wm, info["runde"], info["index"], ids[m.sieger], stand, stats)
+        final = info["runde"] == len(wm.RUNDEN) - 1
+        self.wm_match["beendet"] = True
+        if final:
+            wm.naechstes(self.wm)   # setzt Weltmeister
+
+    def _wm_walkon(self, sp):
+        """Walk-on fuer einen WM-/Liga-Spieler: Menschen ihren eigenen, Profis ihren Song aus der Playlist."""
+        if sp.get("mensch"):
+            w = sp.get("walkon")
+            if w and not w.get("start"):
+                w = dict(w, start=STANDARD_REFRAIN)
+            return w
+        songs, _ = musik.liste()
+        so = musik.song_finden(songs, sp.get("song"), sp.get("artist", ""))
+        if not so:
+            if sp.get("song"):
+                print(f"Walk-on fuer {sp['name']} nicht in der Playlist gefunden: {sp['song']} – {sp.get('artist', '')}")
+            return None
+        info = next((p for p in wm.profis(True) if p["name"] == sp["name"]), {})
+        w = dict(id=so["id"], titel=so["titel"], artist=so["artist"],
+                 start=info.get("refrain", STANDARD_REFRAIN), dauer=info.get("walkon_dauer", 24),
+                 intro_modus=info.get("intro_modus", "laufen"), schleife=info.get("schleife", 8),
+                 intro_start=info.get("intro_start", 0))
+        if w["intro_modus"] == "lied":
+            it = musik.song_finden(songs, info.get("intro_song"), info.get("intro_artist", ""))
+            if it:
+                w.update(intro_id=it["id"], intro_titel=it["titel"])
+            else:
+                print(f"Intro-Lied fuer {sp['name']} nicht in der Playlist: {info.get('intro_song')} – {info.get('intro_artist', '')}")
+                w["intro_modus"] = "laufen"
+        return w
+
+    def wm_match_starten(self):
+        t = self.wm
+        nx = wm.naechstes(t)
+        if not nx:
+            self.bildschirm = "wm"
+            return
+        r, i = nx
+        s = t["runden"][r][i]
+        a, b = wm.spieler(t, s["a"]), wm.spieler(t, s["b"])
+        f = wm.FORMATE[t["format"]]
+        spieler = []
+        for sp in (a, b):
+            eintrag = dict(name=sp["name"], spitzname=sp.get("spitzname", ""), inn="straight", out="double",
+                           walkon=self._wm_walkon(sp), land=sp.get("land", "GER" if sp["mensch"] else ""))
+            if not sp["mensch"]:
+                eintrag["bot_avg"] = sp["avg"]
+                eintrag["profil"] = sp.get("profil")
+                eintrag["form"] = bot.form_wuerfeln(sp.get("profil"))
+            spieler.append(eintrag)
+        cfg = dict(start=501, fmt="first", einheit=f["einheit"], anzahl=f["ziele"][r], lps=f.get("lps", 3),
+                   walkons_an=True, spieler=spieler, beginn="ausbullen")
+        self.wm_match = dict(runde=r, index=i, ids=[s["a"], s["b"]], rundenname=wm.RUNDEN[r], beendet=False)
+        self.neues_spiel(cfg)
+        self.config = None    # Revanche/Neues Spiel gelten nicht fuer WM-Matches
+
+    def liga_match_starten(self):
+        L = self.liga
+        i = liga.naechstes(L)
+        if i is None:
+            self.bildschirm = "liga"
+            return
+        s = liga._spiele(L)[i]
+        u = liga.uebersicht(L)
+        f = liga.FORMATE[L["format"]]
+        spieler = []
+        for sid in (s["a"], s["b"]):
+            sp = liga.spieler(L, sid)
+            eintrag = dict(name=sp["name"], spitzname=sp.get("spitzname", ""), inn="straight", out="double",
+                           walkon=self._wm_walkon(sp), land=sp.get("land", ""))
+            if not sp["mensch"]:
+                eintrag.update(bot_avg=sp["avg"], profil=sp.get("profil"), form=bot.form_wuerfeln(sp.get("profil")))
+            spieler.append(eintrag)
+        cfg = dict(start=501, fmt="first", einheit=f["einheit"], anzahl=f["anzahl"], lps=f.get("lps", 3),
+                   walkons_an=True, spieler=spieler, beginn="ausbullen")
+        self.liga_match = dict(index=i, ids=[s["a"], s["b"]], titel=u["naechst"]["titel"] if u["naechst"] else "",
+                               liga=L["name"], beendet=False)
+        self.neues_spiel(cfg)
+        self.config = None
+
+    def ereignis_dart(self, d):
+        if self.ausbullen and self.ausbullen["ergebnis"] is None:
+            sp = self.match.spieler[self.ausbullen["werfer"]] if self.match else None
+            if sp and not (sp["bot"] or sp["bot_avg"]) and d.get("pos"):
+                self.ausbullen_wurf(*d["pos"])
+            return
+        with self.lock:
+            if self.bildschirm != "spiel" or not self.match or self.match.aufnahme_fertig():
+                return
+            if self.match.bot_am_zug() or self.walkon_laeuft or self.ausbullen or self.pause:
+                return
+            vorher = self.match.aufnahme_fertig()
+            if self.match.wurf(d):
+                self.banner = None
+                self._nach_aenderung(vorher)
+                self._geaendert()
+
+    def ereignis_gezogen(self):
+        with self.lock:
+            m = self.match
+            if self.bildschirm != "spiel" or not m:
+                return
+            if not m.aufnahme or m.bot_am_zug() or self.ausbullen or self.pause:
+                return
+            if m.aufnahme_fertig():
+                self._abschliessen()
+            else:
+                n = len(m.aufnahme)
+                self.banner = dict(typ="fehlt", text=f"Nur {n} von 3 Darts erkannt. Fehlt einer?")
+            self._geaendert()
+
+    def aktion(self, a):
+        typ = a.get("typ")
+        if typ in ("menue", "neues_spiel", "revanche", "setup_oeffnen", "wm_zurueck", "setup", "wm_spielen",
+                   "liga_zurueck", "liga_spielen"):
+            self._endsong_stoppen()
+        if typ == "vorhoeren":
+            threading.Thread(target=musik.vorhoeren, args=(a.get("id"), a.get("start", 0), a.get("dauer", 22)),
+                             daemon=True).start()
+            return
+        if typ == "vorhoeren_stopp":
+            threading.Thread(target=musik.vorhoeren_stopp, daemon=True).start()
+            if self.walkon_test:
+                self.walkon_abbruch = True
+                self.ansage.stopp()
+            return
+        if typ == "walkon_testen":
+            musik_w = a.get("walkon") or {}
+            if musik_w.get("id"):
+                threading.Thread(target=self.walkon_testen, args=(a.get("name", "Spieler"), a.get("spitzname", ""),
+                                 musik_w, bool(a.get("profi")), a.get("bis")), daemon=True).start()
+            return
+        with self.lock:
+            m = self.match
+            if typ == "setup":
+                self.neues_spiel(a.get("config") or {})
+            elif typ == "neues_spiel":
+                self.walkon_abbruch = True
+                self.wm_match = self.liga_match = None
+                self.bildschirm, self.match, self.banner = "setup", None, None
+            elif typ == "revanche" and self.config:
+                self.neues_spiel(self.config)
+            elif typ == "kalibrieren":
+                self.bildschirm = "kameras" if self.bildschirm != "spiel" else self.bildschirm
+            elif typ == "kameras_oeffnen":
+                self.bildschirm = "kameras"
+            elif typ == "kamera_kalibrieren" and self.system:
+                sys_, idx, vorne = self.system, int(a.get("index", -1)), a.get("vorne")
+
+                def kal():
+                    if vorne in (None, "", "aus"):
+                        sys_.nicht_benutzen(idx)
+                    else:
+                        sys_.kalibrieren(idx, int(vorne))
+                    with self.lock:
+                        self.kamera = sys_.zusammenfassung()
+                        self._geaendert()
+                threading.Thread(target=kal, daemon=True).start()
+            elif typ == "walkon_skip":
+                self.walkon_abbruch = True
+            elif typ == "menue":
+                if self.bildschirm != "spiel":
+                    self.walkon_abbruch = True
+                    self.bildschirm, self.match, self.wm_match, self.banner = "menue", None, None, None
+                    self.liga_match = None
+            elif typ == "verlauf_korrigieren" and self.match and self.bildschirm == "spiel":
+                neue = [dart(w) for w in a.get("darts", []) if dart(w)]
+                if self.match.aufnahme_korrigieren(int(a.get("index", -1)), neue) and not self.wm_match:
+                    self._spielstand_speichern()
+                if self.match.sieger is not None:
+                    self._wm_ergebnis() if self.wm_match else None
+                    self.bildschirm = "ende"
+            elif typ == "abbrechen":
+                # laufendes Spiel beenden, ohne Ergebnis (WM-Match kann spaeter neu gestartet werden)
+                war_wm = self.wm_match is not None and self.wm is not None
+                war_liga = self.liga_match is not None and self.liga is not None
+                self.walkon_abbruch = True
+                if self.walkon_laeuft:
+                    threading.Thread(target=musik.stopp, daemon=True).start()
+                self.match, self.wm_match, self.banner, self.effekt, self.einblendung = None, None, None, None, None
+                self.ausbullen = None
+                self.pause = False
+                if not war_wm and not war_liga:
+                    self._spielstand_loeschen()
+                self.bildschirm = "wm" if war_wm else ("liga" if war_liga else "menue")
+                self.liga_match = None
+            elif typ == "bull_hand" and self.ausbullen:
+                import math, random as _r
+                mm = {"bull": 3.0, "25": 11.0, "knapp": 26.0, "weit": 70.0}.get(a.get("wert"), 40.0)
+                w = _r.uniform(0, 2 * math.pi)
+                threading.Thread(target=self.ausbullen_wurf, args=(mm * math.cos(w), mm * math.sin(w)), daemon=True).start()
+            elif typ == "einstellung" and a.get("schluessel") in ("thema", "auto_thema"):
+                self.einstellungen[a["schluessel"]] = a.get("wert")
+                json_speichern(EINSTELLUNGEN, self.einstellungen)
+            elif typ == "profile_oeffnen":
+                self.bildschirm = "profile"
+            elif typ == "profil_aendern":
+                profile_db.aendern(a.get("name", ""), a.get("felder") or {})
+            elif typ == "profil_loeschen":
+                profile_db.loeschen(a.get("name", ""))
+            elif typ == "profi_intro":
+                wm.intro_setzen(a.get("name", ""), a.get("felder") or {})
+            elif typ == "profi_refrain":
+                wm.refrain_setzen(a.get("name", ""), int(a.get("sekunde", STANDARD_REFRAIN)))
+            elif typ == "pause":
+                self.pause = bool(a.get("an", not self.pause)) and self.bildschirm == "spiel"
+                if not self.pause:
+                    self.bot_pause_bis = time.time() + 1.5
+            elif typ == "speichern_verlassen" and self.match and not self.wm_match and not self.liga_match:
+                self._spielstand_speichern()
+                self.match, self.banner, self.effekt, self.pause = None, None, None, False
+                self.bildschirm = "menue"
+            elif typ == "fortsetzen":
+                self.fortsetzen()
+            elif typ == "setup_oeffnen":
+                self.bildschirm, self.match, self.wm_match = "setup", None, None
+            elif typ == "ansagen":
+                self.ansage.an = bool(a.get("an")) and sys.platform == "darwin"
+            elif typ == "wm_oeffnen":
+                self.bildschirm = "wm" if self.wm else "wm_setup"
+            elif typ == "wm_setup":
+                self.bildschirm = "wm_setup"
+            elif typ == "wm_neu":
+                self.wm = wm.neu(a.get("config") or {})
+                self.wm_match = None
+                self.bildschirm = "wm"
+            elif typ == "liga_oeffnen":
+                self.bildschirm = "liga" if self.liga else "liga_setup"
+            elif typ == "liga_setup":
+                self.bildschirm = "liga_setup"
+            elif typ == "liga_neu":
+                self.liga = liga.neu(a.get("config") or {})
+                self.liga_match = None
+                self.bildschirm = "liga"
+            elif typ == "liga_auslosen" and self.liga:
+                liga.neu_auslosen(self.liga)
+            elif typ == "liga_spielen" and self.liga:
+                self.liga_match_starten()
+            elif typ == "liga_zurueck":
+                if self.liga and self.liga["phase"] != "fertig":
+                    liga.naechstes(self.liga)
+                    if self.liga["phase"] == "fertig" and self.liga.get("champion"):
+                        ch = liga.spieler(self.liga, self.liga["champion"])
+                        if ch and ch["mensch"]:
+                            profile_db.titel_eintragen(ch["name"], "ligameister")
+                self.liga_match, self.match = None, None
+                self.bildschirm = "liga" if self.liga else "menue"
+            elif typ == "liga_loeschen":
+                liga.loeschen()
+                self.liga, self.liga_match = None, None
+                self.bildschirm = "menue"
+            elif typ == "wm_auslosen" and self.wm:
+                wm.neu_auslosen(self.wm)
+            elif typ == "wm_spielen" and self.wm:
+                self.wm_match_starten()
+            elif typ == "wm_zurueck":
+                if self.wm and not self.wm["fertig"]:
+                    wm.naechstes(self.wm)      # restliche Computer-Spiele der Runde simulieren
+                self.wm_match, self.match = None, None
+                self.bildschirm = "wm" if self.wm else "menue"
+            elif typ == "wm_aufgeben" and self.wm_match and self.match:
+                # Match abbrechen: Gegner gewinnt kampflos
+                info = self.wm_match
+                wm.eintragen(self.wm, info["runde"], info["index"], info["ids"][1] if wm.spieler(self.wm, info["ids"][0])["mensch"] else info["ids"][0], [0, 0], [dict(avg=0, darts=0, punkte=0, n180=0, finish=0, checkouts=0, auf_doppel=0)] * 2)
+                self.wm_match, self.match = None, None
+                wm.naechstes(self.wm)
+                self.bildschirm = "wm"
+            elif typ == "wm_loeschen":
+                wm.loeschen()
+                self.wm, self.wm_match = None, None
+                self.bildschirm = "menue"
+            elif m and self.bildschirm == "spiel":
+                vorher = m.aufnahme_fertig()
+                if typ == "dart":
+                    if m.wurf(dart(a.get("wert", ""))):
+                        self.banner = None
+                        self._nach_aenderung(vorher)
+                elif typ == "ersetzen":
+                    if m.ersetzen(int(a.get("index", -1)), dart(a.get("wert", ""))):
+                        self.alternative = None
+                        if m.ergebnis["gewonnen"]:
+                            self._abschliessen()
+                elif typ == "alternative" and self.alternative and m.aufnahme:
+                    m.ersetzen(len(m.aufnahme) - 1, dart(self.alternative))
+                    self.alternative = None
+                    if m.ergebnis["gewonnen"]:
+                        self._abschliessen()
+                elif typ == "loeschen":
+                    m.loeschen()
+                    self.alternative = None
+                elif typ in ("weiter", "fehlt_null"):
+                    if m.aufnahme or typ == "weiter":
+                        if not m.aufnahme:
+                            m.wurf(dart("0"))
+                        self._abschliessen()
+                elif typ == "banner_weg":
+                    self.banner = None
+            self._geaendert()
+
+
+    # ---------------------------------------------- Computergegner
+    def bot_schritt(self):
+        """Wird regelmaessig aufgerufen: laesst den Bot werfen, wenn er dran ist."""
+        ab = self.ausbullen
+        if ab and ab["ergebnis"] is None and self.match and time.time() >= ab["naechster"]:
+            sp = self.match.spieler[ab["werfer"]]
+            if sp["bot"] or sp["bot_avg"]:
+                avg = sp["bot_avg"] or bot.LEVEL_AVG.get(sp["bot"], 65)
+                self.ausbullen_wurf(*bot.bull_wurf(avg))
+            return
+        if ab or self.pause:
+            return
+        with self.lock:
+            m = self.match
+            jetzt = time.time()
+            if (self.bildschirm != "spiel" or not m or not m.bot_am_zug() or jetzt < self.bot_pause_bis
+                    or self.walkon_laeuft):
+                return
+            if jetzt < self.bot_naechster:
+                return
+            sp = m.spieler[m.dran]
+            if not m.aufnahme_fertig():
+                if sp["bot_avg"] and sp.get("profil"):
+                    d = bot.wurf_profil(sp["bot_avg"], sp["profil"], sp.get("form"), m.aktueller_rest(),
+                                        3 - len(m.aufnahme), inn_offen=not m.ergebnis["drin"], out=sp["out"],
+                                        druck=m.matchdart(m.dran), nervoes=m.serie[m.dran] >= 3)
+                elif sp["bot_avg"]:
+                    d = bot.wurf_avg(sp["bot_avg"], m.aktueller_rest(), 3 - len(m.aufnahme),
+                                     inn_offen=not m.ergebnis["drin"], out=sp["out"])
+                else:
+                    d = bot.wurf(sp["bot"], m.aktueller_rest(), 3 - len(m.aufnahme),
+                                 inn_offen=not m.ergebnis["drin"], out=sp["out"])
+                m.wurf(d)
+                self._nach_aenderung(False)
+                self.bot_naechster = jetzt + (2.8 if m.aufnahme_fertig() else 1.4)
+            else:
+                self._abschliessen()
+                self.bot_naechster = jetzt + 2.5
+            self._geaendert()
+
+
+def bot_schleife(app):
+    while True:
+        try:
+            app.bot_schritt()
+        except Exception as e:
+            print("Bot-Fehler:", e)
+        time.sleep(0.2)
+
+
+# ------------------------------------------------------------------ Webserver
+def server_starten(app):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _senden(self, code, daten, art):
+            try:
+                self.send_response(code)
+                self.send_header("Content-Type", art)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(daten)
+            except (BrokenPipeError, ConnectionResetError):
+                pass    # Browser hat die Verbindung vorher geschlossen (z. B. Seite neu geladen) - harmlos
+
+        def do_GET(self):
+            pfad = self.path.split("?")[0]
+            if pfad == "/api/zustand":
+                if "r=1" in self.path:
+                    app.remotes[self.client_address[0]] = time.time()
+                return self._senden(200, json.dumps(app.zustand()).encode(), "application/json")
+            if pfad.startswith("/api/kamera/") and app.system:
+                import cv2
+                try:
+                    idx = int(pfad.rsplit("/", 1)[1].split(".")[0])
+                except ValueError:
+                    return self._senden(404, b"", "text/plain")
+                bild = app.system.ansicht(idx)
+                if bild is None:
+                    return self._senden(404, b"", "text/plain")
+                ok, jpg = cv2.imencode(".jpg", cv2.resize(bild, (960, int(960 * bild.shape[0] / bild.shape[1]))),
+                                       [cv2.IMWRITE_JPEG_QUALITY, 80])
+                return self._senden(200, jpg.tobytes(), "image/jpeg")
+            if pfad == "/api/profile":
+                return self._senden(200, json.dumps(profile_db.uebersicht(), ensure_ascii=False).encode(), "application/json")
+            if pfad.startswith("/api/profil/"):
+                from urllib.parse import unquote
+                return self._senden(200, json.dumps(profile_db.detail(unquote(pfad[len("/api/profil/"):])),
+                                                     ensure_ascii=False).encode(), "application/json")
+            if pfad == "/api/profi_walkons":
+                songs, fehler = musik.liste()
+                liste = []
+                for pr in wm.profis(True):
+                    so = musik.song_finden(songs, pr.get("song"), pr.get("artist", "")) if songs else None
+                    it = musik.song_finden(songs, pr.get("intro_song"), pr.get("intro_artist", "")) if songs and pr.get("intro_song") else None
+                    liste.append(dict(name=pr["name"], land=pr.get("land", ""), song=pr.get("song", ""),
+                                      artist=pr.get("artist", ""), gefunden=bool(so), id=so["id"] if so else None,
+                                      dauer=so["dauer"] if so else 0, refrain=pr.get("refrain", STANDARD_REFRAIN),
+                                      intro_modus=pr.get("intro_modus", "laufen"), schleife=pr.get("schleife", 8),
+                                      intro_song=pr.get("intro_song", ""), intro_artist=pr.get("intro_artist", ""),
+                                      intro_gefunden=bool(it), intro_id=it["id"] if it else None,
+                                      intro_start=pr.get("intro_start", 0), walkon_dauer=pr.get("walkon_dauer", 24),
+                                      spitzname=pr.get("spitzname", "")))
+                songs_kurz = [dict(id=s["id"], titel=s["titel"], artist=s["artist"]) for s in (songs or [])]
+                return self._senden(200, json.dumps(dict(spieler=liste, fehler=fehler, songs=songs_kurz), ensure_ascii=False).encode(),
+                                    "application/json")
+            if pfad.startswith("/api/mc_dauer"):
+                from urllib.parse import urlparse, parse_qs
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                import ansagen_erzeugen as _gen
+                name = q.get("name", "")
+                intro = _gen.mc_intro(name) if q.get("profi") == "1" else None
+                d = app.ansage.mc_dauer(name, q.get("spitz", ""), intro)
+                return self._senden(200, json.dumps(dict(dauer=d)).encode(), "application/json")
+            if pfad == "/api/wm_spieler":
+                return self._senden(200, json.dumps(dict(spieler=wm.profis(), reserve=wm.profis(True)[len(wm.profis()):]),
+                                                     ensure_ascii=False).encode(), "application/json")
+            if pfad == "/api/walkons":
+                songs, fehler = musik.liste()
+                return self._senden(200, json.dumps(dict(songs=songs or [], fehler=fehler)).encode(), "application/json")
+            if pfad in ("/", "/remote"):
+                pfad = "/index.html"
+            datei = os.path.normpath(os.path.join(WEB, pfad.lstrip("/")))
+            if not datei.startswith(WEB) or not os.path.isfile(datei):
+                return self._senden(404, b"Nicht gefunden", "text/plain")
+            art = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
+                   "css": "text/css; charset=utf-8"}.get(datei.rsplit(".", 1)[-1], "application/octet-stream")
+            with open(datei, "rb") as f:
+                self._senden(200, f.read(), art)
+
+        def do_POST(self):
+            if self.path != "/api/aktion":
+                return self._senden(404, b"", "text/plain")
+            laenge = int(self.headers.get("Content-Length", 0))
+            try:
+                a = json.loads(self.rfile.read(laenge) or b"{}")
+                app.aktion(a)
+                self._senden(200, json.dumps(app.zustand()).encode(), "application/json")
+            except Exception as e:
+                self._senden(400, json.dumps({"fehler": str(e)}).encode(), "application/json")
+
+    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def lokale_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "localhost"
+
+
+# ------------------------------------------------------------------ Kamera-Schleife
+def kamera_schleife(app, indizes=None):
+    """Ringkameras: Bilder lesen, Darts erkennen, Ereignisse an die App geben."""
+    import mehrkamera as mk
+    from spiel import dart
+    if not indizes:
+        k = mk.kalib_laden()["kameras"]
+        indizes = sorted(int(i) for i in k) or mk.kameras_finden()
+        if not k:
+            print("Gefundene Kameras:", indizes or "keine")
+    system = mk.MehrkameraSystem(indizes)
+    app.system = system
+    with app.lock:
+        app.kamera = "Kameras werden gestartet …"
+        app._geaendert()
+    system.starten()
+    app.kamera_laeuft = bool(system.erk)
+    with app.lock:
+        app.kamera = system.zusammenfassung()
+        app._geaendert()
+    print(app.kamera, "|", ", ".join(f"Kamera {i}: {s}" for i, s in system.status.items()))
+    while True:
+        try:
+            ereignis = system.schritt()
+        except Exception as e:
+            print("Fehler in der Erkennung:", e)
+            ereignis = None
+            time.sleep(0.5)
+        app.kamera_laeuft = bool(system.erk)
+        if ereignis:
+            if ereignis[0] == "dart":
+                _, mm, (haupt, alt), n = ereignis
+                name = haupt[0]
+                ring = None
+                if name.isdigit():
+                    import math
+                    ring = "innen" if math.hypot(*mm) < 99 else "aussen"
+                d = dart(name, ring)
+                d["pos"] = [round(mm[0], 1), round(mm[1], 1)]
+                with app.lock:
+                    app.alternative = alt[0] if alt else None
+                print(f"Dart: {name} bei ({mm[0]:.0f}, {mm[1]:.0f}) mm, gesehen von {n} Kamera(s)")
+                app.ereignis_dart(d)
+            elif ereignis[0] == "gezogen":
+                print("Darts gezogen")
+                app.ereignis_gezogen()
+            elif ereignis[0] == "unklar":
+                print("Unklar (Hand vor dem Board?)")
+        time.sleep(1 / 20)
+
+
+def main():
+    args = sys.argv[1:]
+    kams = None
+    if "--kameras" in args:
+        kams = [int(x) for x in args[args.index("--kameras") + 1].split(",") if x.strip()]
+    elif "--kamera" in args:
+        kams = [int(args[args.index("--kamera") + 1])]
+    app = App(Ansage(an="--stumm" not in args))
+    server_starten(app)
+    threading.Thread(target=bot_schleife, args=(app,), daemon=True).start()
+    ip = lokale_ip()
+    app.remote_url = f"http://{ip}:{PORT}/remote"
+    print("\nDart-Scorer laeuft!")
+    print(f"  Fernseher/Laptop:  http://localhost:{PORT}")
+    print(f"  Handy-Fernbedienung (gleiches WLAN):  {app.remote_url}\n")
+    if "--ohne-kamera" in args:
+        app.kamera = "Ohne Kamera (nur Handeingabe)"
+        print("Ohne Kamera gestartet. Beenden mit Ctrl + C.")
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            pass
+    else:
+        try:
+            kamera_schleife(app, kams)
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

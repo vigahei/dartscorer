@@ -1,0 +1,1036 @@
+"""Mehrkamera-Erkennung fuer Ringkameras (schraeger Blick uebers Board).
+
+Kalibrierung: pro Kamera automatisch ueber die gruenen und roten Ringfelder. Einzige Angabe:
+welche Zahl bei dieser Kamera vorne (unten im Bild) liegt. Modell = Linsenverzeichnung (k1) + Homographie.
+Erkennung: jede Kamera findet den neuen Dart als laengliches Objekt und dessen unteres Ende (= Spitze im Board).
+Fusion: Die Unsicherheit einer Kamera liegt fast nur entlang der Dartachse im Bild. Jede Kamera liefert
+daher eine Linie im Board, der Dart sitzt im Schnittpunkt der Linien.
+"""
+import json
+import os
+import threading
+import time
+
+import cv2
+import numpy as np
+from scipy.optimize import least_squares
+
+from erkennung import ORDER, feld, feld_mit_alternative
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+KALIB_DATEI = os.path.join(HIER, "kalibrierung.json")
+GRUEN = [s for k, s in enumerate(ORDER) if k % 2 == 1]
+BREITE, HOEHE, FPS = 1280, 720, 15
+
+
+def winkel_von(zahl):
+    return ORDER.index(int(zahl)) * 18.0
+
+
+def bpt(r, a):
+    t = np.radians(a)
+    return np.array([r * np.sin(t), -r * np.cos(t)])
+
+
+# ---------------------------------------------------------------- Kamera-Modell
+class Modell:
+    """Bildpunkt -> Board (mm): radiale Entzerrung (k1) und Homographie."""
+
+    def __init__(self, H, k1, w, h):
+        self.H = np.array(H, float)
+        self.k1 = float(k1)
+        self.w, self.h = w, h
+        self.cx, self.cy = w / 2, h / 2
+        self.f = w / 2 / np.tan(np.radians(50))   # 100 Grad Bildwinkel
+
+    def _entzerren(self, p):
+        p = np.asarray(p, float).reshape(-1, 2)
+        x, y = (p[:, 0] - self.cx) / self.f, (p[:, 1] - self.cy) / self.f
+        fk = 1 + self.k1 * (x * x + y * y)
+        return np.column_stack([x * fk, y * fk])
+
+    def bild_zu_board(self, p):
+        q = np.column_stack([self._entzerren(p), np.ones(len(np.asarray(p).reshape(-1, 2)))]) @ self.H.T
+        return q[:, :2] / q[:, 2:3]
+
+    def board_zu_bild(self, p):
+        p = np.asarray(p, float).reshape(-1, 2)
+        q = np.column_stack([p, np.ones(len(p))]) @ np.linalg.inv(self.H).T
+        xu = q[:, :2] / q[:, 2:3]
+        xd = xu.copy()
+        for _ in range(20):
+            xd = xu / (1 + self.k1 * (xd ** 2).sum(1, keepdims=True))
+        return np.column_stack([xd[:, 0] * self.f + self.cx, xd[:, 1] * self.f + self.cy])
+
+    def gueltig_maske(self, w, h, rmax, schritt=4):
+        """Maske der Bildpunkte, die auf dem Board innerhalb rmax liegen. Punkte jenseits des Horizonts
+        (Raum hinter dem Board, Spieler) werden ausgeschlossen, auch wenn die Homographie sie
+        rechnerisch irgendwo aufs Board klappt."""
+        ys, xs = np.mgrid[0:h:schritt, 0:w:schritt]
+        p = np.column_stack([xs.ravel(), ys.ravel()]).astype(float)
+        q = np.column_stack([self._entzerren(p), np.ones(len(p))]) @ self.H.T
+        mitte = self.board_zu_bild([(0.0, 0.0)])
+        qm = np.append(self._entzerren(mitte)[0], 1.0) @ self.H.T
+        vorne = np.sign(q[:, 2]) == np.sign(qm[2])
+        b = q[:, :2] / q[:, 2:3]
+        ok = vorne & (np.hypot(b[:, 0], b[:, 1]) <= rmax)
+        klein = ok.reshape(ys.shape).astype(np.uint8)
+        return cv2.resize(klein, (w, h), interpolation=cv2.INTER_NEAREST)
+
+    def auf_board(self, p, rmax=250):
+        """Liegt der Bildpunkt vor dem Horizont und hoechstens rmax mm vom Bull entfernt?"""
+        p = np.asarray(p, float).reshape(1, 2)
+        q = np.append(self._entzerren(p)[0], 1.0) @ self.H.T
+        qm = np.append(self._entzerren(self.board_zu_bild([(0.0, 0.0)]))[0], 1.0) @ self.H.T
+        if np.sign(q[2]) != np.sign(qm[2]):
+            return False
+        return bool(np.hypot(q[0] / q[2], q[1] / q[2]) <= rmax)
+
+    def als_dict(self):
+        return dict(H=self.H.tolist(), k1=self.k1, w=self.w, h=self.h)
+
+    @staticmethod
+    def aus_dict(d):
+        return Modell(d["H"], d["k1"], d["w"], d["h"])
+
+
+# ---------------------------------------------------------------- Kalibrierung
+def masken(bild):
+    hsv = cv2.cvtColor(cv2.GaussianBlur(bild, (3, 3), 0), cv2.COLOR_BGR2HSV)
+    H, S, V = [c.astype(int) for c in cv2.split(hsv)]
+    g = ((H > 38) & (H < 92) & (S > 60) & (V > 45)).astype(np.uint8)
+    r = (((H < 9) | (H > 165)) & (S > 80) & (V > 50)).astype(np.uint8)
+    k = np.ones((3, 3), np.uint8)
+    return cv2.morphologyEx(g, cv2.MORPH_OPEN, k), cv2.morphologyEx(r, cv2.MORPH_OPEN, k)
+
+
+def _blobs(m, minfl=25):
+    n, lab, st, cen = cv2.connectedComponentsWithStats(m)
+    return [(cen[i], st[i, 4], i) for i in range(1, n) if st[i, 4] >= minfl], lab
+
+
+def _bull(g, r):
+    gb, lab = _blobs(g, 30)
+    rd = cv2.dilate(r, np.ones((5, 5), np.uint8))
+    kand = []
+    for c, fl, i in gb:
+        x, y = int(round(c[0])), int(round(c[1]))
+        if 0 <= y < r.shape[0] and 0 <= x < r.shape[1] and rd[y, x] and fl < 0.01 * g.size:
+            ys, xs = np.nonzero(lab == i)
+            if 1.2 < (xs.max() - xs.min() + 1) / max(ys.max() - ys.min() + 1, 1) < 12:
+                kand.append((fl, c))
+    return max(kand, key=lambda k: k[0])[1] if kand else None
+
+
+def _strahlen(g, bull):
+    gb, _ = _blobs(g, 25)
+    pts = []
+    for c, fl, i in gb:
+        d = c - bull
+        if np.hypot(*d) >= 15:
+            pts.append((np.degrees(np.arctan2(d[1], d[0])) % 360, np.hypot(*d), fl, c))
+    pts.sort(key=lambda p: p[0])
+    gruppen = []
+    for p in pts:
+        if gruppen and abs(((p[0] - gruppen[-1][-1][0]) + 180) % 360 - 180) < 4:
+            gruppen[-1].append(p)
+        else:
+            gruppen.append([p])
+    if len(gruppen) > 1 and abs(((gruppen[0][0][0] - gruppen[-1][-1][0]) + 180) % 360 - 180) < 4:
+        gruppen[0] = gruppen.pop() + gruppen[0]
+    strahlen = []
+    for grp in gruppen:
+        grp = sorted(grp, key=lambda p: p[1])
+        if len(grp) < 2:
+            continue
+        k = int(np.argmax(np.diff([p[1] for p in grp]))) + 1
+
+        def mittel(ps):
+            f = np.array([p[2] for p in ps], float)
+            return (np.array([p[3] for p in ps]) * f[:, None]).sum(0) / f.sum()
+        t, d = mittel(grp[:k]), mittel(grp[k:])
+        strahlen.append(dict(winkel=np.degrees(np.arctan2(d[1] - bull[1], d[0] - bull[0])) % 360, t=t, d=d))
+    return strahlen
+
+
+def _ziele():
+    z = [((0.0, 0.0), "g")]
+    for k in range(20):
+        for rr in (103.0, 166.0):
+            z.append((tuple(bpt(rr, k * 18)), "g" if k % 2 else "r"))
+    return z
+
+
+def _verfeinern(bild, m, g, r, runden=3):
+    gb, _ = _blobs(g, 15)
+    rb, _ = _blobs(r, 15)
+    h, w = g.shape
+    for _ in range(runden):
+        src, dst = [], []
+        for bp, f in _ziele():
+            liste = gb if f == "g" else rb
+            if not liste:
+                continue
+            erw = m.board_zu_bild([bp])[0]
+            sk = (np.linalg.norm(m.board_zu_bild([(bp[0] + 8, bp[1])])[0] - erw)
+                  + np.linalg.norm(m.board_zu_bild([(bp[0], bp[1] + 8)])[0] - erw))
+            d = [np.linalg.norm(c - erw) for c, _, _ in liste]
+            j = int(np.argmin(d))
+            if d[j] < max(6, sk * 1.2):
+                c = liste[j][0]
+                if np.linalg.norm(m.bild_zu_board([c])[0] - np.array(bp)) < 12:
+                    src.append(c)
+                    dst.append(bp)
+        if len(src) < 8:
+            return m, len(src), 99.0
+        src, dst = np.array(src), np.array(dst)
+
+        def fehler(p):
+            return (Modell(np.append(p[:8], 1).reshape(3, 3), p[8], w, h).bild_zu_board(src) - dst).ravel()
+        res = least_squares(fehler, np.append((m.H / m.H[2, 2]).ravel()[:8], m.k1), loss="soft_l1", f_scale=3.0)
+        m = Modell(np.append(res.x[:8], 1).reshape(3, 3), res.x[8], w, h)
+        err = float(np.median(np.linalg.norm(res.fun.reshape(-1, 2), axis=1)))
+    return m, len(src), err
+
+
+def kalibrieren(bild, vorne):
+    """Automatische Kalibrierung einer Ringkamera. vorne = Zahl, die vorne (unten im Bild) liegt."""
+    h, w = bild.shape[:2]
+    g, r = masken(bild)
+    bull = _bull(g, r)
+    if bull is None:
+        return None, "Bull nicht gefunden – Board leer und gut beleuchtet?"
+    st = _strahlen(g, bull)
+    if len(st) < 4:
+        return None, f"Nur {len(st)} grüne Felder-Paare gefunden – Board leer?"
+    unten = sorted([s for s in st if abs(s["winkel"] - 90) < 60], key=lambda s: abs(s["winkel"] - 90))
+    if not unten:
+        return None, "Kein Feld vorne gefunden – Kamera richtig ausgerichtet?"
+    a0 = unten[0]
+    th = winkel_von(vorne)
+    anker = min(GRUEN, key=lambda s: abs(((winkel_von(s) - th - (a0["winkel"] - 90) * 0.6) + 180) % 360 - 180))
+    st.sort(key=lambda s: s["winkel"])
+    ia = st.index(a0)
+    paare = [(bull, (0.0, 0.0))]
+    for richtung in (1, -1):
+        idx = ia
+        for k in range(6):
+            s = st[idx % len(st)]
+            if abs(s["winkel"] - 90) > 75 or (richtung == -1 and k == 0):
+                if k:
+                    break
+                idx += richtung
+                continue
+            bw = winkel_von(anker) + richtung * 36 * k
+            paare += [(s["t"], bpt(103, bw)), (s["d"], bpt(166, bw))]
+            idx += richtung
+    m0 = Modell(np.eye(3), 0.0, w, h)
+    Hn, _ = cv2.findHomography(np.float32(m0._entzerren([p[0] for p in paare])), np.float32([p[1] for p in paare]),
+                               cv2.RANSAC, 8.0)
+    if Hn is None:
+        return None, "Kalibrierung fehlgeschlagen"
+    m, n, err = _verfeinern(bild, Modell(Hn, 0.0, w, h), g, r)
+    if n < 16 or err > 4:
+        return None, f"Kalibrierung ungenau ({n} Punkte, {err:.1f} mm) – Board leer?"
+    m.punkte, m.fehler = n, err
+    return m, f"Kalibriert ({err:.1f} mm, {n} Punkte)"
+
+
+def overlay(bild, m, spitzen=()):
+    b = bild.copy()
+    if m is not None:
+        for rr in (6.35, 15.9, 99, 107, 162, 170):
+            pts = m.board_zu_bild([bpt(rr, a) for a in np.linspace(0, 360, 180)])
+            cv2.polylines(b, [pts.astype(np.int32)], True, (255, 0, 255), 1, cv2.LINE_AA)
+        for k, s in enumerate(ORDER):
+            p = m.board_zu_bild([bpt(15.9, k * 18 - 9), bpt(170, k * 18 - 9)]).astype(int)
+            cv2.line(b, tuple(p[0]), tuple(p[1]), (255, 0, 255), 1, cv2.LINE_AA)
+            q = m.board_zu_bild([bpt(190, k * 18)])[0].astype(int)
+            cv2.putText(b, str(s), (q[0] - 10, q[1] + 8), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 4, cv2.LINE_AA)
+            cv2.putText(b, str(s), (q[0] - 10, q[1] + 8), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (61, 255, 138), 2, cv2.LINE_AA)
+    for p in spitzen:
+        cv2.circle(b, (int(p[0]), int(p[1])), 9, (71, 181, 255), 3)
+    return b
+
+
+# ---------------------------------------------------------------- Kalibrierung speichern
+def kalib_laden():
+    try:
+        return json.load(open(KALIB_DATEI, encoding="utf-8"))
+    except Exception:
+        return {"kameras": {}}
+
+
+def kalib_speichern(d):
+    with open(KALIB_DATEI, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=1)
+
+
+# ---------------------------------------------------------------- Kamera (eigener Lese-Thread)
+class Kamera:
+    def __init__(self, index):
+        self.index = index
+        self.frame = None
+        self.zeit = 0
+        self.lock = threading.Lock()
+        self.laeuft = True
+        self.cap = None
+        threading.Thread(target=self._schleife, daemon=True).start()
+
+    def _oeffnen(self):
+        import sys
+        cap = cv2.VideoCapture(self.index, cv2.CAP_AVFOUNDATION) if sys.platform == "darwin" else cv2.VideoCapture(self.index)
+        if not cap.isOpened():
+            return None
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, BREITE)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, HOEHE)
+        cap.set(cv2.CAP_PROP_FPS, FPS)
+        return cap
+
+    def _schleife(self):
+        fehler = 0
+        while self.laeuft:
+            if self.cap is None:
+                self.cap = self._oeffnen()
+                if self.cap is None:
+                    time.sleep(2)
+                    continue
+            ok, f = self.cap.read()
+            if ok and f is not None:
+                with self.lock:
+                    self.frame, self.zeit = f, time.time()
+                fehler = 0
+            else:
+                fehler += 1
+                time.sleep(0.05)
+                if fehler > 40:                 # ca. 2 s kein Bild: neu verbinden
+                    print(f"Kamera {self.index}: kein Bild, verbinde neu …")
+                    self.cap.release()
+                    self.cap = None
+                    fehler = 0
+
+    def bild(self):
+        with self.lock:
+            if self.frame is None or time.time() - self.zeit > 2:
+                return None
+            return self.frame.copy()
+
+
+def kameras_finden(hoechstens=8):
+    """Indizes aller Kameras, die ein Bild liefern."""
+    import sys
+    gefunden = []
+    for i in range(hoechstens):
+        cap = cv2.VideoCapture(i, cv2.CAP_AVFOUNDATION) if sys.platform == "darwin" else cv2.VideoCapture(i)
+        ok = False
+        if cap.isOpened():
+            for _ in range(10):
+                ok, f = cap.read()
+                if ok:
+                    break
+                time.sleep(0.1)
+        cap.release()
+        if ok:
+            gefunden.append(i)
+    return gefunden
+
+
+# ---------------------------------------------------------------- Erkennung pro Kamera
+class KameraErkenner:
+    def __init__(self, modell, bild):
+        self.m = modell
+        h, w = bild.shape[:2]
+        self.roi = modell.gueltig_maske(w, h, 290)   # nur Bildbereich, der wirklich auf dem Board liegt
+        hoch = self.roi.copy()
+        for k in range(1, int(h * 0.6), 3):          # Darts ragen im Bild nach oben aus dem Board
+            hoch[:-k] |= self.roi[k:]
+        self.roi_hoch = hoch
+        self.kb, self.kh = 320, int(320 * h / w)
+        self.roi_klein = cv2.resize(hoch, (self.kb, self.kh), interpolation=cv2.INTER_NEAREST)
+        flaeche_px = float(self.roi.sum())
+        self.skala = flaeche_px / 250000.0            # Groessen relativ zum Board im Bild
+        ys, xs = np.nonzero(hoch)
+        self.box_hoch = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)
+        ys, xs = np.nonzero(self.roi)
+        rng = np.random.default_rng(1)
+        k = rng.choice(len(xs), size=min(4000, len(xs)), replace=False)
+        self.stich_y, self.stich_x = ys[k], xs[k]
+        self.prev = None
+        self.ruhig = 0
+        self.ref = bild.copy()
+        self.leer = bild.copy()
+
+    def bewegung(self, bild):
+        k = cv2.GaussianBlur(cv2.cvtColor(cv2.resize(bild, (self.kb, self.kh)), cv2.COLOR_BGR2GRAY), (3, 3), 0).astype(np.int16)
+        if self.prev is not None:
+            n = int(((np.abs(k - self.prev) > 22) & (self.roi_klein > 0)).sum())
+            self.ruhig = 0 if n > max(3, self.roi_klein.sum() * 0.0015) else self.ruhig + 1
+        self.prev = k
+        return self.ruhig
+
+    def diff(self, alt, neu, thr=30, maske=None):
+        """Veraenderungsmaske (volle Bildgroesse). Gleicht kleine Verschiebungen und Helligkeit aus
+        und rechnet nur im noetigen Ausschnitt (schnell genug fuer alte Laptops)."""
+        h, w = neu.shape[:2]
+        # Verschiebung auf verkleinertem Bild schaetzen
+        g1 = cv2.resize(cv2.cvtColor(alt, cv2.COLOR_BGR2GRAY), (w // 4, h // 4), interpolation=cv2.INTER_AREA).astype(np.float32)
+        g2 = cv2.resize(cv2.cvtColor(neu, cv2.COLOR_BGR2GRAY), (w // 4, h // 4), interpolation=cv2.INTER_AREA).astype(np.float32)
+        (dx, dy), _ = cv2.phaseCorrelate(g1, g2)
+        dx, dy = int(round(dx * 4)), int(round(dy * 4))
+        if abs(dx) > 10 or abs(dy) > 10:
+            dx = dy = 0
+        # Helligkeit aus festen Stichproben am Board
+        sa = alt[self.stich_y, self.stich_x].astype(np.float32)
+        sb = neu[self.stich_y, self.stich_x].astype(np.float32)
+        gain = (np.median(sb, axis=0) + 1) / (np.median(sa, axis=0) + 1)
+        # Ausschnitt
+        quelle = self.roi_hoch if maske is None else maske
+        if maske is None:
+            x0, y0, x1, y1 = self.box_hoch
+        else:
+            ys, xs = np.nonzero(maske)
+            if len(xs) == 0:
+                return np.zeros((h, w), np.uint8)
+            x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+        x0, y0 = max(0, x0 - 12), max(0, y0 - 12)
+        x1, y1 = min(w, x1 + 12), min(h, y1 + 12)
+        ax0, ay0 = min(max(0, x0 - dx), w), min(max(0, y0 - dy), h)
+        ax1, ay1 = ax0 + (x1 - x0), ay0 + (y1 - y0)
+        if ax1 > w or ay1 > h:
+            ax0, ay0, ax1, ay1 = x0, y0, x1, y1
+        a = cv2.GaussianBlur(alt[ay0:ay1, ax0:ax1], (5, 5), 0).astype(np.float32) * gain
+        b = cv2.GaussianBlur(neu[y0:y1, x0:x1], (5, 5), 0).astype(np.float32)
+        d = np.abs(a - b).max(axis=2)
+        teil = ((d > thr) & (quelle[y0:y1, x0:x1] > 0)).astype(np.uint8)
+        teil = cv2.morphologyEx(teil, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        teil = cv2.morphologyEx(teil, cv2.MORPH_CLOSE, np.ones((7, 3), np.uint8))
+        m = np.zeros((h, w), np.uint8)
+        m[y0:y1, x0:x1] = teil
+        return m
+
+    def neuer_dart(self, bild):
+        # (Hinweis: ein Kandidat, der an dieser Stelle wieder wie das leere Board aussieht, ist ein gezogener Dart)
+        """Sucht den neu hinzugekommenen Dart. Gibt (kandidat | None, geaenderte_flaeche) zurueck."""
+        m = self.diff(self.ref, bild)
+        gesamt = int(m.sum())
+        self.aenderung_board = int((m & self.roi).sum())
+        n, lab, st, cen = cv2.connectedComponentsWithStats(m)
+        h, w = m.shape
+        alle = []
+        for i in range(1, n):
+            fl = st[i, 4]
+            if fl < 350 * self.skala:
+                continue
+            ys, xs = np.nonzero(lab == i)
+            pts = np.column_stack([xs, ys]).astype(float)
+            c = pts.mean(0)
+            ew, ev = np.linalg.eigh(np.cov((pts - c).T))
+            if ew[1] / max(ew[0], 1e-6) < 4:
+                continue
+            achse = ev[:, 1] if ev[1, 1] > 0 else -ev[:, 1]       # zeigt nach unten zur Spitze
+            if abs(achse[1]) < 0.6:
+                # Sehr schraeg steckender Dart (liegt im Bild fast waagerecht): "unten" ist unsicher.
+                # Die Spitze ist das schmale Ende, der Flight das breite.
+                t0 = (pts - c) @ achse
+                q0 = np.abs((pts - c) @ np.array([-achse[1], achse[0]]))
+                lo_, hi_ = np.percentile(t0, 20), np.percentile(t0, 80)
+                breit_plus = np.percentile(q0[t0 >= hi_], 90) if (t0 >= hi_).sum() > 5 else 0
+                breit_minus = np.percentile(q0[t0 <= lo_], 90) if (t0 <= lo_).sum() > 5 else 0
+                if breit_plus > breit_minus * 1.3:
+                    achse = -achse
+            # Teile des Darts, die abgerissen sind (glaenzender Barrel, duenne Spitze), wieder anhaengen
+            quer0 = np.array([-achse[1], achse[0]])
+            pmax = ((pts - c) @ achse).max()
+            for j in range(1, n):
+                if j == i or st[j, 4] < 15:
+                    continue
+                cj = cen[j] - c
+                t_ = cj @ achse
+                if pmax - 20 < t_ < pmax + 160 * np.sqrt(self.skala) and abs(cj @ quer0) < 10 + 0.04 * (t_ - pmax):
+                    yj, xj = np.nonzero(lab == j)
+                    pts = np.vstack([pts, np.column_stack([xj, yj]).astype(float)])
+                    fl += st[j, 4]
+            proj = (pts - c) @ achse
+            # Mittellinie des unteren Teils (Barrel + Spitze) genauer bestimmen, der breite Flight stoert sonst
+            lo = proj > proj.min() + 0.45 * (proj.max() - proj.min())
+            q = pts[lo]
+            if len(q) > 30:
+                quer = np.array([-achse[1], achse[0]])
+                t = (q - c) @ achse
+                s_ = (q - c) @ quer
+                stufen = np.round(t).astype(int)
+                mitte_t, mitte_s = [], []
+                for st_ in np.unique(stufen):
+                    sel = stufen == st_
+                    mitte_t.append(st_)
+                    mitte_s.append(np.median(s_[sel]))
+                if len(mitte_t) > 8:
+                    a, b = np.polyfit(mitte_t, mitte_s, 1)
+                    neu = achse + a * quer
+                    achse = neu / np.linalg.norm(neu)
+                    c = c + b * quer
+            proj = (pts - c) @ achse
+            tmax = proj.max()
+            spitze = c + achse * tmax
+            if not (0 <= spitze[0] < w and 0 <= spitze[1] < h) or not self.roi[int(spitze[1]), int(spitze[0])]:
+                continue
+            if not self.m.auf_board(spitze, 250):
+                continue
+            # Neuer Dart oder nur ein gezogener? Wo die Spitze ist, muss es sich vom leeren Board unterscheiden
+            blob = np.zeros(m.shape, np.uint8)
+            blob[pts[:, 1].astype(int), pts[:, 0].astype(int)] = 1
+            if self.leer is not None:
+                weg = self.diff(self.leer, bild, maske=blob)
+                if weg.sum() < 0.35 * fl:
+                    continue
+            x, y, bw, bh = st[i, :4]
+            alle.append(dict(px=spitze, achse=achse, flaeche=int(fl), box=(int(x), int(y), int(bw), int(bh)), maske=blob))
+        alle.sort(key=lambda k: -k["flaeche"])
+        return alle[:4], gesamt
+
+    def board_punkt(self, k):
+        return self.m.bild_zu_board([k["px"]])[0]
+
+    def _spitze_verlaengern(self, bild, spitze, achse, laenge=40, thr=20):
+        """Die duenne Stahlspitze faellt in der Veraenderungsmaske oft weg (zu schmal). Entlang der
+        Dartachse mit feinerer Schwelle weitersuchen, wo die Spitze wirklich endet."""
+        h, w = bild.shape[:2]
+        quer = np.array([-achse[1], achse[0]])
+        wege = [spitze + achse * t for t in range(1, laenge + 1)]
+        xs = [int(p[0]) for p in wege] + [int(spitze[0])]
+        ys = [int(p[1]) for p in wege] + [int(spitze[1])]
+        x0, x1 = max(0, min(xs) - 5), min(w, max(xs) + 6)
+        y0, y1 = max(0, min(ys) - 5), min(h, max(ys) + 6)
+        if x1 - x0 < 3 or y1 - y0 < 3:
+            return spitze
+        a = cv2.GaussianBlur(self.ref[y0:y1, x0:x1], (3, 3), 0).astype(np.int16)
+        b = cv2.GaussianBlur(bild[y0:y1, x0:x1], (3, 3), 0).astype(np.int16)
+        d = np.abs(a - b).max(axis=2)
+        letzte, luecke = 0, 0
+        for t, p in enumerate(wege, start=1):
+            best = 0
+            for o in (-2, -1, 0, 1, 2):
+                u, v = int(round(p[0] + o * quer[0])) - x0, int(round(p[1] + o * quer[1])) - y0
+                if 0 <= u < d.shape[1] and 0 <= v < d.shape[0]:
+                    best = max(best, int(d[v, u]))
+            if best > thr:
+                letzte, luecke = t, 0
+            else:
+                luecke += 1
+                if luecke > 4:
+                    break
+        neu = spitze + achse * letzte
+        if 0 <= neu[0] < w and 0 <= neu[1] < h and self.roi[int(neu[1]), int(neu[0])]:
+            return neu
+        return spitze
+
+    def fund(self, k):
+        """(Punkt, Linie, Unsicherheit entlang der Linie, Unsicherheit quer dazu) in mm.
+        Eine Kamera nah am Dart sieht ihn gross und scharf und zaehlt mehr als eine weit entfernte."""
+        p0 = self.m.bild_zu_board([k["px"]])[0]
+        p_l = self.m.bild_zu_board([k["px"] - k["achse"]])[0]
+        quer = np.array([-k["achse"][1], k["achse"][0]])
+        p_q = self.m.bild_zu_board([k["px"] + quer])[0]
+        entlang = 3.0 * float(np.linalg.norm(p_l - p0)) + 0.8
+        quer_mm = 2.0 * float(np.linalg.norm(p_q - p0)) + 0.4
+        return p0, self.board_linie(k), entlang, quer_mm
+
+    def board_linie(self, k):
+        return (self.m.bild_zu_board([k["px"] - 40 * k["achse"]])[0],
+                self.m.bild_zu_board([k["px"] + 6 * k["achse"]])[0])
+
+
+def schnittpunkt(linien):
+    A, b = np.zeros((2, 2)), np.zeros(2)
+    for p1, p2 in linien:
+        d = (p2 - p1) / (np.linalg.norm(p2 - p1) + 1e-9)
+        P = np.eye(2) - np.outer(d, d)
+        A += P
+        b += P @ p1
+    return np.linalg.solve(A + 1e-6 * np.eye(2), b)
+
+
+def _abstand_linie(p, linie):
+    p1, p2 = linie
+    d = (p2 - p1) / (np.linalg.norm(p2 - p1) + 1e-9)
+    v = p - p1
+    return float(abs(v[0] * d[1] - v[1] * d[0]))
+
+
+def _winkel(l1, l2):
+    d1 = l1[1] - l1[0]
+    d2 = l2[1] - l2[0]
+    c = abs(d1 @ d2) / (np.linalg.norm(d1) * np.linalg.norm(d2) + 1e-9)
+    return np.degrees(np.arccos(min(1.0, c)))
+
+
+def schaetzen(funde):
+    """Kombinierte Schaetzung: quer zu jeder Linie genau, entlang der Linie zaehlt der Spitzenpunkt
+    der Kamera. Jede Kamera wird nach ihrer Bildschaerfe an dieser Stelle gewichtet (nahe Kamera =
+    mehr Gewicht). Spitzenpunkte, die gar nicht passen (verdeckt), werden nicht mitgerechnet."""
+    def loesen(nutzen):
+        A, b = np.zeros((2, 2)), np.zeros(2)
+        for (q, (p1, p2), sl, sq), mit in zip(funde, nutzen):
+            d = (p2 - p1) / (np.linalg.norm(p2 - p1) + 1e-9)
+            dd = np.outer(d, d)
+            A += (np.eye(2) - dd) / sq ** 2
+            b += (np.eye(2) - dd) @ p1 / sq ** 2
+            if mit:
+                A += dd / sl ** 2
+                b += dd @ q / sl ** 2
+        return np.linalg.solve(A + 1e-6 * np.eye(2), b)
+
+    def abweichung(p):
+        out = []
+        for q, (p1, p2), sl, _ in funde:
+            d = (p2 - p1) / (np.linalg.norm(p2 - p1) + 1e-9)
+            out.append(abs((q - p) @ d) / sl)
+        return out
+    p = loesen([True] * len(funde))
+    entlang = abweichung(p)
+    if max(entlang) > 3.0:
+        nutzen = [e <= 3.0 for e in entlang]
+        p = loesen(nutzen)
+        entlang = abweichung(p)
+    rest = max(_abstand_linie(p, l) for _, l, _, _ in funde)
+    return p, rest, entlang
+
+
+def _gruppe_ok(gruppe):
+    linien = [l for _, l, _, _ in gruppe]
+    if len(gruppe) == 2 and _winkel(*linien) < 12:          # fast parallel: Schnitt unsicher
+        return None
+    p0 = schnittpunkt(linien)
+    if max(_abstand_linie(p0, l) for l in linien) >= 5.0:
+        return None
+    if max(np.linalg.norm(p0 - q) for q, _, _, _ in gruppe) >= 70:   # Tiefe ist unsicher, daher grosszuegig
+        return None
+    return schaetzen(gruppe)
+
+
+def fusionieren(funde):
+    """funde: Liste (punkt_mm, linie, unsicherheit). Gibt (punkt, anzahl_kameras) zurueck.
+    Die Linien muessen sich in einem Punkt treffen; eine Kamera, deren Linie nicht passt
+    (verdeckt, Fehlerkennung), fliegt raus."""
+    if not funde:
+        return None, 0
+    if len(funde) == 1:
+        return funde[0][0], 1
+    from itertools import combinations
+    for n in range(len(funde), 1, -1):
+        beste = None
+        for gruppe in combinations(range(len(funde)), n):
+            r = _gruppe_ok([funde[i] for i in gruppe])
+            if r is not None and (beste is None or r[1] < beste[1][1]):
+                beste = (gruppe, r)
+        if beste is None:
+            continue
+        gruppe, (p, rest, entlang) = beste
+        # Eine Kamera, deren Spitze voellig woanders liegt, hat den Dart meist nur halb gesehen
+        # (verdeckt oder mit einem anderen Dart verschmolzen). Dann lieber die zwei anderen nehmen.
+        if n >= 3:
+            j = int(np.argmax(entlang))
+            if entlang[j] > 6.0:
+                rest_g = [g for k, g in enumerate(gruppe) if k != j]
+                teil = [funde[i] for i in rest_g]
+                if _winkel(teil[0][1], teil[1][1]) >= 20:
+                    r = _gruppe_ok(teil)
+                    if r is not None:
+                        return r[0], n - 1
+        return p, n
+    return funde[0][0], 1
+
+
+# ---------------------------------------------------------------- Gesamtsystem
+class MehrkameraSystem:
+    STABIL = 3            # ruhige Bilder in Folge (bei 15 fps ca. 0,2 s)
+
+    def __init__(self, indizes):
+        self.kameras = {i: Kamera(i) for i in indizes}
+        self.kalib = kalib_laden()
+        self.erk = {}
+        self.status = {}
+        self.darts = []             # erkannte Darts dieser Aufnahme
+        self.warteschlange = []     # weitere Ereignisse, wenn mehrere Darts gleichzeitig erkannt wurden
+        self.letzte_spitzen = {}    # fuer die Kalibrier-Ansicht
+        self.letzter_check = 0
+        self.unklar = False
+        self.lock = threading.Lock()
+
+    # --- Kalibrierung
+    def kalibrieren(self, index, vorne):
+        bild = self.kameras[index].bild() if index in self.kameras else None
+        if bild is None:
+            return False, "Kamera liefert kein Bild"
+        m, info = kalibrieren(bild, vorne)
+        with self.lock:
+            if m is None:
+                self.status[index] = info
+                return False, info
+            self.kalib["kameras"][str(index)] = dict(vorne=int(vorne), modell=m.als_dict(), fehler=m.fehler,
+                                                     punkte=m.punkte, zeit=time.time())
+            kalib_speichern(self.kalib)
+            self.erk[index] = KameraErkenner(m, bild)
+            self.status[index] = info
+            self.darts = []
+            self.letzte_spitzen = {}
+        return True, info
+
+    def nicht_benutzen(self, index):
+        with self.lock:
+            self.kalib["kameras"][str(index)] = dict(aus=True)
+            kalib_speichern(self.kalib)
+            self.erk.pop(index, None)
+            self.status[index] = "nicht benutzt"
+
+    def starten(self):
+        """Gespeicherte Kalibrierungen laden; mit leerem Board automatisch auffrischen."""
+        for i, kam in self.kameras.items():
+            eintrag = self.kalib["kameras"].get(str(i))
+            if not eintrag:
+                self.status[i] = "nicht kalibriert"
+                continue
+            if eintrag.get("aus"):
+                self.status[i] = "nicht benutzt"
+                continue
+            bild = None
+            for _ in range(40):
+                bild = kam.bild()
+                if bild is not None:
+                    break
+                time.sleep(0.1)
+            if bild is None:
+                self.status[i] = "kein Bild"
+                continue
+            m, info = kalibrieren(bild, eintrag["vorne"])
+            if m is None:                       # z. B. Darts stecken noch: gespeicherte Kalibrierung nehmen
+                m = Modell.aus_dict(eintrag["modell"])
+                info = f"Kalibrierung geladen ({eintrag.get('fehler', 0):.1f} mm)"
+            self.erk[i] = KameraErkenner(m, bild)
+            self.status[i] = info
+
+    def zusammenfassung(self):
+        aktiv = [i for i in self.erk]
+        if not self.kameras:
+            return "Keine Kamera gefunden"
+        if not aktiv:
+            return "Kameras nicht kalibriert – Einstellungen > Kameras"
+        return f"{len(aktiv)} Kamera{'s' if len(aktiv) > 1 else ''} kalibriert"
+
+    def ansicht(self, index):
+        kam = self.kameras.get(index)
+        bild = kam.bild() if kam else None
+        if bild is None:
+            return None
+        e = self.erk.get(index)
+        return overlay(bild, e.m if e else None, self.letzte_spitzen.get(index, []))
+
+    # --- Erkennung (regelmaessig aufrufen)
+    def schritt(self):
+        """Gibt None | ('dart', mm, (haupt, alternative), kameras) | ('gezogen',) | ('unklar',) zurueck."""
+        if self.warteschlange:
+            return self.warteschlange.pop(0)
+        if not self.erk:
+            return None
+        bilder = {}
+        alle_ruhig = True
+        for i, e in self.erk.items():
+            b = self.kameras[i].bild()
+            if b is None:
+                continue
+            bilder[i] = b
+            if e.bewegung(b) < self.STABIL:
+                alle_ruhig = False
+        if not alle_ruhig:
+            self.bewegt = True
+            self.unklar = False
+            return None
+        # Nur nach einer Bewegung auswerten (spart Rechenzeit); sonst alle 3 s Licht nachfuehren
+        if not bilder or (not getattr(self, "bewegt", True) and time.time() - self.letzter_check < 3.0):
+            return None
+        self.bewegt = False
+        self.letzter_check = time.time()
+        self._diff_cache = {}           # Veraenderungsmasken pro Kamera, nur fuer diesen Schritt
+        # 1) Darts gezogen? Fuer jeden erkannten Dart pruefen, ob er an seiner Stelle noch steckt
+        if self.darts:
+            weg = [self._dart_weg(d, bilder) for d in self.darts]
+            if all(weg) or self._board_leer(bilder):
+                for i, b in bilder.items():
+                    self.erk[i].ref = b.copy()
+                    self.erk[i].leer = b.copy()
+                self.darts = []
+                self.letzte_spitzen = {}
+                self._nachkalibrieren(bilder)
+                return ("gezogen",)
+            if any(weg):
+                return None             # es wird gerade gezogen: keine neuen Darts zaehlen
+            if len(self.darts) >= 3:
+                return None             # Aufnahme voll: auf das Ziehen warten
+        # 2) Neue Darts? (bei schnellem Werfen koennen zwei gleichzeitig neu sein)
+        kands, gross = {}, 0
+        for i, b in bilder.items():
+            e = self.erk[i]
+            ks, gesamt = e.neuer_dart(b)
+            if gesamt > 60000 * e.skala:
+                gross += 1
+            if ks:
+                kands[i] = ks
+        if gross >= max(1, len(bilder) // 2 + 1) and not kands:
+            if not self.unklar:
+                self.unklar = True
+                return ("unklar",)
+            return None
+        if not kands:
+            # Etwas Dart-Grosses hat sich am Board veraendert, aber keine Kamera hat einen Dart erkannt:
+            # Bild fuers Protokoll sichern (so lassen sich verpasste Darts spaeter nachvollziehen)
+            if 0 < len(self.darts) < 3 and any(getattr(self.erk[i], "aenderung_board", 0) > 300 * self.erk[i].skala
+                                               for i in bilder):
+                threading.Thread(target=self._protokoll, args=(bilder, {}, np.zeros(2), "nichts_erkannt",
+                                                                         self._aenderungen(bilder)),
+                                 daemon=True).start()
+            for i, b in bilder.items():
+                self.erk[i].ref = b.copy()
+            if not self.darts:
+                for i, b in bilder.items():
+                    self.erk[i].leer = b.copy()
+            return None
+        neue = []
+        gemeldet = set()
+        while kands and len(self.darts) + len(neue) < 3:
+            belegt = {}
+            for d in neue:
+                for i, k in d["kandidaten"].items():
+                    belegt[i] = belegt.get(i, 0) | k["maske"]
+            gruppe = self._beste_gruppe(kands)
+            if gruppe is not None:
+                kandidaten = {i: kands[i][j] for i, j in gruppe.items()}
+                funde = [self.erk[i].fund(k) for i, k in kandidaten.items()]
+                punkt, n = fusionieren(funde)
+            else:
+                # Keine zwei Kameras passen zusammen: jeden Einzelfund (groesster zuerst) von den anderen
+                # Kameras entlang seiner Linie bestaetigen lassen. Unbestaetigtes (Hand, Schatten, Wackeln
+                # am Zahlenring) wird verworfen, aber die uebrigen Funde werden trotzdem noch geprueft.
+                einzel = sorted(((i, j) for i in kands for j in range(len(kands[i]))),
+                                key=lambda x: -kands[x[0]][x[1]]["flaeche"])[:3]   # Zeit sparen
+                treffer = None
+                for i, j in einzel:
+                    k = kands[i][j]
+                    f = [self.erk[i].fund(k)]
+                    if len(bilder) == 1:
+                        treffer = (i, j, f[0][0], 1)
+                        break
+                    p_, n_ = self._linie_absuchen(bilder, {i: k}, f, f[0][0], belegt)
+                    if n_ < 2 and belegt:
+                        # Zwei Darts direkt aneinander: die anderen Kameras sehen beide als einen. Bestaetigung
+                        # durch die Pixel des Nachbardarts gilt dann auch (er steckt ja direkt daneben).
+                        p2_, n2_ = self._linie_absuchen(bilder, {i: k}, f, f[0][0], None)
+                        if n2_ >= 2 and any(np.linalg.norm(np.array(d["punkt"]) - p2_) < 12 for d in neue):
+                            p_, n_ = p2_, n2_
+                    if n_ >= 2:
+                        treffer = (i, j, p_, n_)
+                        break
+                    if (i, j) not in gemeldet:
+                        gemeldet.add((i, j))
+                        print(f"Unsicherer Fund ignoriert (nur Kamera {i}) bei ({f[0][0][0]:.0f}, {f[0][0][1]:.0f}) mm")
+                        threading.Thread(target=self._protokoll, args=(bilder, {i: k}, f[0][0].copy(), "ignoriert",
+                                                                                         self._aenderungen(bilder)),
+                                         daemon=True).start()
+                if treffer is None:
+                    break
+                i, j, punkt, n = treffer
+                gruppe = {i: j}
+                kandidaten = {i: kands[i][j]}
+            for i, j in sorted(gruppe.items(), key=lambda x: -x[1]):
+                kands[i].pop(j)
+                if not kands[i]:
+                    del kands[i]
+            gemeldet = set()          # Indizes haben sich verschoben
+            # derselbe Dart doppelt? Innerhalb eines Schritts grosszuegig, gegenueber frueheren Darts nur
+            # bei fast gleicher Stelle (eng gruppierte Darts liegen oft nur 4-6 mm auseinander)
+            def _eigener_dart(d):
+                # Gleiche Kamera, aber ein anderer Fleck im Bild: das sind zwei Darts, auch wenn sie
+                # sich im Board fast beruehren
+                return any(i in d["kandidaten"] and d["kandidaten"][i] is not k and
+                           np.linalg.norm(d["kandidaten"][i]["px"] - k["px"]) > 8 for i, k in kandidaten.items())
+            if any(np.linalg.norm(np.array(d["punkt"]) - punkt) < 6 and not _eigener_dart(d) for d in neue) or \
+                    any(np.linalg.norm(np.array(d["punkt"]) - punkt) < 2.5 for d in self.darts):
+                print(f"Doppelt erkannt, nicht gezaehlt: ({punkt[0]:.0f}, {punkt[1]:.0f}) mm")
+                continue
+            threading.Thread(target=self._protokoll, args=(bilder, kandidaten, punkt.copy()), daemon=True).start()
+            neue.append(dict(punkt=tuple(punkt), n=n, kams={
+                i: dict(nach=bilder[i].copy(), maske=cv2.dilate(k["maske"], np.ones((5, 5), np.uint8)))
+                for i, k in kandidaten.items()}, kandidaten=kandidaten))
+        for i, b in bilder.items():
+            self.erk[i].ref = b.copy()
+        for d in neue:
+            for i, k in d.pop("kandidaten").items():
+                self.letzte_spitzen.setdefault(i, []).append(tuple(k["px"]))
+            self.darts.append(d)
+            haupt, alt = feld_mit_alternative(*d["punkt"])
+            self.warteschlange.append(("dart", (float(d["punkt"][0]), float(d["punkt"][1])), (haupt, alt), d["n"]))
+        return self.warteschlange.pop(0) if self.warteschlange else None
+
+    def _beste_gruppe(self, kands):
+        """Waehlt aus den Kandidaten aller Kameras die Kombination, deren Linien sich am besten treffen.
+        Gibt {kamera: index} zurueck."""
+        from itertools import product
+        kams = list(kands)
+        optionen = [[None] + list(range(len(kands[i]))) for i in kams]
+        beste, best_wert = None, None
+        for wahl in product(*optionen):
+            g = {i: j for i, j in zip(kams, wahl) if j is not None}
+            if len(g) < 2:
+                continue
+            funde = [self.erk[i].fund(kands[i][j]) for i, j in g.items()]
+            linien = [l for _, l, _, _ in funde]
+            if len(g) == 2 and _winkel(*linien) < 12:
+                continue
+            p = schnittpunkt(linien)
+            rest = max(_abstand_linie(p, l) for l in linien)
+            weit = max(np.linalg.norm(p - q) for q, _, _, _ in funde)
+            if rest < 5.0 and weit < 70:
+                wert = (len(g), sum(kands[i][j]["flaeche"] for i, j in g.items()) / 1e6 - rest)
+                if best_wert is None or wert > best_wert:
+                    beste, best_wert = g, wert
+        if beste is not None:
+            return beste
+        return None
+
+    def _linie_absuchen(self, bilder, kandidaten, funde, punkt, belegt=None):
+        """Nur eine Kamera hat den Dart sicher gefunden (die anderen: verdeckt oder mit einem anderen Dart
+        verschmolzen). Entlang ihrer Linie suchen, wo die anderen Kameras am Board eine Veraenderung sehen."""
+        i0 = next(iter(kandidaten))
+        p1, p2 = self.erk[i0].board_linie(kandidaten[i0])
+        richtung = (p2 - p1) / (np.linalg.norm(p2 - p1) + 1e-9)
+        masken = {}
+        for i, b in bilder.items():
+            if i != i0:
+                mm = self._diff(i, b)
+                if belegt and i in belegt:          # Pixel anderer, schon zugeordneter Darts nicht mitzaehlen
+                    mm = mm & (1 - cv2.dilate(belegt[i], np.ones((7, 7), np.uint8)))
+                masken[i] = mm
+        if not masken:
+            return punkt, 1
+        bestes, best_t = 0.0, 0.0
+        for t in np.arange(-90, 91, 2.0):
+            q = punkt + t * richtung
+            if np.hypot(*q) > 240:
+                continue
+            wert = 0.0
+            for i, m in masken.items():
+                u, v = self.erk[i].m.board_zu_bild([q])[0]
+                u, v = int(round(u)), int(round(v))
+                h, w = m.shape
+                if 0 <= u < w and 0 <= v < h:
+                    # Spitze und das Stueck Dart darueber
+                    wert += m[max(0, v - 30):v + 4, max(0, u - 4):u + 5].mean()
+            if wert > bestes:
+                bestes, best_t = wert, t
+        if bestes > 0.25:
+            return punkt + best_t * richtung, 1 + sum(1 for _ in masken)
+        return punkt, 1
+
+    def _diff(self, i, b):
+        """Veraenderung gegenueber der Referenz, pro Schritt nur einmal berechnet (spart Zeit)."""
+        c = getattr(self, "_diff_cache", None)
+        if c is None:
+            c = self._diff_cache = {}
+        if i not in c:
+            c[i] = self.erk[i].diff(self.erk[i].ref, b, thr=25)
+        return c[i]
+
+    def _aenderungen(self, bilder):
+        return {i: self._diff(i, b) for i, b in bilder.items()}
+
+    def _nachkalibrieren(self, bilder):
+        """Konnte beim Start nicht frisch kalibriert werden (z. B. steckten noch Darts), wird das beim
+        ersten leeren Board im Hintergrund nachgeholt. So passt die Kalibrierung auch, wenn eine
+        Kamera seit dem letzten Mal minimal verrutscht ist."""
+        offen = [i for i in bilder if str(self.status.get(i, "")).startswith("Kalibrierung geladen")]
+        if not offen or getattr(self, "_nachkal_laeuft", False):
+            return
+        self._nachkal_laeuft = True
+        kopien = {i: bilder[i].copy() for i in offen}
+
+        def arbeit():
+            try:
+                for i, b in kopien.items():
+                    eintrag = self.kalib["kameras"].get(str(i), {})
+                    m, info = kalibrieren(b, eintrag.get("vorne", 20))
+                    if m is None:
+                        continue
+                    with self.lock:
+                        if self.darts:            # inzwischen wird schon wieder geworfen: spaeter erneut
+                            continue
+                        e = self.erk[i]
+                        neu = KameraErkenner(m, b)
+                        neu.ref, neu.leer = e.ref, e.leer
+                        self.erk[i] = neu
+                        self.status[i] = info
+                        eintrag.update(modell=m.als_dict(), fehler=m.fehler, punkte=m.punkte, zeit=time.time())
+                        kalib_speichern(self.kalib)
+                    print(f"Kamera {i} nachkalibriert: {info}")
+            except Exception as ex:
+                print("Nachkalibrieren fehlgeschlagen:", ex)
+            finally:
+                self._nachkal_laeuft = False
+        threading.Thread(target=arbeit, daemon=True).start()
+
+    def _protokoll(self, bilder, kandidaten, punkt, zusatz="", aenderung=None):
+        """Speichert pro Dart ein Bild aller Kameras (zum Auswerten von Fehlern)."""
+        try:
+            ordner = os.path.join(HIER, "protokoll_kameras")
+            os.makedirs(ordner, exist_ok=True)
+            self.zaehler = getattr(self, "zaehler", 0) + 1
+            name = "kein_dart" if zusatz == "nichts_erkannt" else feld(*punkt)[0]
+            kacheln = []
+            for i, b in sorted(bilder.items()):
+                e = self.erk[i]
+                o = overlay(b, e.m)
+                if aenderung is not None and i in aenderung:      # veraenderte Pixel magenta einfaerben
+                    sel = aenderung[i] > 0
+                    o[sel] = (0.5 * o[sel] + 0.5 * np.array([255, 0, 255])).astype(np.uint8)
+                k = kandidaten.get(i)
+                if k is not None:
+                    p1 = (k["px"] - 300 * k["achse"]).astype(int)
+                    cv2.line(o, tuple(p1), tuple(k["px"].astype(int)), (0, 255, 255), 1, cv2.LINE_AA)
+                    cv2.circle(o, tuple(k["px"].astype(int)), 7, (0, 255, 255), 2)
+                if zusatz != "nichts_erkannt":
+                    ziel = e.m.board_zu_bild([punkt])[0].astype(int)
+                    cv2.drawMarker(o, tuple(ziel), (0, 0, 255), cv2.MARKER_CROSS, 22, 2)
+                cv2.putText(o, f"Kamera {i}", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 3)
+                kacheln.append(cv2.resize(o, (640, 360)))
+            while len(kacheln) % 2:
+                kacheln.append(np.zeros_like(kacheln[0]))
+            gitter = np.vstack([np.hstack(kacheln[j:j + 2]) for j in range(0, len(kacheln), 2)])
+            cv2.putText(gitter, f"Dart {self.zaehler}: {name}{' (' + zusatz + ')' if zusatz else ''}  ({punkt[0]:.0f}, {punkt[1]:.0f}) mm", (20, gitter.shape[0] - 20),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1.0, (61, 255, 138), 2)
+            cv2.imwrite(os.path.join(ordner, f"{time.strftime('%H%M%S')}_dart{self.zaehler:03d}_{name}{'_' + zusatz if zusatz else ''}.jpg"), gitter,
+                        [cv2.IMWRITE_JPEG_QUALITY, 85])
+        except Exception as e:
+            print("Protokollbild fehlgeschlagen:", e)
+
+    def _dart_weg(self, dart, bilder):
+        """Steckt der Dart noch? Verglichen wird mit dem Bild direkt nach seinem Einschlag."""
+        stimmen, gesamt = 0, 0
+        for i, info in dart["kams"].items():
+            if i not in bilder:
+                continue
+            e = self.erk[i]
+            flaeche = max(1, int(info["maske"].sum()))
+            anders = int(e.diff(info["nach"], bilder[i], maske=info["maske"]).sum())
+            gesamt += 1
+            if anders > 0.3 * flaeche:
+                stimmen += 1
+        return gesamt > 0 and stimmen * 2 >= gesamt + (1 if gesamt > 1 else 0)
+
+    def _board_leer(self, bilder):
+        """Rueckfallebene: sieht das ganze Board wieder aus wie leer?"""
+        leer, gesamt = 0, 0
+        for i, b in bilder.items():
+            e = self.erk[i]
+            gesamt += 1
+            if int(e.diff(e.leer, b).sum()) < 250 * e.skala:
+                leer += 1
+        return gesamt > 0 and leer * 2 > gesamt

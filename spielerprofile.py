@@ -1,0 +1,156 @@
+"""Spielerprofile: Verlauf, Rekorde, Doppelquoten und Erfolge pro (menschlichem) Spieler."""
+import json
+import os
+import re
+import time
+
+DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "profile.json")
+
+ERFOLGE = [
+    ("erstes_match", "Erstes Match"), ("erster_sieg", "Erster Sieg"), ("erste_180", "Erste 180"),
+    ("ton_plus", "Ton-Plus-Finish"), ("big_fish", "170 Big Fish"), ("avg60", "Ø 60 im Match"),
+    ("avg80", "Ø 80 im Match"), ("avg100", "Ø 100 im Match"), ("drei180", "Drei 180er in einem Match"),
+    ("leg18", "18-Darter"), ("leg15", "15-Darter"), ("leg12", "12-Darter"), ("neun", "9-Darter"),
+    ("whitewash", "Whitewash-Sieg"), ("zehn_matches", "10 Matches"), ("fuenfzig_matches", "50 Matches"),
+    ("profi_sieg", "Sieg gegen einen Profi"), ("wm_finale", "WM-Finale erreicht"), ("weltmeister", "Weltmeister"),
+    ("ligameister", "Ligameister"),
+]
+
+
+def schluessel(name):
+    return re.sub(r"\s+", " ", (name or "").strip().lower())
+
+
+def laden():
+    try:
+        return json.load(open(DATEI, encoding="utf-8"))
+    except Exception:
+        return {"spieler": {}}
+
+
+def speichern(d):
+    with open(DATEI, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+
+
+def profil(d, name):
+    k = schluessel(name)
+    if k not in d["spieler"]:
+        d["spieler"][k] = dict(name=name.strip(), spitzname="", land="GER", walkon=None, erstellt=time.time(),
+                               matches=[], erfolge={}, doppel={})
+    return d["spieler"][k]
+
+
+def match_eintragen(m, modus="Spiel", profi_namen=(), wm_finale=False):
+    """Nach Matchende fuer jeden menschlichen Spieler den Verlauf ergaenzen."""
+    d = laden()
+    namen = [s["name"] for s in m.spieler]
+    for i, s in enumerate(m.spieler):
+        if s["bot"] or s["bot_avg"]:
+            continue
+        p = profil(d, s["name"])
+        if s.get("spitzname"):
+            p["spitzname"] = s["spitzname"]
+        if s.get("land"):
+            p["land"] = s["land"]
+        k = m.kennzahlen(i)
+        st = m.stats[i]
+        gegner = [n for j, n in enumerate(namen) if j != i]
+        gewonnen = m.sieger == i
+        stand = m.sets if m.einheit == "sets" else m.legs_gesamt
+        p["matches"].append(dict(zeit=time.time(), modus=modus, gegner=gegner, sieg=gewonnen,
+                                 stand=f"{stand[i]} : {max(stand[j] for j in range(len(stand)) if j != i)}" if len(stand) > 1 else "",
+                                 avg=k["avg"], darts=k["darts"], punkte=st["punkte"], n180=k["n180"],
+                                 finish=k["hoechstes_finish"], finish_weg=st.get("finish_weg", []),
+                                 bestes_leg=k["bestes_leg"], checkouts=k["checkouts"], auf_doppel=k["darts_auf_doppel"]))
+        p["matches"] = p["matches"][-300:]
+        for ziel, (treffer, versuche) in st["doppel"].items():
+            dd = p["doppel"].setdefault(ziel, [0, 0])
+            dd[0] += treffer
+            dd[1] += versuche
+        # Erfolge
+        e, jetzt = p["erfolge"], time.time()
+        gegner_legs = [stand[j] for j in range(len(stand)) if j != i]
+        bedingungen = dict(
+            erstes_match=True, erster_sieg=gewonnen, erste_180=k["n180"] > 0, ton_plus=k["hoechstes_finish"] >= 100,
+            big_fish=k["hoechstes_finish"] == 170, avg60=k["avg"] >= 60 and k["darts"] >= 30,
+            avg80=k["avg"] >= 80 and k["darts"] >= 30, avg100=k["avg"] >= 100 and k["darts"] >= 30,
+            drei180=k["n180"] >= 3, leg18=bool(k["bestes_leg"] and k["bestes_leg"] <= 18 and m.spieler[i]["start"] == 501),
+            leg15=bool(k["bestes_leg"] and k["bestes_leg"] <= 15 and m.spieler[i]["start"] == 501),
+            leg12=bool(k["bestes_leg"] and k["bestes_leg"] <= 12 and m.spieler[i]["start"] == 501),
+            neun=bool(k["bestes_leg"] and k["bestes_leg"] <= 9 and m.spieler[i]["start"] == 501),
+            whitewash=gewonnen and sum(stand) == stand[i] and stand[i] > 1,
+            zehn_matches=len(p["matches"]) >= 10, fuenfzig_matches=len(p["matches"]) >= 50,
+            profi_sieg=gewonnen and any(n in profi_namen for n in gegner), wm_finale=wm_finale)
+        for key, ok in bedingungen.items():
+            if ok and key not in e:
+                e[key] = jetzt
+    speichern(d)
+
+
+def titel_eintragen(name, art):
+    """art: 'weltmeister' oder 'ligameister'"""
+    d = laden()
+    p = profil(d, name)
+    p["erfolge"].setdefault(art, time.time())
+    p.setdefault("titel", []).append(dict(art=art, zeit=time.time()))
+    speichern(d)
+
+
+def aendern(name, felder):
+    d = laden()
+    p = profil(d, name)
+    for k in ("spitzname", "land", "walkon"):
+        if k in felder:
+            p[k] = felder[k]
+    speichern(d)
+
+
+def loeschen(name):
+    d = laden()
+    d["spieler"].pop(schluessel(name), None)
+    speichern(d)
+
+
+def uebersicht():
+    """Kurzliste aller Profile (fuer Auswahl und Setup)."""
+    d = laden()
+    aus = []
+    for p in d["spieler"].values():
+        ms = p["matches"]
+        darts = sum(x["darts"] for x in ms)
+        aus.append(dict(name=p["name"], spitzname=p.get("spitzname", ""), land=p.get("land", ""), walkon=p.get("walkon"),
+                        matches=len(ms), siege=sum(1 for x in ms if x["sieg"]),
+                        avg=round(3 * sum(x["punkte"] for x in ms) / darts, 2) if darts else 0.0))
+    aus.sort(key=lambda x: -x["matches"])
+    return aus
+
+
+def detail(name):
+    d = laden()
+    p = d["spieler"].get(schluessel(name))
+    if not p:
+        return None
+    ms = p["matches"]
+    darts = sum(x["darts"] for x in ms)
+    letzte = ms[-10:]
+    davor = ms[-20:-10]
+    def avg_von(liste):
+        dd = sum(x["darts"] for x in liste)
+        return round(3 * sum(x["punkte"] for x in liste) / dd, 2) if dd else 0.0
+    bestes = max(ms, key=lambda x: x["avg"] if x["darts"] >= 30 else 0, default=None)
+    finish = max(ms, key=lambda x: x["finish"], default=None)
+    legs = [x["bestes_leg"] for x in ms if x["bestes_leg"]]
+    doppel = sorted(([z, t, v] for z, (t, v) in p["doppel"].items() if v), key=lambda x: (-x[1], -x[2]))[:4]
+    return dict(name=p["name"], spitzname=p.get("spitzname", ""), land=p.get("land", ""), walkon=p.get("walkon"),
+                matches=len(ms), siege=sum(1 for x in ms if x["sieg"]), avg=avg_von(ms), letzte10=avg_von(letzte),
+                trend=round(avg_von(letzte) - avg_von(davor), 1) if davor else None,
+                verlauf=[dict(avg=x["avg"], sieg=x["sieg"]) for x in ms[-20:]],
+                bestes_match=dict(avg=bestes["avg"], gegner=", ".join(bestes["gegner"])) if bestes and bestes["darts"] >= 30 else None,
+                finish=dict(wert=finish["finish"], weg=finish.get("finish_weg", [])) if finish and finish["finish"] else None,
+                bestes_leg=min(legs) if legs else None, n180=sum(x["n180"] for x in ms),
+                n180_letztes=ms[-1]["n180"] if ms else 0, doppel=doppel,
+                erfolge=[dict(key=k, name=n, erreicht=k in p["erfolge"]) for k, n in ERFOLGE],
+                titel=p.get("titel", []),
+                letzte_matches=[dict(zeit=x["zeit"], modus=x["modus"], gegner=x["gegner"], sieg=x["sieg"], stand=x["stand"],
+                                     avg=x["avg"]) for x in reversed(ms[-8:])])
