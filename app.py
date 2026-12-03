@@ -754,6 +754,13 @@ class App:
             elif typ == "spotify_client_id":
                 import musik_spotify
                 musik_spotify.client_id_setzen(a.get("wert", ""))
+            elif typ == "spotify_hinzufuegen" and a.get("id"):
+                import musik_spotify
+                threading.Thread(target=musik_spotify.hinzufuegen, args=([a["id"]],), daemon=True).start()
+            elif typ == "spotify_auffuellen":
+                import musik_spotify
+                threading.Thread(target=lambda: musik_spotify.playlist_auffuellen(walkon_wunschliste()),
+                                 daemon=True).start()
             elif typ == "profile_oeffnen":
                 self.bildschirm = "profile"
             elif typ == "profil_aendern":
@@ -928,6 +935,11 @@ def server_starten(app):
 
         def do_GET(self):
             pfad = self.path.split("?")[0]
+            if pfad.startswith("/api/spotify_suche"):
+                import musik_spotify
+                from urllib.parse import urlparse, parse_qs
+                text = parse_qs(urlparse(self.path).query).get("q", [""])[0]
+                return self._senden(200, json.dumps(musik_spotify.suche(text)).encode(), "application/json")
             if pfad == "/api/musik":
                 import musik_spotify
                 return self._senden(200, json.dumps(dict(quelle=musik.quelle(), mac=sys.platform == "darwin",
@@ -949,6 +961,11 @@ def server_starten(app):
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 if q.get("code"):
                     ok, text = musik_spotify.login_abschliessen(q["code"])
+                    if ok:
+                        # Playlist "Walk-ons" mit allen Profi-Songs anlegen bzw. ergaenzen (dauert etwas)
+                        threading.Thread(target=lambda: musik_spotify.playlist_auffuellen(walkon_wunschliste()),
+                                         daemon=True).start()
+                        text += " Die Playlist „Walk-ons“ wird jetzt im Hintergrund mit allen Profi-Songs gefüllt."
                 else:
                     ok, text = False, "Spotify-Anmeldung abgebrochen: " + q.get("error", "unbekannt")
                 seite = (f'<!doctype html><meta charset="utf-8"><title>Spotify</title><body style="background:#0A0F0D;'
@@ -1094,6 +1111,22 @@ def kamera_schleife(app, indizes=None):
             elif ereignis[0] == "unklar":
                 print("Unklar (Hand vor dem Board?)")
         time.sleep(1 / 20)
+
+
+def walkon_wunschliste():
+    """Alle Songs, die in der Walk-on-Playlist liegen sollten: Profi-Walk-ons, Intro-Lieder, Endlied."""
+    wunsch = []
+    for p in wm.profis(True):
+        wunsch.append((p.get("song"), p.get("artist", "")))
+        if p.get("intro_song"):
+            wunsch.append((p.get("intro_song"), p.get("intro_artist", "")))
+    wunsch.append((musik.ENDSONG, "Planet Funk"))
+    gesehen, ergebnis = set(), []
+    for t, a in wunsch:
+        if t and (t.lower(), (a or "").lower()) not in gesehen:
+            gesehen.add((t.lower(), (a or "").lower()))
+            ergebnis.append((t, a or ""))
+    return ergebnis
 
 
 def main():

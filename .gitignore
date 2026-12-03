@@ -4,6 +4,7 @@
 # … außer den mitgelieferten Daten
 !mc_intros.json
 !walkon_songs.json
+!wm_spieler_vorlage.json
 
 # Privat: ElevenLabs-Schlüssel
 .elevenlabs_key

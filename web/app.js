@@ -337,7 +337,9 @@ function welle(id, n, von, bis) {
 // ------------------------------------------------------------ Walk-on: Songauswahl und Editor
 // Songliste (Playlist „Walk-ons“): Klick auf einen Song -> weiter(song)
 function songWahl(titel, aktuell, weiter, zurueck) {
-  const st = { suche: '' };
+  const st = { suche: '', treffer: [], gesucht: '' };
+  const spotify = () => Z && Z.musik_quelle === 'spotify';
+  let timer = null;
   const zeichnen = () => {
     const liste = (songs || []).filter((so) => (so.titel + ' ' + so.artist).toLowerCase().includes(st.suche.toLowerCase()));
     $modal.innerHTML = `<div class="picker" role="dialog" aria-label="Walk-on-Song wählen" style="grid-template-rows:auto minmax(0,1fr)">
@@ -349,15 +351,38 @@ function songWahl(titel, aktuell, weiter, zurueck) {
         ${liste.map((so) => `<div class="sz${so.id === aktuell ? ' an' : ''}" data-sel="${so.id}" role="button" tabindex="0">
           <button type="button" class="play" data-hoer="${so.id}" aria-label="${esc(so.titel)} vorhören"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5 L12 7 L3 12.5 Z" fill="#F2F5F3"/></svg></button>
           <div style="min-width:0"><div class="t">${esc(so.titel)}</div><div class="a">${esc(so.artist)}</div></div>
-          <div style="font-size:14px;color:var(--muted);text-align:right">${zeit(so.dauer)}</div><div></div></div>`).join('') || '<div style="color:var(--muted)">Kein Song gefunden.</div>'}
+          <div style="font-size:14px;color:var(--muted);text-align:right">${zeit(so.dauer)}</div><div></div></div>`).join('') || (spotify() && st.suche.length >= 3 ? '' : '<div style="color:var(--muted)">Kein Song gefunden.</div>')}
+        ${spotify() && st.suche.length >= 3 ? `<div class="lab" style="margin-top:8px">Weitere Treffer bei Spotify</div>
+          ${st.gesucht !== st.suche ? '<div style="color:var(--muted)">Suche …</div>' : st.treffer.filter((t) => !(songs || []).some((x) => x.id === t.id)).map((so) => `<div class="sz" data-neu="${esc(so.id)}" role="button" tabindex="0">
+            <button type="button" class="play" data-hoer="${esc(so.id)}" aria-label="${esc(so.titel)} vorhören"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5 L12 7 L3 12.5 Z" fill="#F2F5F3"/></svg></button>
+            <div style="min-width:0"><div class="t">${esc(so.titel)}</div><div class="a">${esc(so.artist)}</div></div>
+            <div style="font-size:14px;color:var(--muted);text-align:right">${zeit(so.dauer)}</div><div style="font-size:13px;color:var(--accent);white-space:nowrap">+ Playlist</div></div>`).join('') || '<div style="color:var(--muted)">Nichts gefunden.</div>'}` : ''}
       </div></div>`;
     document.getElementById('sw-zu').onclick = () => { aktion('vorhoeren_stopp'); zurueck(); };
     const su = document.getElementById('sw-suche');
-    su.oninput = () => { st.suche = su.value; zeichnen(); const s2 = document.getElementById('sw-suche'); s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); };
+    su.oninput = () => {
+      st.suche = su.value;
+      clearTimeout(timer);
+      if (spotify() && st.suche.length >= 3) timer = setTimeout(async () => {
+        const q = st.suche;
+        try { st.treffer = await (await fetch('/api/spotify_suche?q=' + encodeURIComponent(q), { cache: 'no-store' })).json(); } catch (e) { st.treffer = []; }
+        st.gesucht = q;
+        if (q === st.suche) { zeichnen(); const s3 = document.getElementById('sw-suche'); s3.focus(); s3.setSelectionRange(s3.value.length, s3.value.length); }
+      }, 400);
+      zeichnen(); const s2 = document.getElementById('sw-suche'); s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); };
     $modal.querySelectorAll('[data-hoer]').forEach((el) => el.onclick = (e) => { e.stopPropagation(); aktion('vorhoeren', { id: el.dataset.hoer, start: 0, dauer: 15 }); });
     $modal.querySelectorAll('[data-sel]').forEach((el) => el.onclick = () => {
       aktion('vorhoeren_stopp');
       weiter((songs || []).find((x) => x.id === el.dataset.sel));
+    });
+    $modal.querySelectorAll('[data-neu]').forEach((el) => el.onclick = (e) => {
+      if (e.target.closest('[data-hoer]')) return;
+      aktion('vorhoeren_stopp');
+      const so = st.treffer.find((x) => x.id === el.dataset.neu);
+      if (!so) return;
+      aktion('spotify_hinzufuegen', { id: so.id });
+      if (songs) songs.push(so);
+      weiter(so);
     });
   };
   $modal.hidden = false;
@@ -1274,9 +1299,33 @@ function menueRendern() {
   b('m-schnell', () => aktion(c ? 'revanche' : 'setup_oeffnen'));
   b('m-setup', () => aktion('setup_oeffnen'));
   b('m-cpu', () => { setupVorlage = 'cpu'; gezeigt = null; aktion('setup_oeffnen'); });
-  const einst = () => {
+  const einst = async () => {
+    let mu = null;
+    try { mu = await (await fetch('/api/musik', { cache: 'no-store' })).json(); } catch (e) { mu = null; }
+    const sp = mu ? mu.spotify : {};
+    const musikBox = !mu ? '' : `<div class="mu-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span style="font-weight:600">Musik für Walk-ons</span>
+          <div class="chips"><button type="button" class="chip${mu.quelle === 'apple' ? ' an' : ''}" data-mq="apple" ${mu.mac ? '' : 'disabled'}>Apple Music</button><button type="button" class="chip${mu.quelle === 'spotify' ? ' an' : ''}" data-mq="spotify">Spotify</button></div></div>
+        ${mu.quelle === 'spotify' ? `
+        <div style="font-size:13px;color:var(--muted)">${mu.mac ? '' : 'Apple Music geht nur auf dem Mac. '}Die Musik läuft über die Spotify-App auf diesem Rechner (Spotify Premium nötig).</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;border-top:1px solid var(--line);flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:10px"><span style="width:10px;height:10px;border-radius:50%;background:${sp.verbunden ? 'var(--accent)' : 'var(--amber)'}"></span><span style="font-weight:600">${esc(sp.text || '')}</span></div>
+          ${sp.verbunden ? '<div style="display:flex;gap:8px"><button type="button" class="knopf klein" id="mu-fuellen">Profi-Songs ergänzen</button><a class="knopf klein" href="/spotify/login">Neu verbinden</a></div>' : ''}</div>
+        ${sp.verbunden ? `<div style="font-size:14px;color:var(--muted)">${songs && songs.length ? `Playlist „Walk-ons“: ${songs.length} ${songs.length === 1 ? 'Song' : 'Songs'} gefunden` : 'Die Playlist „Walk-ons“ wird beim Verbinden automatisch mit allen Profi-Songs angelegt.'}</div>` : `
+        <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;letter-spacing:2px;color:var(--muted)">CLIENT-ID DEINER SPOTIFY-APP
+          <div style="display:flex;gap:8px"><input id="mu-cid" class="mu-feld" autocomplete="off" placeholder="z. B. 3f9c…e21a"><button type="button" class="knopf klein" id="mu-cid-ok">Speichern</button></div></label>
+        <a class="mu-verbinden${sp.eingerichtet ? '' : ' aus'}" href="/spotify/login" id="mu-login">Mit Spotify verbinden</a>
+        <details ${sp.eingerichtet ? '' : 'open'} style="font-size:14px;color:var(--muted);line-height:1.55"><summary style="color:#C9D3CE;cursor:pointer">So richtest du das einmalig ein</summary>
+          <ol style="margin:8px 0 0;padding-left:20px">
+            <li>Auf developer.spotify.com/dashboard mit dem Spotify-Konto anmelden und „Create app“ wählen.</li>
+            <li>Als Redirect-URI genau <b style="color:var(--text)">${esc(mu.redirect)}</b> eintragen, „Web API“ anhaken, speichern.</li>
+            <li>Die Client-ID oben einfügen und „Mit Spotify verbinden“ klicken – am Laptop selbst, nicht am Handy.</li>
+            <li>Die Playlist „Walk-ons“ legt die App danach selbst an und füllt sie mit allen Profi-Songs.</li>
+          </ol></details>`}` : ''}
+      </div>`;
     $modal.innerHTML = `<div class="card box"><div class="lab">Einstellungen</div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Caller, MC & Effekt-Sounds</span><div class="chips"><button type="button" class="chip${Z.ansagen ? ' an' : ''}" id="e-an">An</button><button type="button" class="chip${Z.ansagen ? '' : ' an'}" id="e-aus">Aus</button></div></div>
+      ${musikBox}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Kamera <span style="color:var(--muted);font-size:14px">(${esc(Z.kamera || '')})</span></span><button type="button" class="knopf klein" id="e-kal">Kameras einrichten</button></div>
       <div style="display:flex;flex-direction:column;gap:8px"><span>Farbthema für normale Spiele</span><div class="chips">${Object.entries(THEMEN).map(([k, n]) => `<button type="button" class="chip${(Z.einstellungen || {}).thema === k ? ' an' : ''}" data-thema="${k}">${n}</button>`).join('')}</div>
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)"><input type="checkbox" id="e-auto" ${(Z.einstellungen || {}).auto_thema !== false ? 'checked' : ''}> WM in Gold und Liga in Lila (automatisch je Wettbewerb)</label></div>
@@ -1291,6 +1340,14 @@ function menueRendern() {
     document.getElementById('e-profi').onclick = walkonListe;
     $modal.querySelectorAll('[data-thema]').forEach((el) => el.onclick = () => { Z.einstellungen = Object.assign({}, Z.einstellungen, { thema: el.dataset.thema }); themaAnwenden(); aktion('einstellung', { schluessel: 'thema', wert: el.dataset.thema }); $modal.querySelectorAll('[data-thema]').forEach((x) => x.classList.toggle('an', x === el)); });
     document.getElementById('e-auto').onchange = (ev) => aktion('einstellung', { schluessel: 'auto_thema', wert: ev.target.checked });
+    $modal.querySelectorAll('[data-mq]').forEach((el) => el.onclick = async () => {
+      await aktion('einstellung', { schluessel: 'musik_quelle', wert: el.dataset.mq });
+      songs = null; songsLaden(); setTimeout(einst, 300);
+    });
+    const cid = document.getElementById('mu-cid-ok');
+    if (cid) cid.onclick = async () => { await aktion('spotify_client_id', { wert: document.getElementById('mu-cid').value.trim() }); setTimeout(einst, 200); };
+    const fu = document.getElementById('mu-fuellen');
+    if (fu) fu.onclick = () => { aktion('spotify_auffuellen'); fu.textContent = 'Wird ergänzt …'; fu.disabled = true; setTimeout(() => { songs = null; songsLaden(); }, 15000); };
   };
   b('m-einst', einst); b('m-einst2', einst);
   b('m-handy', handyDialog);

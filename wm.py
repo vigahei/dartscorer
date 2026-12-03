@@ -11,6 +11,11 @@ from spiel import Match
 HIER = os.path.dirname(os.path.abspath(__file__))
 SPIELSTAND = os.path.join(HIER, "wm_spielstand.json")
 SPIELERLISTE = os.path.join(HIER, "wm_spieler.json")
+VORLAGE = os.path.join(HIER, "wm_spieler_vorlage.json")
+if not os.path.exists(SPIELERLISTE) and os.path.exists(VORLAGE):
+    # Neuer Rechner: die mitgelieferte Spielerliste als Startpunkt nehmen (danach wird nur noch die eigene geaendert)
+    import shutil
+    shutil.copyfile(VORLAGE, SPIELERLISTE)
 
 RUNDEN = ["Runde 1", "Achtelfinale", "Viertelfinale", "Halbfinale", "Finale"]
 FORMATE = {   # First to ... pro Runde

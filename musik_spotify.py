@@ -26,7 +26,8 @@ from musik_apple import _norm, song_finden, PLAYLIST, ENDSONG   # gemeinsame Hil
 HIER = os.path.dirname(os.path.abspath(__file__))
 DATEI = os.path.join(HIER, "spotify.json")
 REDIRECT = "http://127.0.0.1:8080/spotify/callback"
-SCOPES = "user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative"
+SCOPES = ("user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative "
+          "playlist-modify-private playlist-modify-public")
 API = "https://api.spotify.com/v1"
 
 _lock = threading.Lock()
@@ -206,6 +207,83 @@ def _player(methode, pfad, daten=None, query=None):
             if versuch == 1:
                 return False
     return False
+
+
+# ------------------------------------------------------------------ Playlist automatisch fuellen, Suche
+def _playlist_id():
+    url = "/me/playlists?limit=50"
+    while url:
+        d = _api("GET", url) or {}
+        pl = next((p for p in d.get("items", []) if p and _norm(p.get("name")) == _norm(PLAYLIST)), None)
+        if pl:
+            return pl["id"]
+        url = d.get("next")
+    return None
+
+
+def suche(text, anzahl=8):
+    """Songs bei Spotify suchen: [{'id', 'titel', 'artist', 'dauer'}]."""
+    if not text or not status()["verbunden"]:
+        return []
+    try:
+        d = _api("GET", "/search", query=dict(q=text, type="track", limit=min(10, anzahl))) or {}
+    except Fehler:
+        return []
+    return [dict(id=t["uri"], titel=t.get("name", ""), artist=", ".join(a.get("name", "") for a in t.get("artists", [])[:2]),
+                 dauer=int(t.get("duration_ms", 240000) / 1000)) for t in (d.get("tracks") or {}).get("items", []) if t]
+
+
+def _bester_treffer(titel, artist):
+    for q in (f'track:"{titel}" artist:"{artist}"' if artist else None, f"{titel} {artist}".strip()):
+        if not q:
+            continue
+        treffer = suche(q, 10)
+        gut = song_finden(treffer, titel, artist)
+        if gut:
+            return gut
+    return None
+
+
+def hinzufuegen(uris):
+    """Songs (URIs) zur Playlist "Walk-ons" hinzufuegen; legt sie bei Bedarf an."""
+    uris = [u for u in uris if str(u).startswith("spotify:track:")]
+    if not uris:
+        return True
+    try:
+        pid = _playlist_id()
+        if not pid:
+            pl = _api("POST", "/me/playlists", dict(name=PLAYLIST, public=False,
+                                                     description="Walk-on-Songs fuer den Dart-Scorer")) or {}
+            pid = pl.get("id")
+        if not pid:
+            return False
+        for i in range(0, len(uris), 100):
+            _api("POST", f"/playlists/{pid}/items", dict(uris=uris[i:i + 100]))
+    except Fehler:
+        return False
+    _cache["zeit"] = 0
+    return True
+
+
+def playlist_auffuellen(wunsch):
+    """Legt die Playlist "Walk-ons" an (falls noetig) und ergaenzt alle gewuenschten Songs, die noch fehlen.
+    wunsch: Liste (titel, artist). Gibt (hinzugefuegt, nicht_gefunden) zurueck."""
+    _cache["zeit"] = 0
+    vorhanden, _ = liste()
+    vorhanden = vorhanden or []
+    neu, fehlt = [], []
+    for titel, artist in wunsch:
+        if not titel or song_finden(vorhanden, titel, artist):
+            continue
+        t = _bester_treffer(titel, artist)
+        if t and t["id"] not in neu:
+            neu.append(t["id"])
+        elif not t:
+            fehlt.append(f"{titel} – {artist}")
+    if neu:
+        hinzufuegen(neu)
+    print(f"Spotify-Playlist '{PLAYLIST}': {len(neu)} Songs ergaenzt" + (f", nicht gefunden: {', '.join(fehlt)}" if fehlt else ""))
+    return len(neu), fehlt
 
 
 # ------------------------------------------------------------------ dieselben Funktionen wie musik_apple

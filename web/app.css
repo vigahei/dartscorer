@@ -433,3 +433,10 @@ html,body,.buehne-rahmen,.card,.fx{transition:background-color .6s ease}
 .wol-fort div{height:6px;border-radius:3px;background:var(--line)}
 @media (max-width:900px){.wol-raster{grid-template-columns:1fr 1fr}.wol-kopf{display:none}}
 .wo-k:disabled,.knopf:disabled{opacity:.4;cursor:not-allowed}
+.mu-box{display:flex;flex-direction:column;gap:12px;padding:16px 18px;border-radius:8px;border:1px solid var(--line);background:var(--panel2)}
+.mu-feld{flex:1 1 auto;min-width:0;height:44px;box-sizing:border-box;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:15px}
+.mu-verbinden{display:flex;align-items:center;justify-content:center;height:48px;border-radius:8px;background:#1ED760;color:#06110B;font-size:16px;font-weight:700;text-decoration:none}
+.mu-verbinden.aus{opacity:.4;pointer-events:none}
+.chip:disabled{opacity:.4;cursor:not-allowed}
+.mu-box input.mu-feld{font-family:inherit;font-size:15px;font-weight:400;letter-spacing:0;text-transform:none}
+#modal > .card.box{max-height:94vh;overflow:auto}

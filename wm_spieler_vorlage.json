@@ -1,0 +1,222 @@
+{
+  "hinweis": "Nur fuer private Nutzung. Staerke (avg) grob an Weltrangliste (Stand Sommer 2026) und typische TV-Averages angelehnt. Songs laut SPORT1-Liste zur Darts-WM 2026. Kann frei bearbeitet werden.",
+  "spieler": [
+    {
+      "name": "Luke Littler",
+      "spitzname": "The Nuke",
+      "avg": 103,
+      "song": "Greenlight",
+      "artist": "Pitbull"
+    },
+    {
+      "name": "Luke Humphries",
+      "spitzname": "Cool Hand Luke",
+      "avg": 99,
+      "song": "I Predict a Riot",
+      "artist": "Kaiser Chiefs"
+    },
+    {
+      "name": "Gian van Veen",
+      "spitzname": "The Giant",
+      "avg": 98,
+      "song": "Astronomia",
+      "artist": "Vicetone"
+    },
+    {
+      "name": "Gerwyn Price",
+      "spitzname": "The Iceman",
+      "avg": 97,
+      "song": "Ice Ice Baby",
+      "artist": "Vanilla Ice"
+    },
+    {
+      "name": "Jonny Clayton",
+      "spitzname": "The Ferret",
+      "avg": 96,
+      "song": "Johnny B. Goode",
+      "artist": "Chuck Berry"
+    },
+    {
+      "name": "James Wade",
+      "spitzname": "The Machine",
+      "avg": 94,
+      "song": "The Boys Are Back in Town",
+      "artist": "Thin Lizzy"
+    },
+    {
+      "name": "Michael van Gerwen",
+      "spitzname": "Mighty Mike",
+      "avg": 96,
+      "song": "Seven Nation Army",
+      "artist": "The White Stripes"
+    },
+    {
+      "name": "Daryl Gurney",
+      "spitzname": "Superchin",
+      "avg": 92,
+      "song": "Sweet Caroline",
+      "artist": "Neil Diamond"
+    },
+    {
+      "name": "Stephen Bunting",
+      "spitzname": "The Bullet",
+      "avg": 96,
+      "song": "Titanium",
+      "artist": "David Guetta"
+    },
+    {
+      "name": "Danny Noppert",
+      "spitzname": "The Freeze",
+      "avg": 94,
+      "song": "High Hopes",
+      "artist": "Panic! At The Disco"
+    },
+    {
+      "name": "Gary Anderson",
+      "spitzname": "The Flying Scotsman",
+      "avg": 96,
+      "song": "Jump Around",
+      "artist": "House of Pain"
+    },
+    {
+      "name": "Ryan Searle",
+      "spitzname": "Heavy Metal",
+      "avg": 95,
+      "song": "Breathe",
+      "artist": "The Prodigy"
+    },
+    {
+      "name": "Wessel Nijman",
+      "spitzname": "",
+      "avg": 97,
+      "song": "Summer of '69",
+      "artist": "Bryan Adams"
+    },
+    {
+      "name": "Chris Dobey",
+      "spitzname": "Hollywood",
+      "avg": 94,
+      "song": "Let's Get Ready to Rhumble",
+      "artist": "PJ & Duncan"
+    },
+    {
+      "name": "Ross Smith",
+      "spitzname": "Smudger",
+      "avg": 95,
+      "song": "Red Light Spells Danger",
+      "artist": "Billy Ocean"
+    },
+    {
+      "name": "Nathan Aspinall",
+      "spitzname": "The Asp",
+      "avg": 94,
+      "song": "Mr. Brightside",
+      "artist": "The Killers"
+    },
+    {
+      "name": "Jermaine Wattimena",
+      "spitzname": "The Machine Gun",
+      "avg": 93,
+      "song": "Bella Ciao",
+      "artist": "Gunz for Hire"
+    },
+    {
+      "name": "Luke Woodhouse",
+      "spitzname": "",
+      "avg": 93,
+      "song": "Country House",
+      "artist": "Blur"
+    },
+    {
+      "name": "Martin Schindler",
+      "spitzname": "The Wall",
+      "avg": 94,
+      "song": "In the End",
+      "artist": "Linkin Park"
+    },
+    {
+      "name": "Damon Heta",
+      "spitzname": "The Heat",
+      "avg": 94,
+      "song": "Things Can Only Get Better",
+      "artist": "D:Ream"
+    },
+    {
+      "name": "Krzysztof Ratajski",
+      "spitzname": "The Polish Eagle",
+      "avg": 93,
+      "song": "We Like to Party",
+      "artist": "Vengaboys"
+    },
+    {
+      "name": "Dirk van Duijvenbode",
+      "spitzname": "The Titan",
+      "avg": 94,
+      "song": "Just Like You",
+      "artist": "Radical Redemption"
+    },
+    {
+      "name": "Mike De Decker",
+      "spitzname": "The Real Deal",
+      "avg": 93,
+      "song": "Best Day of My Life",
+      "artist": "American Authors"
+    },
+    {
+      "name": "Rob Cross",
+      "spitzname": "Voltage",
+      "avg": 93,
+      "song": "I Don't Wanna Wait",
+      "artist": "David Guetta"
+    },
+    {
+      "name": "Ryan Joyce",
+      "spitzname": "Relentless",
+      "avg": 92,
+      "song": "Another Night",
+      "artist": "Real McCoy"
+    },
+    {
+      "name": "Cameron Menzies",
+      "spitzname": "",
+      "avg": 93,
+      "song": "One",
+      "artist": "Swedish House Mafia"
+    },
+    {
+      "name": "Andrew Gilding",
+      "spitzname": "Goldfinger",
+      "avg": 91,
+      "song": "Goldfinger",
+      "artist": "Shirley Bassey"
+    },
+    {
+      "name": "Dave Chisnall",
+      "spitzname": "Chizzy",
+      "avg": 93,
+      "song": "Dizzy",
+      "artist": "Vic Reeves"
+    },
+    {
+      "name": "Joe Cullen",
+      "spitzname": "The Rockstar",
+      "avg": 92,
+      "song": "Don't Look Back in Anger",
+      "artist": "Oasis"
+    },
+    {
+      "name": "Peter Wright",
+      "spitzname": "Snakebite",
+      "avg": 92,
+      "song": "Don't Stop the Party",
+      "artist": "Pitbull"
+    },
+    {
+      "name": "Ricky Evans",
+      "spitzname": "Rapid Ricky",
+      "avg": 91,
+      "song": "Like a Prayer",
+      "artist": "Madonna"
+    }
+  ]
+}
