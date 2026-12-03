@@ -466,3 +466,12 @@ html,body,.buehne-rahmen,.card,.fx{transition:background-color .6s ease}
 .lb{width:24px;height:24px;border-radius:50%;border:2px solid var(--line)}
 .lb.an{background:var(--text);border-color:var(--text)}
 .killer{padding:4px 10px;border-radius:4px;background:#E5484D;color:#fff;font-size:13px;font-weight:700;letter-spacing:2px}
+/* ================= Statistik ================= */
+.st-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 20px;display:flex;flex-direction:column;gap:4px}
+.kl{font-size:12px;letter-spacing:3px;color:var(--muted);font-weight:600;text-transform:uppercase}
+.kv{font-family:var(--num);font-weight:800;font-size:52px;line-height:1}
+.kd{font-size:13px;color:var(--muted)}
+.st-unten{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,.8fr) minmax(320px,1fr);gap:16px}
+@media (max-width:1200px){.st-unten{grid-template-columns:1fr}}
+.st-m{display:grid;grid-template-columns:52px minmax(0,1fr) 76px 76px;gap:8px;align-items:center;min-height:40px;border-top:1px solid var(--line);font-size:14px}

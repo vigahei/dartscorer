@@ -176,3 +176,90 @@ def detail(name):
                 titel=p.get("titel", []),
                 letzte_matches=[dict(zeit=x["zeit"], modus=x["modus"], gegner=x["gegner"], sieg=x["sieg"], stand=x["stand"],
                                      avg=x["avg"]) for x in reversed(ms[-8:])])
+
+
+# ------------------------------------------------------------ Statistik-Seite
+def _x01_kennzahlen(ms):
+    darts = sum(x["darts"] for x in ms)
+    f9d = sum(x.get("f9_darts", 0) for x in ms)
+    auf = sum(x.get("auf_doppel", 0) for x in ms)
+    co = sum(x.get("checkouts", 0) for x in ms)
+    finish = max(ms, key=lambda x: x.get("finish", 0), default=None)
+    legs = [x["bestes_leg"] for x in ms if x.get("bestes_leg") and x.get("start", 501) == 501]
+    return dict(matches=len(ms), siege=sum(1 for x in ms if x["sieg"]),
+                avg=round(3 * sum(x["punkte"] for x in ms) / darts, 1) if darts else None,
+                f9=round(3 * sum(x.get("f9_punkte", 0) for x in ms) / f9d, 1) if f9d else None,
+                quote=round(100 * co / auf) if auf else None, checkouts=co, auf_doppel=auf,
+                n180=sum(x.get("n180", 0) for x in ms), n140=sum(x.get("n140", 0) for x in ms),
+                n100=sum(x.get("n100", 0) for x in ms),
+                bestes_leg=min(legs) if legs else None,
+                finish=finish.get("finish") if finish and finish.get("finish") else None,
+                finish_weg=finish.get("finish_weg", []) if finish else [])
+
+
+def statistik(name, tage=None):
+    """Alles fuer die Statistik-Seite eines Spielers. tage=None: gesamt, sonst die letzten n Tage
+    (mit Vergleich zum Zeitraum davor)."""
+    d = laden()
+    p = d["spieler"].get(schluessel(name))
+    if not p:
+        return None
+    jetzt = time.time()
+    alle = p["matches"]
+    modi = p.get("modi", [])
+    if tage:
+        grenze = jetzt - tage * 86400
+        ms = [x for x in alle if x["zeit"] >= grenze]
+        davor = [x for x in alle if grenze - tage * 86400 <= x["zeit"] < grenze]
+        md = [x for x in modi if x["zeit"] >= grenze]
+    else:
+        ms, davor, md = alle, [], modi
+    k = _x01_kennzahlen(ms)
+    kv = _x01_kennzahlen(davor) if davor else None
+    vergleich = {}
+    if kv:
+        for f in ("avg", "f9", "quote"):
+            if k[f] is not None and kv[f] is not None:
+                vergleich[f] = round(k[f] - kv[f], 1)
+    verlauf = [dict(zeit=x["zeit"], avg=x["avg"], sieg=x["sieg"], gegner=x["gegner"]) for x in ms if x["darts"] >= 9][-40:]
+    doppel = sorted(([z, t, v] for z, (t, v) in p["doppel"].items() if v >= 3), key=lambda x: (-x[2], -x[1]))[:6]
+
+    def bester(modus, feld, hoch=True):
+        werte = [x["werte"].get(feld) for x in md if x["modus"] == modus and x["werte"].get(feld) is not None]
+        if not werte:
+            return None
+        return max(werte) if hoch else min(werte)
+
+    cricket = [x["werte"] for x in md if x["modus"] == "cricket" and x["werte"].get("darts")]
+    cr_darts = sum(w["darts"] for w in cricket)
+    andere = dict(
+        cricket_mpr=round(3 * sum(w.get("marks", 0) for w in cricket) / cr_darts, 2) if cr_darts else None,
+        cricket_spiele=len(cricket),
+        bobs27=bester("bobs27", "score"), atc=bester("atc", "bestes", hoch=False), h121=bester("121", "hoechstes"),
+        shanghai=bester("shanghai", "punkte"),
+        killer_siege=sum(1 for x in md if x["modus"] == "killer" and x["sieg"]),
+        killer_spiele=sum(1 for x in md if x["modus"] == "killer"))
+    letzte = [dict(zeit=x["zeit"], modus=x.get("modus", "Spiel"), text="vs " + ", ".join(x["gegner"]) if x["gegner"] else "allein",
+                   stand=x.get("stand", ""), sieg=x["sieg"] if x["gegner"] else None,
+                   wert=f"Ø {x['avg']:.1f}".replace(".", ","), art="x01") for x in ms]
+    for x in md:
+        w = x["werte"]
+        wert = {"cricket": f"MPR {w.get('mpr', 0):.2f}".replace(".", ","), "bobs27": f"{w.get('score')} Pkt.", "121": f"bis {w.get('hoechstes') or '–'}",
+                "atc": f"{w.get('quote', 0):.0f} %", "shanghai": f"{w.get('punkte')} Pkt.", "killer": f"{w.get('kills')} Leben"}.get(x["modus"], "")
+        letzte.append(dict(zeit=x["zeit"], modus=x["titel"] + (" · online" if x.get("online") else ""),
+                           text="vs " + ", ".join(x["gegner"]) if x["gegner"] else "allein", stand=x.get("stand", ""),
+                           sieg=x["sieg"] if x["gegner"] else None, wert=wert, art=x["modus"]))
+    letzte.sort(key=lambda x: -x["zeit"])
+    return dict(name=p["name"], land=p.get("land", ""), kennzahlen=k, vergleich=vergleich, verlauf=verlauf, doppel=doppel,
+                andere=andere, letzte=letzte[:10], gesamt_matches=len(alle) + len(modi))
+
+
+def direktvergleich(a, b):
+    """Bilanz von a gegen b (alle Modi)."""
+    d = laden()
+    p = d["spieler"].get(schluessel(a))
+    if not p:
+        return None
+    kb = schluessel(b)
+    spiele = [x for x in p["matches"] + p.get("modi", []) if len(x["gegner"]) == 1 and schluessel(x["gegner"][0]) == kb]
+    return dict(spiele=len(spiele), siege=sum(1 for x in spiele if x["sieg"]))

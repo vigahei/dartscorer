@@ -795,6 +795,8 @@ class App:
                                  daemon=True).start()
             elif typ == "profile_oeffnen":
                 self.bildschirm = "profile"
+            elif typ == "statistik_oeffnen":
+                self.bildschirm = "statistik"
             elif typ == "profil_aendern":
                 profile_db.aendern(a.get("name", ""), a.get("felder") or {})
             elif typ == "profil_loeschen":
@@ -1022,6 +1024,15 @@ def server_starten(app):
                 ok, jpg = cv2.imencode(".jpg", cv2.resize(bild, (960, int(960 * bild.shape[0] / bild.shape[1]))),
                                        [cv2.IMWRITE_JPEG_QUALITY, 80])
                 return self._senden(200, jpg.tobytes(), "image/jpeg")
+            if pfad.startswith("/api/statistik"):
+                from urllib.parse import urlparse, parse_qs
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                tage = int(q["tage"]) if q.get("tage", "").isdigit() else None
+                daten = dict(a=profile_db.statistik(q.get("name", ""), tage))
+                if q.get("gegen"):
+                    daten["b"] = profile_db.statistik(q["gegen"], tage)
+                    daten["bilanz"] = profile_db.direktvergleich(q.get("name", ""), q["gegen"])
+                return self._senden(200, json.dumps(daten, ensure_ascii=False).encode(), "application/json")
             if pfad == "/api/profile":
                 return self._senden(200, json.dumps(profile_db.uebersicht(), ensure_ascii=False).encode(), "application/json")
             if pfad.startswith("/api/profil/"):

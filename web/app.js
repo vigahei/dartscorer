@@ -155,6 +155,7 @@ function rendern() {
   else if (b === 'liga_setup') { if (gezeigt !== 'liga_setup') { ligaSetupStart(); ligaSetupRendern(); } }
   else if (b === 'liga') { ligaRendern(); }
   else if (b === 'profile') { if (gezeigt !== 'profile') profileRendern(); }
+  else if (b === 'statistik') { if (gezeigt !== 'statistik') statistikRendern(); }
   else if (b === 'kameras') { kamerasRendern(gezeigt !== 'kameras'); }
   if (b !== 'spiel' || REMOTE) { const pe = document.getElementById('pause'); if (pe) pe.remove(); }
   if (b !== gezeigt && !BEWEGUNG_AUS) {
@@ -1302,6 +1303,7 @@ function menueRendern() {
       ${kachel('m-wm2', 'wm', 'Darts-WM', w ? 'Turnierbaum, nächstes Match, neue WM anlegen.' : '32 Spieler mit echten Profis, Turnierbaum und Siegerehrung.')}
       ${kachel('m-liga', 'stats', 'Liga', Z.liga ? esc(Z.liga.name) + (Z.liga.phase === 'fertig' ? ' · beendet' : Z.liga.naechst ? ' · ' + esc(Z.liga.naechst.titel) : '') : 'Saison mit Tabelle, Spieltagen und Playoffs.')}
       ${kachel('m-profil', 'profil', 'Spielerprofile', 'Spitzname, Walk-on, Average-Verlauf, Rekorde und Erfolge.')}
+      ${kachel('m-stat', 'stats', 'Statistiken', 'Average-Verlauf, Checkout-Quote, 180er, Doubles und Vergleich.')}
       ${kachel('m-train', 'train', 'Training', "Bob's 27, 121, Around the Clock – auch allein.")}
       ${kachel('m-einst', 'einst', 'Einstellungen', 'Kameras einrichten, Ansagen an/aus, Walk-on-Playlist.')}
     </div>
@@ -1369,6 +1371,7 @@ function menueRendern() {
   b('m-fort', () => aktion('fortsetzen'));
   b('m-liga', () => aktion('liga_oeffnen'));
   b('m-profil', () => aktion('profile_oeffnen'));
+  b('m-stat', () => aktion('statistik_oeffnen'));
 }
 function handyDialog() {
   const url = Z.remote_url || '';
