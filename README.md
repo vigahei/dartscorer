@@ -45,6 +45,20 @@ python3.13 app.py --ohne-kamera   # nur Handeingabe / zum Testen
 
 Dann am Fernseher bzw. Laptop **http://localhost:8080** öffnen. Die Adresse für die Handy-Fernbedienung steht im Terminal.
 
+## Spielmodi
+
+X01 (101 bis 1001, Legs oder Sets), Cricket (mit Punkten, ohne Punkte, Cut-Throat), Around the Clock, Shanghai,
+Killer, Bob's 27 und 121. Dazu die Darts-WM, die Liga, ein Karrieremodus (Saison mit 7 Turnieren und Order of Merit)
+und eine Statistik-Seite mit Average-Verlauf und Vergleich.
+
+## Online-Duell
+
+Menü → Online-Duell → „Code erzeugen“ und den Code (z. B. DART-4827) dem Gegner schicken, der ihn unter „Beitreten“
+eingibt. Jeder spielt an seinem eigenen Board mit seinen Kameras, übertragen werden nur die Würfe über einen
+öffentlichen MQTT-Dienst (broker.hivemq.com, kein Konto nötig). Video nebenbei per WhatsApp oder FaceTime.
+
+Zum Testen auf einem Rechner: zweites Fenster mit `python3.13 app.py --ohne-kamera --port 8081` starten.
+
 ## Was nicht im Repository liegt
 
 Alles, was jeder Rechner selbst erzeugt, bleibt lokal (siehe `.gitignore`): Spielstände, Spielerprofile, Rekorde,

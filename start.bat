@@ -8,8 +8,10 @@ if errorlevel 1 echo Update nicht moeglich (kein Internet?) - starte die vorhand
 echo.
 where py >nul 2>nul
 if %errorlevel%==0 (
+  py -3 -m pip install -q -r requirements.txt >nul 2>nul
   py -3 app.py %*
 ) else (
+  python -m pip install -q -r requirements.txt >nul 2>nul
   python app.py %*
 )
 echo.

@@ -9,5 +9,7 @@ else
   echo "Update nicht möglich (kein Internet?) – starte die vorhandene Version."
 fi
 echo
+# Neue Pakete (z. B. fuers Online-Duell) nachinstallieren – dauert nur beim ersten Mal etwas
+python3.13 -m pip install -q -r requirements.txt >/dev/null 2>&1 || true
 
 python3.13 app.py "$@"

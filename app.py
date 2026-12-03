@@ -13,6 +13,7 @@ Danach im Browser oeffnen:
 import json
 import os
 import pickle
+import random
 import socket
 import sys
 import threading
@@ -27,6 +28,7 @@ import wm
 import liga
 import modi
 import karriere
+import online
 import spielerprofile as profile_db
 from spiel import Match, dart, checkout
 
@@ -38,6 +40,9 @@ PORT = 8080
 # ------------------------------------------------------------------ App-Zustand
 EINSTELLUNGEN = os.path.join(HIER, "einstellungen.json")
 REKORDE = os.path.join(HIER, "rekorde.json")
+
+
+SPIEL_OPS = ("dart", "ersetzen", "alternative", "loeschen", "weiter", "fehlt_null", "verlauf_korrigieren")
 
 
 def _x01(m):
@@ -111,6 +116,7 @@ class App:
                      liga=liga.uebersicht(self.liga) if self.liga else None, liga_match=self.liga_match,
                      karriere=karriere.uebersicht(self.karriere) if self.karriere else None,
                      karriere_match=self.karriere_match,
+                     online=self.online.zustand() if self.online else None,
                      ausbullen=self._ausbullen_zustand(), pause=self.pause, gespeichert=self._spielstand_info(),
                      einstellungen=self.einstellungen, rekorde=self.rekorde,
                      kameras=self._kamera_info(),
@@ -353,6 +359,10 @@ class App:
         time.sleep(warten)
         with self.lock:
             if self.match is m and self._aufnahme_nr == nr and m.aufnahme and m.ergebnis["bust"] and not self.pause:
+                if self.online:
+                    if not self._mein_zug():
+                        return
+                    self.online.zug(dict(typ="weiter"))
                 self._abschliessen()
                 self._geaendert()
 
@@ -652,6 +662,112 @@ class App:
         self.neues_spiel(cfg)
         self.config = None    # Revanche/Neues Spiel gelten nicht fuer WM-Matches
 
+    # ---------------------------------------------- Online-Duell
+    def _online_ich(self, ich):
+        name = (ich.get("name") or "").strip() or "Spieler"
+        info = dict(name=name, spitzname=(ich.get("spitzname") or "").strip(), land=ich.get("land") or "")
+        try:
+            pr = profile_db.detail(name) or {}
+            w = pr.get("walkon")
+            if w:
+                info["walkon"] = {k: v for k, v in w.items() if k not in ("id", "intro_id")}
+            info["spitzname"] = info["spitzname"] or pr.get("spitzname", "")
+            info["land"] = info["land"] or pr.get("land", "")
+        except Exception:
+            pass
+        return info
+
+    def _online_beenden(self):
+        o, self.online = self.online, None
+        if o:
+            threading.Thread(target=o.beenden, daemon=True).start()
+        self.walkon_abbruch = True
+
+    def _online_host_start(self):
+        o = self.online
+        e = o.einstellungen
+        cfg = dict(modus=e.get("modus", "x01"), start=e.get("start", 501), fmt="best", einheit="legs",
+                   anzahl=e.get("anzahl", 5), lps=3, walkons_an=True, beginn=e.get("beginn", "ausbullen"),
+                   seed=random.randrange(10 ** 9), optionen={},
+                   spieler=[dict(o.ich_info, inn="straight", out="double"), dict(o.gegner, inn="straight", out="double")])
+        o.cfg, o.log, o.eingang, o.status = cfg, [], [], "spiel"
+        o.senden("start", cfg=cfg)
+        self.online_spiel_starten(cfg)
+
+    def _online_cfg_lokal(self, cfg):
+        """Walk-on-Songs auf die eigene Playlist abbilden (Song-IDs sind je Rechner verschieden)."""
+        cfg = json.loads(json.dumps(cfg))
+        songs = None
+        for p in cfg["spieler"]:
+            w = p.get("walkon")
+            if not w:
+                continue
+            if songs is None:
+                songs, _ = musik.liste()
+            so = musik.song_finden(songs or [], w.get("titel"), w.get("artist", ""))
+            if not so:
+                p.pop("walkon", None)
+                continue
+            w["id"] = so["id"]
+            if w.get("intro_modus") == "lied" and w.get("intro_titel"):
+                it = musik.song_finden(songs or [], w.get("intro_titel"), w.get("intro_artist", ""))
+                if it:
+                    w["intro_id"] = it["id"]
+                else:
+                    w["intro_modus"] = "laufen"
+        return cfg
+
+    def online_spiel_starten(self, cfg):
+        with self.lock:
+            self.wm_match = self.liga_match = self.karriere_match = None
+            self.walkon_abbruch = True
+            self.neues_spiel(self._online_cfg_lokal(cfg))
+
+    def online_anwenden(self, op):
+        """Zug des Gegners anwenden. False = jetzt noch nicht moeglich (z. B. Ausbullen laeuft noch)."""
+        with self.lock:
+            if not self.match:
+                return False
+            if op.get("typ") == "bull":
+                ab = self.ausbullen
+                if not ab or ab["ergebnis"] is not None:
+                    return False
+                threading.Thread(target=self.ausbullen_wurf, args=(op["x"], op["y"]), daemon=True).start()
+                return True
+            if self.ausbullen or self.bildschirm != "spiel":
+                return False
+            self.aktion(dict(op, _online=True))
+            return True
+
+    def online_neuaufbau(self, cfg, log):
+        """Nach einem Verbindungsabbruch: Spielstand aus dem kompletten Verlauf nachrechnen."""
+        with self.lock:
+            an, self.ansage.an = self.ansage.an, False
+            try:
+                c = self._online_cfg_lokal(cfg)
+                spieler = [dict(p) for p in c["spieler"]]
+                if c.get("modus", "x01") in modi.KLASSEN:
+                    m = modi.neu(c["modus"], spieler, c)
+                else:
+                    m = Match(spieler, start=c.get("start", 501), fmt=c.get("fmt", "best"), einheit="legs",
+                              anzahl=c.get("anzahl", 5))
+                self.match, self.config = m, c
+                self.walkon_abbruch, self.walkon, self.walkon_laeuft = True, None, False
+                self.ausbullen, self.pause = None, False
+                self.bildschirm = "spiel"
+                bulls = [o for o in log if o.get("typ") == "bull"]
+                if bulls:
+                    s0 = online.bull_sieger(bulls, len(m.spieler))
+                    m.leg_starter = m.set_starter = s0
+                    m._neues_leg(s0)
+                for o in log:
+                    if o.get("typ") != "bull" and self.bildschirm == "spiel":
+                        self.aktion(dict(o, _online=True))
+                self.effekt = self.einblendung = None
+            finally:
+                self.ansage.an = an
+            self._geaendert()
+
     def _karriere_match_starten(self):
         k = self.karriere
         nm = karriere.naechstes_match(k)
@@ -698,11 +814,25 @@ class App:
         self.neues_spiel(cfg)
         self.config = None
 
+    def _mein_zug(self):
+        """Im Online-Duell: ist der Spieler an diesem Board dran?"""
+        o = self.online
+        return not o or not self.match or self.match.dran == o.ich
+
+    def _bull(self, x, y):
+        if self.online:
+            if self.ausbullen["werfer"] != self.online.ich:
+                return
+            self.online.zug(dict(typ="bull", x=x, y=y))
+        self.ausbullen_wurf(x, y)
+
     def ereignis_dart(self, d):
         if self.ausbullen and self.ausbullen["ergebnis"] is None:
             sp = self.match.spieler[self.ausbullen["werfer"]] if self.match else None
             if sp and not (sp["bot"] or sp["bot_avg"]) and d.get("pos"):
-                self.ausbullen_wurf(*d["pos"])
+                self._bull(*d["pos"])
+            return
+        if not self._mein_zug():
             return
         with self.lock:
             if self.bildschirm != "spiel" or not self.match or self.match.aufnahme_fertig():
@@ -710,6 +840,8 @@ class App:
             if self.match.bot_am_zug() or self.walkon_laeuft or self.ausbullen or self.pause:
                 return
             vorher = self.match.aufnahme_fertig()
+            if self.online:
+                self.online.zug(dict(typ="dart", wert=d["label"], pos=d.get("pos")))
             if self.match.wurf(d):
                 self.banner = None
                 self._nach_aenderung(vorher)
@@ -720,9 +852,11 @@ class App:
             m = self.match
             if self.bildschirm != "spiel" or not m:
                 return
-            if not m.aufnahme or m.bot_am_zug() or self.ausbullen or self.pause:
+            if not m.aufnahme or m.bot_am_zug() or self.ausbullen or self.pause or not self._mein_zug():
                 return
             if m.aufnahme_fertig():
+                if self.online:
+                    self.online.zug(dict(typ="weiter"))
                 self._abschliessen()
             else:
                 n = len(m.aufnahme)
@@ -779,13 +913,20 @@ class App:
             elif typ == "walkon_skip":
                 self.walkon_abbruch = True
             elif typ == "menue":
+                if self.bildschirm != "spiel" and self.online:
+                    self._online_beenden()
                 if self.bildschirm != "spiel":
                     self.walkon_abbruch = True
                     self.bildschirm, self.match, self.wm_match, self.banner = "menue", None, None, None
                     self.liga_match = self.karriere_match = None
             elif typ == "verlauf_korrigieren" and self.match and self.bildschirm == "spiel":
+                if self.online and not a.get("_online"):
+                    if not self._mein_zug():
+                        return
+                    self.online.zug(dict(typ=typ, index=a.get("index"), darts=a.get("darts", [])))
                 neue = [dart(w) for w in a.get("darts", []) if dart(w)]
-                if self.match.aufnahme_korrigieren(int(a.get("index", -1)), neue) and not self.wm_match:
+                if self.match.aufnahme_korrigieren(int(a.get("index", -1)), neue) and not self.wm_match \
+                        and not self.online and not self.karriere_match:
                     self._spielstand_speichern()
                 if self.match.sieger is not None:
                     self._wm_ergebnis() if self.wm_match else None
@@ -795,6 +936,9 @@ class App:
                 war_wm = self.wm_match is not None and self.wm is not None
                 war_liga = self.liga_match is not None and self.liga is not None
                 war_karriere = self.karriere_match is not None
+                war_online = self.online is not None
+                if war_online:
+                    self._online_beenden()
                 self.walkon_abbruch = True
                 if self.walkon_laeuft:
                     threading.Thread(target=musik.stopp, daemon=True).start()
@@ -803,13 +947,15 @@ class App:
                 self.pause = False
                 if not war_wm and not war_liga and not war_karriere:
                     self._spielstand_loeschen()
-                self.bildschirm = "wm" if war_wm else ("liga" if war_liga else ("karriere" if war_karriere else "menue"))
+                self.bildschirm = "wm" if war_wm else ("liga" if war_liga else ("karriere" if war_karriere else (
+                    "online" if war_online else "menue")))
                 self.liga_match = self.karriere_match = None
             elif typ == "bull_hand" and self.ausbullen:
                 import math, random as _r
                 mm = {"bull": 3.0, "25": 11.0, "knapp": 26.0, "weit": 70.0}.get(a.get("wert"), 40.0)
                 w = _r.uniform(0, 2 * math.pi)
-                threading.Thread(target=self.ausbullen_wurf, args=(mm * math.cos(w), mm * math.sin(w)), daemon=True).start()
+                threading.Thread(target=self._bull, args=(round(mm * math.cos(w), 1), round(mm * math.sin(w), 1)),
+                                 daemon=True).start()
             elif typ == "einstellung" and a.get("schluessel") in ("thema", "auto_thema", "musik_quelle"):
                 self.einstellungen[a["schluessel"]] = a.get("wert")
                 json_speichern(EINSTELLUNGEN, self.einstellungen)
@@ -851,6 +997,28 @@ class App:
             elif typ == "setup_oeffnen":
                 self.bildschirm, self.match, self.wm_match = "setup", None, None
                 self.liga_match = self.karriere_match = None
+            elif typ == "online_oeffnen":
+                self.bildschirm = "online"
+            elif typ == "online_erstellen" and not self.online:
+                e = a.get("einstellungen") or {}
+                e = dict(modus=e.get("modus") if e.get("modus") in ("x01", "cricket") else "x01",
+                         start=int(e.get("start") or 501), anzahl=max(1, min(21, int(e.get("anzahl") or 5))),
+                         beginn="ausbullen" if e.get("beginn") == "ausbullen" else "reihenfolge")
+                self.online = online.Duell(self, "host", online.code_neu(), self._online_ich(a.get("ich") or {}), e)
+                self.bildschirm = "online"
+            elif typ == "online_beitreten" and not self.online:
+                code = online.code_normal(a.get("code", ""))
+                if code:
+                    self.online = online.Duell(self, "gast", code, self._online_ich(a.get("ich") or {}))
+                    self.bildschirm = "online"
+            elif typ == "online_starten" and self.online and self.online.rolle == "host" and self.online.gegner:
+                self._online_host_start()
+            elif typ == "online_verlassen":
+                self._online_beenden()
+                self.match = None
+                self.bildschirm = "online"
+            elif typ == "online_reaktion" and self.online:
+                self.online.senden("reaktion", text=str(a.get("text", ""))[:40])
             elif typ == "karriere_oeffnen":
                 self.bildschirm = "karriere" if self.karriere else "karriere_setup"
             elif typ == "karriere_setup":
@@ -933,8 +1101,21 @@ class App:
                 self.bildschirm = "menue"
             elif m and self.bildschirm == "spiel":
                 vorher = m.aufnahme_fertig()
+                if self.online and typ in SPIEL_OPS and not a.get("_online"):
+                    if not self._mein_zug() or (self.ausbullen and typ != "verlauf_korrigieren"):
+                        self._geaendert()
+                        return
+                    if typ == "alternative":
+                        if not (self.alternative and m.aufnahme):
+                            return
+                        a = dict(typ="ersetzen", index=len(m.aufnahme) - 1, wert=self.alternative)
+                        typ = "ersetzen"
+                    self.online.zug({k: v for k, v in a.items() if k in ("typ", "wert", "index", "darts", "pos")})
                 if typ == "dart":
-                    if m.wurf(dart(a.get("wert", ""))):
+                    d = dart(a.get("wert", ""))
+                    if d and a.get("pos"):
+                        d["pos"] = a["pos"]
+                    if m.wurf(d):
                         self.banner = None
                         self._nach_aenderung(vorher)
                 elif typ == "ersetzen":
@@ -1006,6 +1187,8 @@ class App:
 def bot_schleife(app):
     while True:
         try:
+            if app.online:
+                app.online.verarbeiten()
             app.bot_schritt()
         except Exception as e:
             print("Bot-Fehler:", e)
