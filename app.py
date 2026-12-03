@@ -25,6 +25,7 @@ import audio
 import musik
 import wm
 import liga
+import modi
 import spielerprofile as profile_db
 from spiel import Match, dart, checkout
 
@@ -36,6 +37,10 @@ PORT = 8080
 # ------------------------------------------------------------------ App-Zustand
 EINSTELLUNGEN = os.path.join(HIER, "einstellungen.json")
 REKORDE = os.path.join(HIER, "rekorde.json")
+
+
+def _x01(m):
+    return getattr(m, "modus", "x01") == "x01"
 
 
 def json_laden(pfad, standard):
@@ -89,6 +94,8 @@ class App:
         self.liga = liga.laden()     # laufende Liga (Speicherstand) oder None
         self.liga_match = None       # {index, ids, titel} wenn gerade ein Liga-Match laeuft
         self.einblendung = None      # Caller-Text unten auf dem Scoreboard
+        self.karriere_match = None   # {turnier, runde, gegner} wenn gerade ein Karriere-Match laeuft
+        self.online = None           # online.Duell, wenn ein Online-Duell laeuft
 
     def _geaendert(self):
         self.version += 1
@@ -130,9 +137,13 @@ class App:
                 if cfg.get("walkons_an", True) and not p.get("walkon"):
                     p["walkon"] = self._wm_walkon(dict(name=pr["name"], mensch=False, song=pr.get("song"),
                                                        artist=pr.get("artist", "")))
-        self.match = Match(spieler, start=cfg.get("start", 501), fmt=cfg.get("fmt", "best"),
-                           einheit=cfg.get("einheit", "legs"), anzahl=cfg.get("anzahl", 3),
-                           legs_pro_set=cfg.get("lps", 3))
+        modus = cfg.get("modus") or "x01"
+        if modus in modi.KLASSEN:
+            self.match = modi.neu(modus, spieler, cfg)
+        else:
+            self.match = Match(spieler, start=cfg.get("start", 501), fmt=cfg.get("fmt", "best"),
+                               einheit=cfg.get("einheit", "legs"), anzahl=cfg.get("anzahl", 3),
+                               legs_pro_set=cfg.get("lps", 3))
         self.config = cfg
         self.bildschirm = "spiel"
         self.pause = False
@@ -147,7 +158,10 @@ class App:
             self.bot_pause_bis = time.time() + 9.0
             runde = self.wm_match["rundenname"] if self.wm_match else (
                 self.liga_match["titel"] if self.liga_match and self.liga_match["titel"] in ("Finale", "Halbfinale") else None)
-            self.ansage.match_start(m.spieler[starter]["name"], m.fmt, m.einheit, m.anzahl, runde)
+            if _x01(m) or m.anzahl > 1:
+                self.ansage.match_start(m.spieler[starter]["name"], m.fmt, m.einheit, m.anzahl, runde)
+            else:
+                self.ansage.leg_start(m.spieler[starter]["name"])
 
         def vorstellung():
             if self.match is not m:
@@ -301,6 +315,11 @@ class App:
         if e["gewonnen"]:
             self._abschliessen()
             return
+        if not _x01(m):
+            if m.aufnahme_fertig() and not vorher_fertig and e["bust"] and not self.kamera_laeuft and not m.bot_am_zug():
+                nr = self._aufnahme_nr
+                threading.Thread(target=self._auto_weiter, args=(m, nr), daemon=True).start()
+            return
         if m.aufnahme_fertig() and not vorher_fertig:
             self.ansage.aufnahme(e["punkte"], e["bust"])
             self._effekt_aufnahme(e["punkte"], e["bust"])
@@ -354,11 +373,19 @@ class App:
         punkte, bust, voll = e["punkte"], e["bust"], m.aufnahme_fertig()
         self._aufnahme_nr += 1
         typ = m.abschliessen()
-        if typ == "match":
+        if typ == "match" and not _x01(m):
+            self._spielstand_loeschen()
+            try:
+                profile_db.modus_eintragen(m, getattr(self, "online", None) is not None)
+            except Exception as e:
+                print("Profil konnte nicht aktualisiert werden:", e)
+            threading.Thread(target=self._endsong_starten, daemon=True).start()
+        elif typ == "match":
             self._spielstand_loeschen()
             self._rekorde_aktualisieren(m)
             try:
-                modus = "WM" if self.wm_match else ("Liga" if self.liga_match else "Spiel")
+                modus = "WM" if self.wm_match else ("Liga" if self.liga_match else (
+                    "Karriere" if self.karriere_match else ("Online" if self.online else "Spiel")))
                 finale = bool(self.wm_match and self.wm_match.get("rundenname") == "Finale")
                 profile_db.match_eintragen(m, modus, {p["name"] for p in wm.profis(True)}, wm_finale=finale)
                 if finale and m.spieler[m.sieger]["bot"] is None and not m.spieler[m.sieger]["bot_avg"]:
@@ -376,6 +403,9 @@ class App:
             self.effekt = dict(id=time.time(), typ=typ, name=ov.get("name"), finish=ov.get("finish"),
                                weg=ov.get("weg"), stand=ov.get("stand"), big_fish=ov.get("finish") == 170,
                                variante=self._finish_variante(ov.get("weg") or [], ov.get("finish") or 0))
+            if not _x01(m):
+                self.effekt.update(modus=m.modus, variante=None, big_fish=False, finish=None,
+                                   text=modi.MODI[m.modus]["titel"])
             if typ == "match" and self.wm_match and self.wm:
                 self._wm_ergebnis()
             if typ == "match" and self.liga_match and self.liga:
@@ -390,10 +420,12 @@ class App:
                     weiss = all(m.sets[j] == 0 for j in range(len(m.spieler)) if j != i)
                 else:
                     weiss = all(m.legs_gesamt[j] == 0 for j in range(len(m.spieler)) if j != i)
-                self.effekt.update(whitewash=weiss and m.legs_gesamt[i] > 1)
+                self.effekt.update(whitewash=weiss and m.legs_gesamt[i] > 1 and _x01(m))
                 self.effekt.update(spitzname=m.spieler[i]["spitzname"], gegner=gegner,
                                    statistik=dict(avg=k["avg"], quote=k["checkout_quote"], n180=k["n180"],
                                                   finish=k["hoechstes_finish"]))
+                if not _x01(m):
+                    self.effekt["statistik"] = dict(zeilen=m.stat_kurz(i))
                 if self.wm_match and self.wm and self.wm.get("fertig") and self.wm.get("champion"):
                     ch = wm.spieler(self.wm, self.wm["champion"])
                     if ch and ch["mensch"]:
@@ -403,7 +435,7 @@ class App:
                 self.bot_pause_bis = time.time() + (8.0 if typ == "leg" else 10.0)
                 naechster = m.spieler[m.dran]["name"]
                 threading.Timer(4.5 if typ == "leg" else 6.0, lambda: self.ansage.leg_start(naechster)).start()
-        else:
+        elif _x01(m):
             if not voll:
                 self.ansage.aufnahme(punkte, bust)
             sp = m.spieler[m.dran]
@@ -889,7 +921,9 @@ class App:
                 return
             sp = m.spieler[m.dran]
             if not m.aufnahme_fertig():
-                if sp["bot_avg"] and sp.get("profil"):
+                if not _x01(m):
+                    d = bot.wurf_auf(m.bot_ziel(), avg=sp["bot_avg"], level=sp["bot"], form=sp.get("form"))
+                elif sp["bot_avg"] and sp.get("profil"):
                     d = bot.wurf_profil(sp["bot_avg"], sp["profil"], sp.get("form"), m.aktueller_rest(),
                                         3 - len(m.aufnahme), inn_offen=not m.ergebnis["drin"], out=sp["out"],
                                         druck=m.matchdart(m.dran), nervoes=m.serie[m.dran] >= 3)
@@ -1142,7 +1176,11 @@ def main():
         kams = [int(x) for x in args[args.index("--kameras") + 1].split(",") if x.strip()]
     elif "--kamera" in args:
         kams = [int(args[args.index("--kamera") + 1])]
+    global PORT
+    if "--port" in args:
+        PORT = int(args[args.index("--port") + 1])     # z. B. zweites Fenster zum Testen des Online-Duells
     app = App(Ansage(an="--stumm" not in args))
+
     server_starten(app)
     threading.Thread(target=bot_schleife, args=(app,), daemon=True).start()
     ip = lokale_ip()

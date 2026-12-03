@@ -149,3 +149,11 @@ def wurf_profil(avg, profil, form, rest, darts_uebrig, inn_offen=False, out="dou
         sigma *= 1.08
     zx, zy = ziel_punkt(ziel)
     return treffer(rng.gauss(zx, sigma), rng.gauss(zy, sigma))
+
+
+def wurf_auf(ziel, avg=None, level=None, form=None, rng=random):
+    """Ein Dart auf ein beliebiges Feld (fuer Cricket, Killer, Bob's 27 …)."""
+    sigma = streuung_fuer_avg(avg) if avg else STREUUNG[max(1, min(10, int(level or 5)))]
+    sigma *= form or 1.0
+    zx, zy = ziel_punkt(ziel)
+    return treffer(rng.gauss(zx, sigma), rng.gauss(zy, sigma))

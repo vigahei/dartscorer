@@ -62,7 +62,9 @@ def match_eintragen(m, modus="Spiel", profi_namen=(), wm_finale=False):
                                  stand=f"{stand[i]} : {max(stand[j] for j in range(len(stand)) if j != i)}" if len(stand) > 1 else "",
                                  avg=k["avg"], darts=k["darts"], punkte=st["punkte"], n180=k["n180"],
                                  finish=k["hoechstes_finish"], finish_weg=st.get("finish_weg", []),
-                                 bestes_leg=k["bestes_leg"], checkouts=k["checkouts"], auf_doppel=k["darts_auf_doppel"]))
+                                 bestes_leg=k["bestes_leg"], checkouts=k["checkouts"], auf_doppel=k["darts_auf_doppel"],
+                                 f9_punkte=st["f9_punkte"], f9_darts=st["f9_darts"], n140=k["n140"], n100=k["n100"],
+                                 hoechste=k["hoechste"], start=m.spieler[i]["start"]))
         p["matches"] = p["matches"][-300:]
         for ziel, (treffer, versuche) in st["doppel"].items():
             dd = p["doppel"].setdefault(ziel, [0, 0])
@@ -85,6 +87,26 @@ def match_eintragen(m, modus="Spiel", profi_namen=(), wm_finale=False):
         for key, ok in bedingungen.items():
             if ok and key not in e:
                 e[key] = jetzt
+    speichern(d)
+
+
+def modus_eintragen(m, online=False):
+    """Ergebnis eines anderen Spielmodus (Cricket, Bob's 27 …) im Profil festhalten."""
+    import modi
+    d = laden()
+    namen = [s["name"] for s in m.spieler]
+    for i, s in enumerate(m.spieler):
+        if s["bot"] or s["bot_avg"]:
+            continue
+        p = profil(d, s["name"])
+        gegner = [n for j, n in enumerate(namen) if j != i]
+        stand = m.legs_gesamt
+        p.setdefault("modi", []).append(dict(
+            zeit=time.time(), modus=m.modus, titel=modi.MODI[m.modus]["titel"], gegner=gegner, sieg=m.sieger == i,
+            online=online, stand=f"{stand[i]} : {max(stand[j] for j in range(len(stand)) if j != i)}" if len(stand) > 1 and m.anzahl > 1 else "",
+            werte=m.profil_werte(i)))
+        p["modi"] = p["modi"][-300:]
+        p["erfolge"].setdefault("erstes_match", time.time())
     speichern(d)
 
 

@@ -440,3 +440,29 @@ html,body,.buehne-rahmen,.card,.fx{transition:background-color .6s ease}
 .chip:disabled{opacity:.4;cursor:not-allowed}
 .mu-box input.mu-feld{font-family:inherit;font-size:15px;font-weight:400;letter-spacing:0;text-transform:none}
 #modal > .card.box{max-height:94vh;overflow:auto}
+/* ================= Spielmodi ================= */
+.modus-info{display:flex;flex-direction:column;gap:12px;padding:18px 20px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.modus-t{font-weight:800;font-size:36px;line-height:1;color:var(--accent);text-transform:uppercase}
+.modus-x{font-size:15px;line-height:1.55;color:#C9D3CE}
+.modus-tag{padding:5px 10px;border-radius:6px;background:var(--panel2);color:var(--muted);font-size:13px}
+.cr-z{display:grid;align-items:center;flex:1 1 0;min-height:52px;border-top:1px solid var(--line)}
+.cr-z.neu{background:var(--tint)}
+.cr-m{display:flex;justify-content:center;align-items:center}
+.cr-f{text-align:center;font-family:var(--num);font-weight:800;font-size:44px;color:var(--text)}
+.cr-f.zu{color:var(--dim);text-decoration:line-through}
+.zk{padding:18px 24px;display:flex;flex-direction:column;gap:12px}
+.zk.an,.kk.an{border:2px solid var(--f)}
+.zk.raus,.kk.raus{opacity:.45}
+.zfelder{display:flex;flex-wrap:wrap;gap:7px;max-width:660px}
+.zf{width:50px;height:50px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:var(--num);font-weight:800;font-size:22px;background:var(--panel2);color:var(--dim);position:relative}
+.zf.bull{width:72px;font-size:18px}
+.zf.ok{background:var(--tint);color:var(--accent)}
+.zf.miss{background:#2A1414;color:#FF8A80}
+.zf.jetzt{background:var(--f,var(--accent));color:var(--ink)}
+.zf.e{background:#2A2213;color:var(--amber)}
+.zf sup{font-size:11px;position:absolute;top:3px;right:4px}
+.zfelder.klein .zf{width:40px;height:40px;font-size:18px}.zfelder.klein .zf.bull{width:58px;font-size:15px}
+.kk{padding:20px;display:flex;flex-direction:column;gap:10px;min-height:360px}
+.lb{width:24px;height:24px;border-radius:50%;border:2px solid var(--line)}
+.lb.an{background:var(--text);border-color:var(--text)}
+.killer{padding:4px 10px;border-radius:4px;background:#E5484D;color:#fff;font-size:13px;font-weight:700;letter-spacing:2px}

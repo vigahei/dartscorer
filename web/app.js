@@ -178,6 +178,12 @@ let setupVorlage = null;
 function setupStart() {
   songsLaden();
   profileLaden().then(() => { if (Z && Z.bildschirm === 'setup' && $modal.hidden) setupRendern(); });
+  if (setupVorlage === 'training') {
+    setupVorlage = null;
+    setup = { modus: 'bobs27', optionen: {}, start: 501, fmt: 'best', einheit: 'legs', anzahl: 1, lps: 3, walkons_an: false,
+      spieler: [{ name: (profilListe[0] && profilListe[0].name) || '', spitzname: '', land: 'GER', inn: 'straight', out: 'double' }] };
+    return;
+  }
   if (setupVorlage === 'cpu') {
     setupVorlage = null;
     setup = { start: 501, fmt: 'best', einheit: 'legs', anzahl: 5, lps: 3, walkons_an: true,
@@ -194,7 +200,9 @@ function chip(gruppe, wert, aktuell, text, gross = false) {
 }
 function setupRendern() {
   const s = setup;
+  const mo = s.modus || 'x01', x01 = mo === 'x01', mitLegs = x01 || MODI[mo].legs;
   const fmtText = (s.fmt === 'best' ? 'Best of ' : 'First to ') + s.anzahl + (s.einheit === 'sets' ? ' Sets · ' + s.lps + ' Legs pro Set' : ' Legs');
+  const kopfText = x01 ? s.start + ' · ' + fmtText : MODI[mo].titel + (mitLegs && s.anzahl > 1 ? ' · ' + fmtText : '');
   const io = [['straight', 'Straight'], ['double', 'Double'], ['master', 'Master']];
   const woZeile = (p, i) => {
     if (p.bot) return '';
@@ -220,9 +228,9 @@ function setupRendern() {
       <button type="button" class="x" data-weg="${i}" aria-label="Spieler ${i + 1} entfernen">✕</button>
       <div class="sp-zeile2">
         ${p.bot ? `<label>STÄRKE<select data-level="${i}" class="auswahl">${LEVEL.slice(1).map((l, k) => `<option value="${k + 1}" ${p.bot === k + 1 ? 'selected' : ''}>Level ${k + 1} · Ø ${l[1]} · ${l[0]}</option>`).join('')}</select></label>` : ''}
-        <label>STARTPUNKTE<span class="hc">${(p.start || s.start) < s.start ? `<b class="hc-tag">HANDICAP −${s.start - (p.start || s.start)}</b>` : ''}<button type="button" data-hc="${i}" data-d="-50" aria-label="weniger Startpunkte">−</button><span class="num">${p.start || s.start}</span><button type="button" data-hc="${i}" data-d="50" aria-label="mehr Startpunkte">+</button></span></label>
+        ${x01 ? `<label>STARTPUNKTE<span class="hc">${(p.start || s.start) < s.start ? `<b class="hc-tag">HANDICAP −${s.start - (p.start || s.start)}</b>` : ''}<button type="button" data-hc="${i}" data-d="-50" aria-label="weniger Startpunkte">−</button><span class="num">${p.start || s.start}</span><button type="button" data-hc="${i}" data-d="50" aria-label="mehr Startpunkte">+</button></span></label>
         <label>REIN<span class="chips eng">${io.map(([w, t]) => chip('inn' + i, w, p.inn, t)).join('')}</span></label>
-        <label>RAUS<span class="chips eng">${io.map(([w, t]) => chip('out' + i, w, p.out, t)).join('')}</span></label>
+        <label>RAUS<span class="chips eng">${io.map(([w, t]) => chip('out' + i, w, p.out, t)).join('')}</span></label>` : ''}
         ${woZeile(p, i)}
       </div>
     </div>`).join('');
@@ -232,23 +240,22 @@ function setupRendern() {
   $app.innerHTML = `
   <div class="seite">
     <div class="seitenkopf">
-      <div style="display:flex;flex-direction:column;gap:6px"><div class="lab">Neues Spiel</div><div class="titel">${s.start} · ${esc(fmtText)}</div></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div class="lab">Neues Spiel</div><div class="titel">${esc(kopfText)}</div></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap"><button type="button" class="knopf" id="zummenue" style="min-height:60px">← Menü</button><button type="button" class="knopf" id="zurwm" style="min-height:60px;border-color:var(--amber);color:var(--amber);font-family:var(--num);font-weight:800;font-size:24px;letter-spacing:2px;text-transform:uppercase">🏆 Darts-WM</button>
       <button type="button" class="knopf haupt" id="start">Spiel starten →</button></div>
     </div>
     <div class="zwei" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr))">
       <div class="card block">
-        <div class="gruppe"><div class="lab">Spielmodus</div><div class="chips">
-          ${chip('modus', 'x01', 'x01', 'X01')}<button type="button" class="chip" disabled>Cricket (bald)</button></div></div>
-        <div class="gruppe"><div class="lab">Startpunktzahl</div><div class="chips">
-          ${[101, 201, 301, 401, 501, 701, 901, 1001].map((d) => chip('start', d, s.start, d, true)).join('')}</div></div>
-        <div class="gruppe"><div class="lab">Format</div><div class="chips">
+        ${modusSetupHtml(s)}
+        ${x01 ? `<div class="gruppe"><div class="lab">Startpunktzahl</div><div class="chips">
+          ${[101, 201, 301, 401, 501, 701, 901, 1001].map((d) => chip('start', d, s.start, d, true)).join('')}</div></div>` : ''}
+        ${mitLegs ? `<div class="gruppe"><div class="lab">Format</div><div class="chips">
           ${chip('fmt', 'first', s.fmt, 'First to')}${chip('fmt', 'best', s.fmt, 'Best of')}<span style="width:12px"></span>
-          ${chip('einheit', 'legs', s.einheit, 'Legs')}${chip('einheit', 'sets', s.einheit, 'Sets')}</div>
+          ${chip('einheit', 'legs', s.einheit, 'Legs')}${x01 ? chip('einheit', 'sets', s.einheit, 'Sets') : ''}</div>
           <div class="zwei" style="gap:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
             <div class="stepper"><span>Anzahl ${s.einheit === 'sets' ? 'Sets' : 'Legs'}</span><span style="display:flex;align-items:center;gap:14px"><button type="button" data-step="anzahl" data-d="-1" aria-label="weniger">−</button><span class="wert">${s.anzahl}</span><button type="button" data-step="anzahl" data-d="1" aria-label="mehr">+</button></span></div>
             ${s.einheit === 'sets' ? `<div class="stepper"><span>Legs pro Set (First to)</span><span style="display:flex;align-items:center;gap:14px"><button type="button" data-step="lps" data-d="-1" aria-label="weniger">−</button><span class="wert">${s.lps}</span><button type="button" data-step="lps" data-d="1" aria-label="mehr">+</button></span></div>` : ''}
-          </div></div>
+          </div></div>` : ''}
         <div class="gruppe"><div class="lab">Wer beginnt</div><div class="chips">${chip('beginn', 'reihenfolge', s.beginn || 'reihenfolge', 'Reihenfolge')}${chip('beginn', 'ausbullen', s.beginn || 'reihenfolge', 'Ausbullen')}</div></div>
         <div class="gruppe"><div class="lab">Walk-ons</div>${woInfo}</div>
       </div>
@@ -262,6 +269,7 @@ function setupRendern() {
   </div>`;
   $app.querySelectorAll('[data-g]').forEach((el) => el.onclick = () => {
     const g = el.dataset.g, w = el.dataset.w;
+    if (modusSetupKlick(s, g, w)) { setupRendern(); return; }
     if (g === 'start') { s.start = +w; s.spieler.forEach((p) => delete p.start); } else if (g === 'fmt') s.fmt = w; else if (g === 'einheit') s.einheit = w;
     else if (g === 'walkons') s.walkons_an = w === 'an';
     else if (g === 'beginn') s.beginn = w;
@@ -307,6 +315,7 @@ function setupRendern() {
   document.getElementById('zurwm').onclick = () => aktion('wm_oeffnen');
   document.getElementById('zummenue').onclick = () => aktion('menue');
   document.getElementById('start').onclick = () => {
+    if (!x01 && MODI[mo].min && s.spieler.length < MODI[mo].min) return;
     s.spieler.forEach((p, i) => { p.name = (p.name || '').trim() || (p.bot ? 'Computer' : 'Spieler ' + (i + 1)); p.spitzname = (p.spitzname || '').trim(); });
     aktion('setup', { config: s });
   };
@@ -713,6 +722,7 @@ function ausbullenRendern() {
 function tvRendern() {
   if (Z.walkon) return walkonRendern(false);
   if (Z.ausbullen) return ausbullenRendern();
+  if (Z.spiel.modus && Z.spiel.modus !== 'x01') return modusRendern();
   const g = Z.spiel, n = g.spieler.length, sets = g.einheit === 'sets';
   const zeilenH = n <= 2 ? 172 : Math.max(70, Math.floor(400 / n) - 10);
   const nmGr = Math.min(80, Math.round(zeilenH * 0.47)), rsGr = Math.min(156, Math.round(zeilenH * 0.9)), zGr = Math.min(64, Math.round(zeilenH * 0.38));
@@ -861,7 +871,7 @@ function effektZeigen(e) {
       ${e.spitzname ? `<div class="spitz" style="font-size:30px">„${esc(e.spitzname)}“</div>` : ''}
       <div class="gross" style="font-size:200px;letter-spacing:5px">${esc(e.name)}</div>
       <div class="sub" style="font-size:44px">gewinnt <span style="color:var(--accent)">${esc(e.stand)}</span>${e.gegner && e.gegner.length === 1 ? ' gegen ' + esc(e.gegner[0]) : ''}</div>
-      <div class="reihe" style="margin-top:24px">${statKachel('MATCH-Ø', (st.avg || 0).toFixed(2))}${statKachel('CHECKOUT', Math.round(st.quote || 0) + ' %')}${statKachel('180ER', st.n180 || 0)}${statKachel('HÖCHSTES FINISH', st.finish || '–')}</div>`;
+      <div class="reihe" style="margin-top:24px">${st.zeilen ? st.zeilen.map(([l, w]) => statKachel(esc(l).toUpperCase(), esc(w))).join('') : statKachel('MATCH-Ø', (st.avg || 0).toFixed(2)) + statKachel('CHECKOUT', Math.round(st.quote || 0) + ' %') + statKachel('180ER', st.n180 || 0) + statKachel('HÖCHSTES FINISH', st.finish || '–')}</div>`;
   } else if (e.typ === '26') {
     const wasch = `<svg aria-hidden="true" width="120" height="132" viewBox="0 0 120 132"><rect x="6" y="6" width="108" height="120" rx="12" fill="#E9EEEC" stroke="#9AA8A1" stroke-width="3"/><rect x="6" y="6" width="108" height="26" rx="12" fill="#D3DAD6"/><circle cx="24" cy="19" r="5" fill="#3DFF8A"/><rect x="40" y="15" width="44" height="8" rx="4" fill="#9AA8A1"/><circle cx="60" cy="78" r="36" fill="#1D2A33" stroke="#9AA8A1" stroke-width="5"/><g class="trommel"><circle cx="60" cy="78" r="27" fill="#3A6EA5"/><path d="M36 82 Q48 70 60 82 T84 82 L84 95 Q60 110 36 95 Z" fill="#7FB3E6"/><circle cx="50" cy="70" r="4" fill="#fff" fill-opacity=".8"/><circle cx="70" cy="66" r="3" fill="#fff" fill-opacity=".7"/></g></svg>`;
     $ov.className = 'gag';
@@ -899,7 +909,7 @@ function effektZeigen(e) {
       <div class="gross" style="font-size:210px;letter-spacing:4px;color:var(--accent)">Game Shot</div>
       <div class="sub" style="font-size:64px;letter-spacing:6px;color:var(--text)">${sub}</div>
       <div class="num" style="font-weight:800;font-size:44px;letter-spacing:2px;text-transform:uppercase;color:#C9D3CE;animation:hoch .5s .4s ease-out both">${esc(e.name)}</div>
-      <div class="reihe" style="margin-top:14px"><div class="co"><div class="lab">Checkout</div><div class="weg">${e.finish}</div><div class="num" style="font-size:26px;color:#D9C9A6">${(e.weg || []).map(esc).join(' · ')}</div></div></div>`;
+      ${e.modus ? `<div class="pill" style="background:var(--panel);margin-top:14px">${esc(e.text || '')}</div>` : `<div class="reihe" style="margin-top:14px"><div class="co"><div class="lab">Checkout</div><div class="weg">${e.finish}</div><div class="num" style="font-size:26px;color:#D9C9A6">${(e.weg || []).map(esc).join(' · ')}</div></div></div>`}`;
   }
   $ov.className = 'fx' + klasse;
   $ov.style.cssText = '';
@@ -944,7 +954,8 @@ function endeRendern() {
     ['100+', (p) => p.n100, 'max', (p) => p.n100], ['60+', (p) => p.n60, 'max', (p) => p.n60], ['Triple-Quote', (p) => p.triple_quote.toFixed(1) + ' %', 'max', (p) => p.triple_quote],
     ['Legs gewonnen', (p) => p.legs, 'max', (p) => p.legs], ['Darts gesamt', (p) => p.darts, '', (p) => p.darts], ['Aufnahmen', (p) => p.visits, '', (p) => p.visits],
   ];
-  const tab = zeilen.map(([lab, f, best, wf]) => {
+  const modusSt = st[0] && st[0].zeilen;
+  const tab = modusSt ? modusTabelle(st) : zeilen.map(([lab, f, best, wf]) => {
     const vals = st.map(wf), ziel = best === 'max' ? Math.max(...vals) : best === 'min' ? Math.min(...vals) : null;
     return `<tr><td>${lab}</td>${st.map((p, i) => `<td class="${st.length > 1 && ziel !== null && vals[i] === ziel ? 'best' : ''}">${f(p)}</td>`).join('')}</tr>`;
   }).join('');
@@ -962,7 +973,7 @@ function endeRendern() {
         <div class="card heat">${heatSvg(hp.heat)}<div style="display:flex;flex-direction:column;gap:14px"><div class="lab">Heatmap · ${esc(hp.name)}</div>
           <div style="font-size:15px;color:#C9D3CE;line-height:1.5">Wo die Darts gelandet sind: hell = oft getroffen.</div>
           <div class="chips">${st.map((p, i) => `<button type="button" class="chip${i === heatSpieler ? ' an' : ''}" data-heat="${i}">${esc(p.name)}</button>`).join('')}</div></div></div>
-        <div class="card" style="padding:18px 22px;display:flex;flex-direction:column;gap:12px"><div class="lab">Doppelquote · ${esc(hp.name)}</div>${doppel}</div>
+        ${modusSt ? '' : `<div class="card" style="padding:18px 22px;display:flex;flex-direction:column;gap:12px"><div class="lab">Doppelquote · ${esc(hp.name)}</div>${doppel}</div>`}
       </div></div></div>`;
   const zw = document.getElementById('zurwm'), zl = document.getElementById('zurliga');
   if (zl) zl.onclick = () => aktion('liga_zurueck');
@@ -998,7 +1009,7 @@ function remoteRendern() {
     <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="knopf klein" id="r-verlauf" style="min-height:40px">Verlauf</button><button type="button" class="knopf klein" id="r-pause" style="min-height:40px">${Z.pause ? '▶ Weiter' : '❚❚ Pause'}</button><button type="button" class="knopf klein" id="r-menue" style="min-height:40px">Menü</button></div>
     ${Z.pause ? '<div class="banner" style="border-color:var(--accent)"><b style="color:var(--accent)">Pause</b><span>Spiel ist angehalten</span></div>' : ''}
     <div class="r-kopf"><div><div class="lab" style="font-size:11px">${esc(g.format)}</div><div class="titel" style="font-size:36px">${esc(p.name)}</div></div>
-      <div style="text-align:right"><div class="lab" style="font-size:11px">Rest</div><div class="num" style="font-weight:800;font-size:48px;line-height:1;color:var(--accent)">${p.rest}</div></div></div>
+      <div style="text-align:right"><div class="lab" style="font-size:11px">${g.modus && g.modus !== 'x01' ? REST_LABEL[g.modus] : 'Rest'}</div><div class="num" style="font-weight:800;font-size:48px;line-height:1;color:var(--accent)">${p.rest}</div></div></div>
     <div class="r-tiles">${tiles}</div>
     ${g.checkout ? `<div style="font-size:14px;color:var(--amber)">Checkout: ${g.checkout.join(' · ')}</div>` : ''}
     ${p.bot ? `<div class="banner" style="border-color:var(--line)"><b style="color:var(--accent)">${esc(p.name)} wirft …</b></div>` : ''}${banner}${alt}
@@ -1286,12 +1297,12 @@ function menueRendern() {
     <div class="hero-reihe">${wmHero}
       <button type="button" class="hero schnell" id="m-schnell"><span class="lab" style="color:var(--ink)">Schnelles Spiel</span><span class="num hero-t" style="font-size:56px">${c ? c.start + ' starten' : 'Spiel einrichten'}</span><span style="font-size:15px">${schnellText}</span></button></div>
     <div class="mk-raster">
-      ${kachel('m-setup', 'spiel', 'Spiel einrichten', 'X01 von 101 bis 1001, Legs oder Sets, Spieler, Ein- und Ausstieg, Walk-ons.')}
+      ${kachel('m-setup', 'spiel', 'Spiel einrichten', 'X01, Cricket, Shanghai, Killer und mehr – Spieler, Format, Walk-ons.')}
       ${kachel('m-cpu', 'cpu', 'Gegen Computer', '10 Level von Anfänger bis Weltklasse – Stärke frei wählbar.')}
       ${kachel('m-wm2', 'wm', 'Darts-WM', w ? 'Turnierbaum, nächstes Match, neue WM anlegen.' : '32 Spieler mit echten Profis, Turnierbaum und Siegerehrung.')}
       ${kachel('m-liga', 'stats', 'Liga', Z.liga ? esc(Z.liga.name) + (Z.liga.phase === 'fertig' ? ' · beendet' : Z.liga.naechst ? ' · ' + esc(Z.liga.naechst.titel) : '') : 'Saison mit Tabelle, Spieltagen und Playoffs.')}
       ${kachel('m-profil', 'profil', 'Spielerprofile', 'Spitzname, Walk-on, Average-Verlauf, Rekorde und Erfolge.')}
-      ${kachel('m-train', 'train', 'Training', 'Doppeltraining, Checkout-Trainer, Around the Clock.', true)}
+      ${kachel('m-train', 'train', 'Training', "Bob's 27, 121, Around the Clock – auch allein.")}
       ${kachel('m-einst', 'einst', 'Einstellungen', 'Kameras einrichten, Ansagen an/aus, Walk-on-Playlist.')}
     </div>
     <div class="statusleiste">${punkt(kamOk, esc(Z.kamera || ''))}${punkt(Z.status && Z.status.caller, Z.status && Z.status.caller ? 'Caller bereit' : 'Caller-Paket fehlt')}${punkt(Z.status && Z.status.mc, Z.status && Z.status.mc ? 'MC bereit' : 'MC fehlt')}${punkt(songs && songs.length, songs ? (songs.length ? musikName() + ': ' + songs.length + ' Walk-ons' : 'Keine Walk-on-Playlist') : musikName() + ' …')}${punkt(true, 'Handy: ' + esc((Z.remote_url || '').replace('http://', '')))}</div>
@@ -1302,6 +1313,7 @@ function menueRendern() {
   b('m-schnell', () => aktion(c ? 'revanche' : 'setup_oeffnen'));
   b('m-setup', () => aktion('setup_oeffnen'));
   b('m-cpu', () => { setupVorlage = 'cpu'; gezeigt = null; aktion('setup_oeffnen'); });
+  b('m-train', () => { setupVorlage = 'training'; gezeigt = null; aktion('setup_oeffnen'); });
   const einst = async () => {
     let mu = null;
     try { mu = await (await fetch('/api/musik', { cache: 'no-store' })).json(); } catch (e) { mu = null; }
