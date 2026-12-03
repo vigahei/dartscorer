@@ -744,13 +744,31 @@ class MehrkameraSystem:
             return None
         bilder = {}
         alle_ruhig = True
+        jetzt = time.time()
+        fehlten = getattr(self, "_fehlten", set())
+        wieder = getattr(self, "_wieder", {})
         for i, e in self.erk.items():
             b = self.kameras[i].bild()
             if b is None:
+                fehlten.add(i)
                 continue
+            if i in fehlten:
+                # Kamera war weg (z. B. "kein Bild, verbinde neu"): Ihr altes Vergleichsbild kennt die
+                # inzwischen geworfenen Darts nicht und wuerde sie als neu melden. Deshalb erst einmal
+                # 3 s nur zuschauen (Belichtung pendelt sich ein) und das Vergleichsbild neu uebernehmen.
+                fehlten.discard(i)
+                wieder[i] = jetzt
+                print(f"Kamera {i} ist wieder da – Vergleichsbild wird neu aufgenommen")
+            if i in wieder:
+                e.ref = b.copy()
+                e.bewegung(b)
+                if jetzt - wieder[i] < 3.0:
+                    continue
+                del wieder[i]
             bilder[i] = b
             if e.bewegung(b) < self.STABIL:
                 alle_ruhig = False
+        self._fehlten, self._wieder = fehlten, wieder
         if not alle_ruhig:
             self.bewegt = True
             self.unklar = False
