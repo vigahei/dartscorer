@@ -475,3 +475,22 @@ html,body,.buehne-rahmen,.card,.fx{transition:background-color .6s ease}
 .st-unten{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,.8fr) minmax(320px,1fr);gap:16px}
 @media (max-width:1200px){.st-unten{grid-template-columns:1fr}}
 .st-m{display:grid;grid-template-columns:52px minmax(0,1fr) 76px 76px;gap:8px;align-items:center;min-height:40px;border-top:1px solid var(--line);font-size:14px}
+/* ================= Karriere ================= */
+.kar-raster{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:24px}
+@media (max-width:1100px){.kar-raster{grid-template-columns:1fr}}
+.kar-haupt{padding:24px 28px;display:flex;flex-direction:column;gap:14px;border:2px solid var(--accent)}
+.kar-n{font-weight:800;font-size:38px;line-height:1;text-transform:uppercase;min-width:0}
+.kar-t{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:11px 14px;border-radius:6px;background:var(--panel2);font-size:15px}
+.kar-t.jetzt{background:var(--tint);border:1px solid var(--accent);font-weight:600}
+.kar-t.offen{color:var(--dim)}
+.kar-r{display:grid;grid-template-columns:44px minmax(0,1fr) 110px;align-items:center;min-height:42px;border-top:1px solid var(--line);font-size:16px}
+.kar-r.ich{background:var(--tint);border-top:1px solid var(--accent);border-bottom:1px solid var(--accent);color:var(--accent);font-weight:700}
+.kar-e{padding:8px 12px;border-radius:6px;background:var(--panel2);font-size:14px;color:var(--dim)}
+.kar-e.an{color:#C9D3CE}
+.ks-stufe{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px 18px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);text-align:left}
+.ks-stufe b{font-size:17px}.ks-stufe span{font-size:14px;color:var(--muted)}
+.ks-stufe.an{border:2px solid var(--accent);background:var(--tint)}
+.mu-label{display:flex;flex-direction:column;gap:6px;font-size:12px;letter-spacing:2px;color:var(--muted)}
+.mu-label input{min-height:46px;width:100%;padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--text);font-family:var(--num);font-weight:700;font-size:26px;text-transform:uppercase;letter-spacing:1px}
+.mu-label input.klein{text-transform:none;font-size:20px}
+.mu-label .land-knopf{min-height:46px}

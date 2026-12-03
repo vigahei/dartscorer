@@ -156,6 +156,8 @@ function rendern() {
   else if (b === 'liga') { ligaRendern(); }
   else if (b === 'profile') { if (gezeigt !== 'profile') profileRendern(); }
   else if (b === 'statistik') { if (gezeigt !== 'statistik') statistikRendern(); }
+  else if (b === 'karriere_setup') { if (gezeigt !== 'karriere_setup') { karriereSetupStart(); karriereSetupRendern(); } }
+  else if (b === 'karriere') { if ($modal.hidden) karriereRendern(); }
   else if (b === 'kameras') { kamerasRendern(gezeigt !== 'kameras'); }
   if (b !== 'spiel' || REMOTE) { const pe = document.getElementById('pause'); if (pe) pe.remove(); }
   if (b !== gezeigt && !BEWEGUNG_AUS) {
@@ -764,7 +766,7 @@ function tvRendern() {
   const vs = n === 2 ? `<div class="sb-vs">${flagge(g.spieler[0].land, 30, 20)}<span>${esc(g.spieler[0].name)}</span><span class="vs">vs</span><span style="color:#C9D3CE">${esc(g.spieler[1].name)}</span>${flagge(g.spieler[1].land, 30, 20)}</div>` : '<div></div>';
   $app.innerHTML = `<div class="buehne-rahmen"><div class="sb">
     <div class="sb-kopf"><div style="display:flex;align-items:center;gap:12px">${LOGO}<div class="num" style="font-weight:800;font-size:24px;letter-spacing:4px">DART SCORER</div></div>${vs}
-      <div style="display:flex;justify-content:flex-end;gap:10px"><div class="pill" style="font-size:14px">${esc(g.format)}</div>${Z.wm_match ? `<div class="pill" style="font-size:14px;border-color:var(--amber);color:var(--amber)">🏆 WM · ${esc(Z.wm_match.rundenname)}</div>` : ''}${Z.liga_match ? `<div class="pill" style="font-size:14px;border-color:#B98CFF;color:#B98CFF">LIGA · ${esc(Z.liga_match.titel)}</div>` : ''}<div class="pill stark" style="font-size:14px">${sets ? 'Set ' + g.set_nr + ' · ' : ''}Leg ${g.leg_nr}</div><button type="button" class="knopf klein" id="sb-pause" style="min-height:36px;padding:0 14px;font-size:14px" aria-label="Pause">❚❚</button><button type="button" class="knopf klein" id="sb-menue" style="min-height:36px;padding:0 14px;font-size:14px">Menü</button></div></div>
+      <div style="display:flex;justify-content:flex-end;gap:10px"><div class="pill" style="font-size:14px">${esc(g.format)}</div>${Z.wm_match ? `<div class="pill" style="font-size:14px;border-color:var(--amber);color:var(--amber)">🏆 WM · ${esc(Z.wm_match.rundenname)}</div>` : ''}${Z.liga_match ? `<div class="pill" style="font-size:14px;border-color:#B98CFF;color:#B98CFF">LIGA · ${esc(Z.liga_match.titel)}</div>` : ''}${Z.karriere_match ? `<div class="pill" style="font-size:14px;border-color:var(--accent);color:var(--accent)">KARRIERE · ${esc(Z.karriere_match.titel)}</div>` : ''}<div class="pill stark" style="font-size:14px">${sets ? 'Set ' + g.set_nr + ' · ' : ''}Leg ${g.leg_nr}</div><button type="button" class="knopf klein" id="sb-pause" style="min-height:36px;padding:0 14px;font-size:14px" aria-label="Pause">❚❚</button><button type="button" class="knopf klein" id="sb-menue" style="min-height:36px;padding:0 14px;font-size:14px">Menü</button></div></div>
     <div class="tabkopf" style="grid-template-columns:${spalten};margin-bottom:-8px"><div></div><div class="lab links">Spieler</div>${sets ? '<div class="lab">Sets</div>' : ''}<div class="lab">Legs</div><div class="lab">Rest</div></div>
     <div style="display:flex;flex-direction:column;gap:10px">${zeilen}</div>
     ${banner}
@@ -967,7 +969,7 @@ function endeRendern() {
   $app.innerHTML = `<div class="seite">
     <div class="seitenkopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab">Matchstatistik · ${esc(g ? g.format : '')}</div>
       <div class="titel">${esc(sieger)} gewinnt <span style="color:var(--accent)">${esc(g ? g.stand : '')}</span></div></div>
-      <div style="display:flex;gap:10px">${Z.liga_match ? `<button type="button" class="knopf" id="zurliga" style="background:#B98CFF;border-color:#B98CFF;color:#160D26;font-weight:700">Zurück zur Liga</button>` : Z.wm_match ? `<button type="button" class="knopf" id="zurwm" style="background:var(--amber);border-color:var(--amber);color:#1A1206;font-weight:700">🏆 Zurück zur WM</button>` : `<button type="button" class="knopf" id="zummenue">Menü</button><button type="button" class="knopf" id="revanche">Revanche</button><button type="button" class="knopf" id="neu" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Neues Spiel</button>`}</div></div>
+      <div style="display:flex;gap:10px">${Z.karriere_match ? `<button type="button" class="knopf" id="zurkar" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Zurück zur Karriere</button>` : Z.liga_match ? `<button type="button" class="knopf" id="zurliga" style="background:#B98CFF;border-color:#B98CFF;color:#160D26;font-weight:700">Zurück zur Liga</button>` : Z.wm_match ? `<button type="button" class="knopf" id="zurwm" style="background:var(--amber);border-color:var(--amber);color:#1A1206;font-weight:700">🏆 Zurück zur WM</button>` : `<button type="button" class="knopf" id="zummenue">Menü</button><button type="button" class="knopf" id="revanche">Revanche</button><button type="button" class="knopf" id="neu" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Neues Spiel</button>`}</div></div>
     <div class="zwei">
       <div class="card tabelle"><table><thead><tr><th></th>${st.map((p) => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>${tab}</tbody></table></div>
       <div style="display:flex;flex-direction:column;gap:18px">
@@ -976,8 +978,9 @@ function endeRendern() {
           <div class="chips">${st.map((p, i) => `<button type="button" class="chip${i === heatSpieler ? ' an' : ''}" data-heat="${i}">${esc(p.name)}</button>`).join('')}</div></div></div>
         ${modusSt ? '' : `<div class="card" style="padding:18px 22px;display:flex;flex-direction:column;gap:12px"><div class="lab">Doppelquote · ${esc(hp.name)}</div>${doppel}</div>`}
       </div></div></div>`;
-  const zw = document.getElementById('zurwm'), zl = document.getElementById('zurliga');
-  if (zl) zl.onclick = () => aktion('liga_zurueck');
+  const zw = document.getElementById('zurwm'), zl = document.getElementById('zurliga'), zk = document.getElementById('zurkar');
+  if (zk) zk.onclick = () => aktion('karriere_zurueck');
+  else if (zl) zl.onclick = () => aktion('liga_zurueck');
   else if (zw) zw.onclick = () => aktion('wm_zurueck');
   else { document.getElementById('revanche').onclick = () => aktion('revanche'); document.getElementById('neu').onclick = () => aktion('setup_oeffnen'); document.getElementById('zummenue').onclick = () => aktion('menue'); }
   $app.querySelectorAll('[data-heat]').forEach((el) => el.onclick = () => { heatSpieler = +el.dataset.heat; endeRendern(); });
@@ -1255,6 +1258,7 @@ const ICON = {
   profil: '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><circle cx="17" cy="12" r="6" fill="none" stroke="#3DFF8A" stroke-width="2.5"/><path d="M6 29 C6 22 11 19 17 19 C23 19 28 22 28 29" fill="none" stroke="#3DFF8A" stroke-width="2.5" stroke-linecap="round"/></svg>',
   stats: '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><path d="M7 28 V18 M14 28 V10 M21 28 V15 M28 28 V6" stroke="#3DFF8A" stroke-width="3" stroke-linecap="round"/></svg>',
   train: '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><path d="M5 27 L13 17 L19 22 L29 8" fill="none" stroke="#3DFF8A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 8 H29 V15" fill="none" stroke="#3DFF8A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  kar: '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><path d="M17 4 L20.5 12.5 L29.5 13.2 L22.6 19 L24.8 28 L17 23.2 L9.2 28 L11.4 19 L4.5 13.2 L13.5 12.5 Z" fill="none" stroke="#3DFF8A" stroke-width="2.5" stroke-linejoin="round"/></svg>',
   einst: '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><circle cx="17" cy="17" r="5" fill="none" stroke="#3DFF8A" stroke-width="2.5"/><path d="M17 3 V8 M17 26 V31 M3 17 H8 M26 17 H31 M7 7 L10.5 10.5 M23.5 23.5 L27 27 M27 7 L23.5 10.5 M10.5 23.5 L7 27" stroke="#3DFF8A" stroke-width="2.5" stroke-linecap="round"/></svg>',
 };
 function menueRendern() {
@@ -1303,6 +1307,7 @@ function menueRendern() {
       ${kachel('m-wm2', 'wm', 'Darts-WM', w ? 'Turnierbaum, nächstes Match, neue WM anlegen.' : '32 Spieler mit echten Profis, Turnierbaum und Siegerehrung.')}
       ${kachel('m-liga', 'stats', 'Liga', Z.liga ? esc(Z.liga.name) + (Z.liga.phase === 'fertig' ? ' · beendet' : Z.liga.naechst ? ' · ' + esc(Z.liga.naechst.titel) : '') : 'Saison mit Tabelle, Spieltagen und Playoffs.')}
       ${kachel('m-profil', 'profil', 'Spielerprofile', 'Spitzname, Walk-on, Average-Verlauf, Rekorde und Erfolge.')}
+      ${kachel('m-kar', 'kar', 'Karriere', Z.karriere ? `Saison ${Z.karriere.saison} · Platz ${Z.karriere.rang} der Order of Merit` : 'Von ganz unten auf die Tour: Turniere, Preisgeld, Order of Merit.')}
       ${kachel('m-stat', 'stats', 'Statistiken', 'Average-Verlauf, Checkout-Quote, 180er, Doubles und Vergleich.')}
       ${kachel('m-train', 'train', 'Training', "Bob's 27, 121, Around the Clock – auch allein.")}
       ${kachel('m-einst', 'einst', 'Einstellungen', 'Kameras einrichten, Ansagen an/aus, Walk-on-Playlist.')}
@@ -1372,6 +1377,7 @@ function menueRendern() {
   b('m-liga', () => aktion('liga_oeffnen'));
   b('m-profil', () => aktion('profile_oeffnen'));
   b('m-stat', () => aktion('statistik_oeffnen'));
+  b('m-kar', () => aktion('karriere_oeffnen'));
 }
 function handyDialog() {
   const url = Z.remote_url || '';
