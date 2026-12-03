@@ -330,16 +330,25 @@ def abspielen(song_id, start=0, lautstaerke=80):
     _lautst(lautstaerke)
     ok = _player("PUT", "/me/player/play", dict(uris=[song_id], position_ms=int(max(0, float(start or 0)) * 1000)))
     if ok:
-        _warten_bis(start)
+        _warten_bis(start, song_id=song_id)
     return ok
 
 
-def _warten_bis(sekunde, hoechstens=3.0):
+def _warten_bis(sekunde, hoechstens=3.0, song_id=None):
+    """Wartet, bis (der richtige Song) an der Stelle laeuft. Mit song_id zaehlt die Position des vorherigen
+    Songs nicht mit, sonst wuerde z. B. ein weit gelaufenes Intro-Lied faelschlich als "angekommen" gelten."""
     ende = time.time() + hoechstens
     while time.time() < ende:
-        if position() >= float(sekunde) - 1:
-            return
+        try:
+            d = _api("GET", "/me/player", still=True) or {}
+        except Fehler:
+            d = {}
+        pos = (d.get("progress_ms") or 0) / 1000.0
+        uri = (d.get("item") or {}).get("uri")
+        if (song_id is None or uri == song_id) and float(sekunde) - 1 <= pos <= float(sekunde) + 4:
+            return True
         time.sleep(0.1)
+    return False
 
 
 def position():
@@ -387,7 +396,9 @@ def wechseln_weich(song_id, sekunde, aus=0.35, ein=0.25, lautstaerke=80):
     time.sleep(aus / 2)
     _lautst(0)
     _player("PUT", "/me/player/play", dict(uris=[song_id], position_ms=int(max(0, sekunde) * 1000)))
-    _warten_bis(sekunde, 3.0)
+    if not _warten_bis(sekunde, 5.0, song_id=song_id):
+        springen(sekunde)               # falls Spotify doch am Anfang gestartet hat
+        _warten_bis(sekunde, 2.0, song_id=song_id)
     _lautst(lautstaerke * 0.6)
     time.sleep(ein / 2)
     _lautst(lautstaerke)

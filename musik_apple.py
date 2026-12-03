@@ -43,31 +43,46 @@ end tell'''
     return songs, None
 
 
+def _an_stelle(song_id, s, versuche=160):
+    """AppleScript-Teil: wartet, bis wirklich DIESER Song laeuft (nicht noch der vorherige), setzt ihn
+    auf Sekunde s und prueft, dass er dort steht. Streaming-Songs brauchen manchmal ein paar Sekunden."""
+    return f'''
+  repeat {versuche} times
+    try
+      if (persistent ID of current track) is "{song_id}" and player state is playing then
+        set p to player position
+        if p >= ({s} - 0.5) and p <= ({s} + 4) then exit repeat
+        set player position to {s}
+      end if
+    end try
+    delay 0.05
+  end repeat'''
+
+
 def abspielen(song_id, start=0, lautstaerke=80):
     if not re.fullmatch(r"[0-9A-F]+", str(song_id)):
         return False
     start = max(0, int(start or 0))
     skript = f'''
 tell application "Music"
+  try
+    set shuffle enabled to false
+    set song repeat to off
+  end try
   set t to (first track of playlist "{PLAYLIST}" whose persistent ID is "{song_id}")
-  set sound volume to {int(lautstaerke)}
+  set sound volume to 0
   try
     play t
   on error
     delay 1.5
     play t
   end try
-  -- Streaming-Songs brauchen manchmal etwas, bis sie geladen sind: Position mehrfach setzen
-  repeat 25 times
-    delay 0.2
-    try
-      set player position to {start}
-    end try
-    if (player position) >= ({start} - 1) then exit repeat
-  end repeat
+{_an_stelle(song_id, start)}
+  set sound volume to {int(lautstaerke)}
 end tell'''
     _, code, fehler = _osa(skript)
     if code != 0:
+        _osa(f'tell application "Music" to set sound volume to {int(lautstaerke)}')
         print("Musik-App meldet:", fehler or "unbekannter Fehler")
         if "-28" in (fehler or ""):
             print("-> Die Musik-App kann diesen Song gerade nicht abspielen. In der Playlist 'Walk-ons' pruefen, ob er "
@@ -205,9 +220,9 @@ def position():
 
 
 def wechseln_weich(song_id, sekunde, aus=0.35, ein=0.25):
-    """Vom Intro-Lied zum Walk-on-Song wechseln: kurz ausblenden, Song starten, sobald er an der
-    richtigen Stelle laeuft sofort einblenden. (Songs, die nur in der Cloud liegen, brauchen laenger:
-    in der Musik-App laden = schnellerer Wechsel.)"""
+    """Vom Intro-Lied zum Walk-on-Song wechseln: kurz ausblenden, Song starten, erst wenn wirklich der
+    Walk-on-Song an der richtigen Stelle laeuft wieder einblenden. (Songs, die nur in der Cloud liegen,
+    brauchen laenger: in der Musik-App laden = schnellerer Wechsel.)"""
     s = max(0, int(sekunde))
     _osa(f'''tell application "Music"
   set v to sound volume
@@ -222,13 +237,7 @@ def wechseln_weich(song_id, sekunde, aus=0.35, ein=0.25):
     delay 0.5
     play t
   end try
-  repeat 60 times
-    try
-      set player position to {s}
-    end try
-    if (player position) >= ({s} - 0.5) then exit repeat
-    delay 0.05
-  end repeat
+{_an_stelle(song_id, s)}
   repeat with i from 1 to 4
     set sound volume to (v * i / 4)
     delay {ein / 4:.3f}
