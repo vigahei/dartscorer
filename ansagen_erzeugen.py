@@ -189,7 +189,8 @@ def gespeicherte_stimme(datei=None):
 
 
 def speichern(datei, audio):
-    os.makedirs(os.path.dirname(datei), exist_ok=True)
+    if os.path.dirname(datei):
+        os.makedirs(os.path.dirname(datei), exist_ok=True)
     with open(datei, "wb") as f:
         f.write(audio)
 
