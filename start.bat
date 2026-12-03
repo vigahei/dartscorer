@@ -1,0 +1,17 @@
+@echo off
+rem Doppelklick: holt die neueste Version und startet den Dart-Scorer (Windows).
+cd /d "%~dp0"
+title Dart-Scorer
+echo Suche nach Updates ...
+git pull --ff-only
+if errorlevel 1 echo Update nicht moeglich (kein Internet?) - starte die vorhandene Version.
+echo.
+where py >nul 2>nul
+if %errorlevel%==0 (
+  py -3 app.py %*
+) else (
+  python app.py %*
+)
+echo.
+echo Dart-Scorer beendet.
+pause

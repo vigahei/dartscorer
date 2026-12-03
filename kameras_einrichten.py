@@ -14,6 +14,8 @@ import time
 import cv2
 import numpy as np
 
+import mehrkamera as mk
+
 HIER = os.path.dirname(os.path.abspath(__file__))
 ORDNER = os.path.join(HIER, "kamerabilder")
 BREITE, HOEHE = (640, 480) if "--klein" in sys.argv else (1280, 720)
@@ -40,7 +42,7 @@ def kamera_namen():
 
 
 def oeffnen(i):
-    cap = cv2.VideoCapture(i, cv2.CAP_AVFOUNDATION) if sys.platform == "darwin" else cv2.VideoCapture(i)
+    cap = mk.kamera_oeffnen(i)
     if not cap.isOpened():
         return None
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))   # komprimiert: spart USB-Bandbreite

@@ -9,6 +9,8 @@ import sys
 import threading
 import time
 
+import audio
+
 ORDNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sounds")
 CALLER = os.path.join(ORDNER, "caller")
 MC = os.path.join(ORDNER, "mc")
@@ -36,7 +38,7 @@ def name_datei(name):
 
 class Ansage:
     def __init__(self, an=True):
-        self.an = an and sys.platform == "darwin"
+        self.an = an and audio.verfuegbar()
         self.procs = []
         self.lock = threading.Lock()
 
@@ -61,13 +63,8 @@ class Ansage:
 
     @staticmethod
     def dauer(datei):
-        """Laenge einer Audiodatei in Sekunden (macOS: afinfo), sonst None."""
-        try:
-            out = subprocess.run(["afinfo", datei], capture_output=True, text=True, timeout=5).stdout
-            m = re.search(r"estimated duration:\s*([0-9.]+)", out)
-            return float(m.group(1)) if m else None
-        except Exception:
-            return None
+        """Laenge einer Audiodatei in Sekunden, sonst None."""
+        return audio.dauer(datei)
 
     def warten_bis_kurz_vor_ende(self, vorlauf=0.6, hoechstens=35.0):
         """Wartet, bis der MC gleich fertig ist (vorlauf Sekunden vor dem Ende), damit die Musik genau mit
@@ -97,14 +94,14 @@ class Ansage:
             self._stopp()
             try:
                 if pfade and all(pfade):
-                    self.procs.append(subprocess.Popen(
-                        ["sh", "-c", 'for f in "$@"; do afplay "$f"; done', "sh"] + list(pfade)))
+                    self.procs.append(audio.folge(pfade))
                 elif text:
-                    self.procs.append(subprocess.Popen(["say", "-v", "Daniel", text]))
+                    w = audio.sprechen(text)
+                    if w:
+                        self.procs.append(w)
                 eff = self._alt(effekt) if effekt else None
                 if eff:
-                    self.procs.append(subprocess.Popen(
-                        ["sh", "-c", 'sleep "$1"; afplay -v "$2" "$3"', "sh", str(effekt_start), str(effekt_lautst), eff]))
+                    self.procs.append(audio.folge([eff], effekt_start, effekt_lautst))
             except Exception:
                 self.an = False
 
@@ -171,9 +168,11 @@ class Ansage:
         with self.lock:
             try:
                 if teile:
-                    self.procs.append(subprocess.Popen(["sh", "-c", 'for f in "$@"; do afplay "$f"; done', "sh"] + teile))
+                    self.procs.append(audio.folge(teile))
                 else:
-                    self.procs.append(subprocess.Popen(["say", "-v", "Daniel", f"Ladies and gentlemen, please welcome {name}!"]))
+                    w = audio.sprechen(f"Ladies and gentlemen, please welcome {name}!")
+                    if w:
+                        self.procs.append(w)
             except Exception:
                 pass
 

@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ansage import Ansage
 import bot
+import audio
 import musik
 import wm
 import liga
@@ -82,6 +83,7 @@ class App:
         self.endsong = False
         self._intros = {}
         self.einstellungen = json_laden(EINSTELLUNGEN, dict(thema="klassik", auto_thema=True))
+        musik.quelle_setzen(self.einstellungen.get("musik_quelle"))
         self.rekorde = json_laden(REKORDE, {})
         self.wm_match = None         # {runde, index, ids} wenn gerade ein WM-Match laeuft
         self.liga = liga.laden()     # laufende Liga (Speicherstand) oder None
@@ -95,7 +97,7 @@ class App:
     def zustand(self):
         with self.lock:
             z = dict(version=self.version, bildschirm=self.bildschirm, config=self.config, banner=self.banner,
-                     walkon=self.walkon, walkon_test=self.walkon_test, effekt=self.effekt, einblendung=self.einblendung,
+                     walkon=self.walkon, walkon_test=self.walkon_test, musik_quelle=musik.quelle(), effekt=self.effekt, einblendung=self.einblendung,
                      wm=wm.uebersicht(self.wm) if self.wm else None, wm_match=self.wm_match,
                      liga=liga.uebersicht(self.liga) if self.liga else None, liga_match=self.liga_match,
                      ausbullen=self._ausbullen_zustand(), pause=self.pause, gespeichert=self._spielstand_info(),
@@ -744,9 +746,14 @@ class App:
                 mm = {"bull": 3.0, "25": 11.0, "knapp": 26.0, "weit": 70.0}.get(a.get("wert"), 40.0)
                 w = _r.uniform(0, 2 * math.pi)
                 threading.Thread(target=self.ausbullen_wurf, args=(mm * math.cos(w), mm * math.sin(w)), daemon=True).start()
-            elif typ == "einstellung" and a.get("schluessel") in ("thema", "auto_thema"):
+            elif typ == "einstellung" and a.get("schluessel") in ("thema", "auto_thema", "musik_quelle"):
                 self.einstellungen[a["schluessel"]] = a.get("wert")
                 json_speichern(EINSTELLUNGEN, self.einstellungen)
+                if a["schluessel"] == "musik_quelle":
+                    musik.quelle_setzen(a.get("wert"))
+            elif typ == "spotify_client_id":
+                import musik_spotify
+                musik_spotify.client_id_setzen(a.get("wert", ""))
             elif typ == "profile_oeffnen":
                 self.bildschirm = "profile"
             elif typ == "profil_aendern":
@@ -770,7 +777,7 @@ class App:
             elif typ == "setup_oeffnen":
                 self.bildschirm, self.match, self.wm_match = "setup", None, None
             elif typ == "ansagen":
-                self.ansage.an = bool(a.get("an")) and sys.platform == "darwin"
+                self.ansage.an = bool(a.get("an")) and audio.verfuegbar()
             elif typ == "wm_oeffnen":
                 self.bildschirm = "wm" if self.wm else "wm_setup"
             elif typ == "wm_setup":
@@ -921,6 +928,33 @@ def server_starten(app):
 
         def do_GET(self):
             pfad = self.path.split("?")[0]
+            if pfad == "/api/musik":
+                import musik_spotify
+                return self._senden(200, json.dumps(dict(quelle=musik.quelle(), mac=sys.platform == "darwin",
+                                                         spotify=musik_spotify.status(),
+                                                         redirect=musik_spotify.REDIRECT)).encode(), "application/json")
+            if pfad == "/spotify/login":
+                import musik_spotify
+                url = musik_spotify.login_url()
+                if not url:
+                    return self._senden(200, "Bitte zuerst in den Einstellungen die Spotify-Client-ID eintragen.".encode(),
+                                        "text/plain; charset=utf-8")
+                self.send_response(302)
+                self.send_header("Location", url)
+                self.end_headers()
+                return
+            if pfad == "/spotify/callback":
+                import musik_spotify
+                from urllib.parse import urlparse, parse_qs
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                if q.get("code"):
+                    ok, text = musik_spotify.login_abschliessen(q["code"])
+                else:
+                    ok, text = False, "Spotify-Anmeldung abgebrochen: " + q.get("error", "unbekannt")
+                seite = (f'<!doctype html><meta charset="utf-8"><title>Spotify</title><body style="background:#0A0F0D;'
+                         f'color:#F2F5F3;font-family:sans-serif;padding:60px;font-size:22px"><p>{"✓ " if ok else ""}{text}</p>'
+                         f'<p><a style="color:#3DFF8A" href="http://localhost:8080/">Zurück zum Dart-Scorer</a></p></body>')
+                return self._senden(200, seite.encode(), "text/html; charset=utf-8")
             if pfad == "/api/zustand":
                 if "r=1" in self.path:
                     app.remotes[self.client_address[0]] = time.time()
@@ -1063,6 +1097,12 @@ def kamera_schleife(app, indizes=None):
 
 
 def main():
+    # Windows-Konsolen koennen nicht jedes Zeichen darstellen: lieber ersetzen als abstuerzen
+    for strom in (sys.stdout, sys.stderr):
+        try:
+            strom.reconfigure(errors="replace")
+        except Exception:
+            pass
     args = sys.argv[1:]
     kams = None
     if "--kameras" in args:

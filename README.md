@@ -3,7 +3,7 @@
 Automatischer Dart-Scorer mit Kameras, Caller und Walk-ons: drei Kameras am Board erkennen jeden Dart, der Fernseher zeigt
 den Spielstand, ein Caller sagt die Würfe an, ein MC stellt die Spieler vor und die Walk-on-Songs laufen über Apple Music.
 
-Läuft auf einem **Mac** (macOS, Python 3.13, Apple Music).
+Läuft auf **Mac** (Musik über Apple Music oder Spotify) und **Windows** (Musik über Spotify, Premium nötig).
 
 ## Einmal einrichten
 
@@ -11,7 +11,7 @@ Läuft auf einem **Mac** (macOS, Python 3.13, Apple Music).
 cd ~
 git clone https://github.com/vigahei/dartscorer.git
 cd dartscorer
-python3.13 -m pip install opencv-python numpy scipy
+python3.13 -m pip install -r requirements.txt
 ```
 
 - In der Musik-App eine Playlist **„Walk-ons“** anlegen und dort alle Walk-on-Songs (und Intro-Lieder) sammeln.
@@ -20,7 +20,17 @@ python3.13 -m pip install opencv-python numpy scipy
   und kommt nie ins Repository:
   `python3.13 ansagen_erzeugen.py --key-speichern`
 
-## Starten
+## Windows einrichten
+
+1. Den Ordner `dartscorer` auf den Laptop holen (`git clone https://github.com/vigahei/dartscorer.git`).
+2. Im Ordner **`installieren.bat`** doppelklicken: installiert Python, Git und die Pakete und legt
+   „Dart-Scorer“ auf den Desktop. (Wenn es dazu auffordert, einmal schließen und noch einmal starten.)
+3. Spotify-App installieren und anmelden, in Spotify eine eigene Playlist **„Walk-ons“** anlegen.
+4. App starten, in den Einstellungen bei „Musik“ Spotify verbinden (Anleitung steht dort).
+
+Gestartet wird danach mit **„Dart-Scorer“ auf dem Desktop** bzw. `start.bat`: holt Updates und startet.
+
+## Starten (Mac)
 
 - **Doppelklick auf `start.command`** im Finder: holt automatisch die neueste Version und startet.
   (Beim allerersten Mal: Rechtsklick → Öffnen, weil macOS unbekannte Skripte erst bestätigen lässt.)

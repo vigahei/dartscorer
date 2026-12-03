@@ -167,6 +167,8 @@ function rendern() {
 }
 
 // ============================================================ Setup
+const musikName = () => (Z && Z.musik_quelle === 'spotify') ? 'Spotify' : 'Apple Music';
+
 async function songsLaden() {
   try { const r = await (await fetch('/api/walkons', { cache: 'no-store' })).json(); songs = r.songs || []; songFehler = r.fehler; }
   catch (e) { songs = []; songFehler = 'Songliste nicht erreichbar.'; }
@@ -224,8 +226,8 @@ function setupRendern() {
         ${woZeile(p, i)}
       </div>
     </div>`).join('');
-  const woInfo = songs === null ? '<div style="font-size:14px;color:var(--muted)">Songs aus Apple Music werden geladen …</div>'
-    : songFehler ? `<div style="font-size:14px;color:var(--amber)">${esc(songFehler)} Lege in der Musik-App eine Playlist „Walk-ons“ mit euren Songs an.</div>`
+  const woInfo = songs === null ? `<div style="font-size:14px;color:var(--muted)">Songs aus ${musikName()} werden geladen …</div>`
+    : songFehler ? `<div style="font-size:14px;color:var(--amber)">${esc(songFehler)} Lege in ${musikName()} eine Playlist „Walk-ons“ mit euren Songs an.</div>`
       : `<div class="chips">${chip('walkons', 'an', s.walkons_an === false ? 'aus' : 'an', 'Walk-ons an')}${chip('walkons', 'aus', s.walkons_an === false ? 'aus' : 'an', 'Aus')}</div>`;
   $app.innerHTML = `
   <div class="seite">
@@ -537,7 +539,7 @@ async function walkonListe() {
         </div>`; }).join('') || `<div style="color:var(--muted)">${tab === 'eigene' ? 'Noch keine Spielerprofile. Profile entstehen, sobald du ein Spiel mit deinem Namen spielst, oder unter „Spielerprofile“.' : 'Keine Profis gefunden.'}</div>`}
       </div>
       <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap">
-        <div style="font-size:14px;color:var(--muted);line-height:1.5">Eigene Spieler kommen aus den Spielerprofilen. Songs kommen aus der Playlist „Walk-ons“ in der Musik-App.</div>
+        <div style="font-size:14px;color:var(--muted);line-height:1.5">Eigene Spieler kommen aus den Spielerprofilen. Songs kommen aus der Playlist „Walk-ons“ in ${musikName()}.</div>
         <button type="button" class="wo-k" id="wl-zu2">Schließen</button></div></div>`;
     const ende = () => { clearInterval(uhr); aktion('vorhoeren_stopp'); $modal.hidden = true; };
     document.getElementById('wl-zu').onclick = ende;
@@ -1264,7 +1266,7 @@ function menueRendern() {
       ${kachel('m-train', 'train', 'Training', 'Doppeltraining, Checkout-Trainer, Around the Clock.', true)}
       ${kachel('m-einst', 'einst', 'Einstellungen', 'Kameras einrichten, Ansagen an/aus, Walk-on-Playlist.')}
     </div>
-    <div class="statusleiste">${punkt(kamOk, esc(Z.kamera || ''))}${punkt(Z.status && Z.status.caller, Z.status && Z.status.caller ? 'Caller bereit' : 'Caller-Paket fehlt')}${punkt(Z.status && Z.status.mc, Z.status && Z.status.mc ? 'MC bereit' : 'MC fehlt')}${punkt(songs && songs.length, songs ? (songs.length ? 'Apple Music: ' + songs.length + ' Walk-ons' : 'Keine Walk-on-Playlist') : 'Apple Music …')}${punkt(true, 'Handy: ' + esc((Z.remote_url || '').replace('http://', '')))}</div>
+    <div class="statusleiste">${punkt(kamOk, esc(Z.kamera || ''))}${punkt(Z.status && Z.status.caller, Z.status && Z.status.caller ? 'Caller bereit' : 'Caller-Paket fehlt')}${punkt(Z.status && Z.status.mc, Z.status && Z.status.mc ? 'MC bereit' : 'MC fehlt')}${punkt(songs && songs.length, songs ? (songs.length ? musikName() + ': ' + songs.length + ' Walk-ons' : 'Keine Walk-on-Playlist') : musikName() + ' …')}${punkt(true, 'Handy: ' + esc((Z.remote_url || '').replace('http://', '')))}</div>
   </div>`;
   const b = (id, f) => { const el = document.getElementById(id); if (el) el.onclick = f; };
   b('m-wm', () => aktion('wm_oeffnen'));
@@ -1279,7 +1281,7 @@ function menueRendern() {
       <div style="display:flex;flex-direction:column;gap:8px"><span>Farbthema für normale Spiele</span><div class="chips">${Object.entries(THEMEN).map(([k, n]) => `<button type="button" class="chip${(Z.einstellungen || {}).thema === k ? ' an' : ''}" data-thema="${k}">${n}</button>`).join('')}</div>
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)"><input type="checkbox" id="e-auto" ${(Z.einstellungen || {}).auto_thema !== false ? 'checked' : ''}> WM in Gold und Liga in Lila (automatisch je Wettbewerb)</label></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Walk-ons <span style="color:var(--muted);font-size:14px">(eigene Spieler und Profis anhören und einstellen)</span></span><button type="button" class="knopf klein" id="e-profi">Öffnen</button></div>
-      <div style="font-size:14px;color:var(--muted);line-height:1.5">Walk-on-Songs kommen aus der Playlist „Walk-ons“ in der Musik-App. Neue Songs dort hinzufügen, sie erscheinen dann automatisch.</div>
+      <div style="font-size:14px;color:var(--muted);line-height:1.5">Walk-on-Songs kommen aus der Playlist „Walk-ons“ in ${musikName()}. Neue Songs dort hinzufügen, sie erscheinen dann automatisch.</div>
       <button type="button" class="knopf klein" id="e-zu">Schließen</button></div>`;
     $modal.hidden = false;
     document.getElementById('e-an').onclick = () => { aktion('ansagen', { an: true }); $modal.hidden = true; };

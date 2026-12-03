@@ -303,8 +303,9 @@ def effekt(text, dauer, datei):
 
 
 def abspielen(datei):
-    if sys.platform == "darwin":
-        subprocess.run(["afplay", datei])
+    import audio
+    if audio.verfuegbar():
+        audio.abspielen_und_warten(datei)
 
 
 # ------------------------------------------------------------ Hauptprogramm

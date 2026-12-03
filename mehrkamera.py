@@ -8,6 +8,7 @@ daher eine Linie im Board, der Dart sitzt im Schnittpunkt der Linien.
 """
 import json
 import os
+import sys
 import threading
 import time
 
@@ -16,6 +17,16 @@ import numpy as np
 from scipy.optimize import least_squares
 
 from erkennung import ORDER, feld, feld_mit_alternative
+
+
+def kamera_oeffnen(i):
+    """USB-Kamera oeffnen mit dem passenden Treiber: Mac AVFoundation, Windows DirectShow
+    (oeffnet schneller und kann MJPG mit mehreren Kameras gleichzeitig), sonst Standard."""
+    if sys.platform == "darwin":
+        return cv2.VideoCapture(i, cv2.CAP_AVFOUNDATION)
+    if sys.platform.startswith("win"):
+        return cv2.VideoCapture(i, cv2.CAP_DSHOW)
+    return cv2.VideoCapture(i)
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 KALIB_DATEI = os.path.join(HIER, "kalibrierung.json")
@@ -278,8 +289,7 @@ class Kamera:
         threading.Thread(target=self._schleife, daemon=True).start()
 
     def _oeffnen(self):
-        import sys
-        cap = cv2.VideoCapture(self.index, cv2.CAP_AVFOUNDATION) if sys.platform == "darwin" else cv2.VideoCapture(self.index)
+        cap = kamera_oeffnen(self.index)
         if not cap.isOpened():
             return None
         cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
@@ -319,10 +329,9 @@ class Kamera:
 
 def kameras_finden(hoechstens=8):
     """Indizes aller Kameras, die ein Bild liefern."""
-    import sys
     gefunden = []
     for i in range(hoechstens):
-        cap = cv2.VideoCapture(i, cv2.CAP_AVFOUNDATION) if sys.platform == "darwin" else cv2.VideoCapture(i)
+        cap = kamera_oeffnen(i)
         ok = False
         if cap.isOpened():
             for _ in range(10):
