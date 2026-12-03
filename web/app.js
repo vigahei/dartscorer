@@ -336,14 +336,14 @@ function welle(id, n, von, bis) {
 }
 // ------------------------------------------------------------ Walk-on: Songauswahl und Editor
 // Songliste (Playlist „Walk-ons“): Klick auf einen Song -> weiter(song)
-function songWahl(titel, aktuell, weiter, zurueck) {
+function songWahl(titel, aktuell, weiter, zurueck, lab = 'Walk-on-Song wählen') {
   const st = { suche: '', treffer: [], gesucht: '' };
   const spotify = () => Z && Z.musik_quelle === 'spotify';
   let timer = null;
   const zeichnen = () => {
     const liste = (songs || []).filter((so) => (so.titel + ' ' + so.artist).toLowerCase().includes(st.suche.toLowerCase()));
-    $modal.innerHTML = `<div class="picker" role="dialog" aria-label="Walk-on-Song wählen" style="grid-template-rows:auto minmax(0,1fr)">
-      <div class="pk-kopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab">Walk-on-Song wählen</div><div class="titel" style="font-size:40px">${esc(titel || 'Spieler')}</div></div>
+    $modal.innerHTML = `<div class="picker" role="dialog" aria-label="${esc(lab)}" style="grid-template-rows:auto minmax(0,1fr)">
+      <div class="pk-kopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab">${esc(lab)}</div><div class="titel" style="font-size:40px">${esc(titel || 'Spieler')}</div></div>
         <button type="button" class="x" id="sw-zu" aria-label="Zurück" style="width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--muted)">✕</button></div>
       <div class="pk-liste" style="border-right:0">
         <label class="suche"><span aria-hidden="true" style="color:var(--muted)">⌕</span><input id="sw-suche" placeholder="Song oder Interpret suchen" value="${esc(st.suche)}" autocomplete="off"></label>
@@ -448,7 +448,7 @@ function walkonEditor(o) {
         <div class="wo-karte${st.ziel === 'intro' ? ' ziel-intro' : ''}" id="we-k-intro">
           <div class="lab" style="color:var(--amber)">1 · Intro</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">${[['laufen', 'Anfang des Songs'], ['schleife', 'Anfang in Schleife'], ['lied', 'Eigenes Intro-Lied']].map(([k, t]) => `<button type="button" class="wo-rund${w.intro_modus === k ? ' an-i' : ''}" data-im="${k}">${t}</button>`).join('')}</div>
-          ${lied ? `<label style="display:flex;flex-direction:column;gap:6px;font-size:12px;letter-spacing:2px;color:var(--muted)">INTRO-LIED AUS DER PLAYLIST<select id="we-il" class="auswahl"><option value="">– bitte wählen –</option>${(o.introSongs || songs || []).map((s) => `<option value="${esc(s.id)}" ${s.id === w.intro_id ? 'selected' : ''}>${esc(s.titel)} – ${esc(s.artist)}</option>`).join('')}</select></label>` : ''}
+          ${lied ? `<div class="we-zeile"><div><div style="font-weight:600">Intro-Lied</div><div class="u">${w.intro_titel ? esc(w.intro_titel) + (w.intro_artist ? ' – ' + esc(w.intro_artist) : '') : 'noch keins gewählt'}</div></div><button type="button" class="knopf klein" id="we-il">${w.intro_id ? 'Ändern' : 'Lied wählen'}</button></div>` : ''}
           <div class="we-zeile"><div><div style="font-weight:600">${lied ? 'Intro-Lied startet bei' : 'Intro startet bei'}</div><div class="u">z. B. Stille am Anfang überspringen</div></div>${stepper('is', w.intro_start, 'var(--amber)')}</div>
           ${w.intro_modus === 'schleife' ? `<div class="we-zeile"><div><div style="font-weight:600">Länge der Schleife</div><div class="u">dieser Teil wiederholt sich, bis der MC fertig ist</div></div><div class="wo-step"><button type="button" data-sl="-1" aria-label="kürzer">−1</button><div class="w" style="color:var(--amber)">${w.schleife} s</div><button type="button" data-sl="1" aria-label="länger">+1</button></div></div>` : ''}
           <div style="margin-top:auto;display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="wo-k i" id="we-ih" ${lied && !w.intro_id ? 'disabled' : ''}>▶ Intro anhören</button><button type="button" class="wo-k" id="we-imc">▶ Intro mit MC-Ansage</button></div>
@@ -483,7 +483,10 @@ function walkonEditor(o) {
     $modal.querySelectorAll('[data-rs]').forEach((el) => el.onclick = () => { w.start = Math.max(0, w.start + +el.dataset.rs); st.ziel = 'refrain'; zeichnen(); });
     $modal.querySelectorAll('[data-dauer]').forEach((el) => el.onclick = () => { w.dauer = +el.dataset.dauer; zeichnen(); });
     const il = q('we-il');
-    if (il) il.onchange = () => { const s = (o.introSongs || songs || []).find((x) => x.id === il.value); if (s) Object.assign(w, { intro_id: s.id, intro_titel: s.titel, intro_artist: s.artist }); zeichnen(); };
+    if (il) il.onclick = () => { clearInterval(uhr); stopp(); songWahl(o.name, w.intro_id, (so) => {
+      if (so) Object.assign(w, { intro_id: so.id, intro_titel: so.titel, intro_artist: so.artist });
+      st.ziel = 'intro'; offen();
+    }, offen, 'Intro-Lied wählen'); };
     q('we-ih').onclick = () => aktion('vorhoeren', { id: lied ? w.intro_id : w.id, start: w.intro_start, dauer: Math.max(8, Math.ceil(introLaenge)) });
     q('we-imc').onclick = () => testen('intro');
     q('we-rh').onclick = () => aktion('vorhoeren', { id: w.id, start: w.start, dauer: w.dauer });
