@@ -9,7 +9,8 @@ Danach:
     python3.13 ansagen_erzeugen.py --stimmen                        # Stimmen anzeigen
     python3.13 ansagen_erzeugen.py --stimme "Caller" --probe          # Probe anhoeren
     python3.13 ansagen_erzeugen.py --stimme "Caller" --namen Vincent Max   # alles erzeugen
-    python3.13 ansagen_erzeugen.py --stimme "Caller" --probe 180      # 180-Varianten erzeugen + anhoeren
+    python3.13 ansagen_erzeugen.py --probe 180                         # 180-Varianten zum Probehoeren
+    python3.13 ansagen_erzeugen.py --nimm-180 2 5                      # gute Varianten fuers Spiel uebernehmen
     python3.13 ansagen_erzeugen.py --stimme "Caller" --neu 180        # nur die 180 neu erzeugen
     python3.13 ansagen_erzeugen.py --mc "MC" --probe                  # Master of Ceremonies testen
     python3.13 ansagen_erzeugen.py --mc "MC" --namen Vincent Max      # MC-Ansagen erzeugen
@@ -65,13 +66,16 @@ def zahl_wort(n):
     return EINER[h] + " hundred" + ("" if r == 0 else " and " + zahl_wort(r))
 
 
-# Die 180 als ein zusammenhaengender, leicht gesungener Ruf (ohne Pausen zwischen den Woertern)
+# Die 180 wie im Ally Pally: ein langer, rauer Ruf, "eighty" weit gezogen und nach oben (Stabilitaet pro Variante)
 TEXTE_180 = [
-    "[shouts] One hundred and eightyyyy!",
-    "[shouts, singing it out in one smooth breath] Oooone hundred and eiiightyyyy!",
-    "[loud, sung in one long flowing phrase, voice lifting on and] Ooone hundred and eiiiiighty!",
-    "[shouts excitedly, one continuous phrase] Oone hundred aand eiiightyyy!",
+    ("[booming darts referee, huge arena call, stretching the last word as long as possible] One hundred and eiiiiiiightyyyyyyy!", 0.0),
+    ("[deep raspy voice, roaring to a packed arena, one long breath] Ooone hundred and eeeeeeiiiiightyyyyyyy!", 0.0),
+    ("[legendary darts caller, slow and powerful, voice rising and holding the final word] One... hundred... and... eiiiiiiiiightyyyyy!", 0.0),
+    ("[gravelly, theatrical, bellowing] Wun hundred and aaaaaaaaayyy-tyyyyyyyy!", 0.0),
+    ("[booming darts referee, huge arena call, stretching the last word as long as possible] One hundred and eiiiiiiightyyyyyyy!", 0.3),
+    ("[shouting with full power, drawn out and sung like a stadium chant] Ooooone hundreeed and eiiiiiiiightyyyyyyyyy!", 0.3),
 ]
+
 
 UNMOEGLICH = {163, 166, 169, 172, 173, 175, 176, 178, 179}
 # Restwerte, die man mit 3 Darts und Double-Out checken kann
@@ -91,7 +95,7 @@ def paket():
             continue
         w = gross(zahl_wort(n))
         if n == 180:
-            p += [(f"scores/180/v{i}", t, 0.0) for i, t in enumerate(TEXTE_180, 1)]
+            p += [(f"scores/180/v{i}", t, stab) for i, (t, stab) in enumerate(TEXTE_180, 1)]
         elif n >= 140:
             p.append((f"scores/{n}/v1", f"[shouts excitedly] {w}!", 0.0))
         elif n >= 100:
@@ -501,25 +505,45 @@ def ausfuehren(args):
             print(f"[{i}/{len(offen)}] {os.path.relpath(datei, SOUNDS)}")
         print("MC fertig. Neue Namen erzeugt die App ab jetzt auch fuer den MC automatisch.")
         return
+    nur_180 = "--nimm-180" in args or ("--probe" in args and "180" in args)
     if "--stimme" not in args:
-        sys.exit('Bitte eine Stimme angeben, z. B. --stimme "Caller"')
-    name = args[args.index("--stimme") + 1]
-    vid = stimme_finden(name)
-    os.makedirs(CALLER, exist_ok=True)
-    json.dump({"name": name, "voice_id": vid}, open(STIMMDATEI, "w"))
+        vid = gespeicherte_stimme() if nur_180 else None     # fuer die 180 reicht die eingerichtete Caller-Stimme
+        if not vid:
+            sys.exit('Bitte eine Stimme angeben, z. B. --stimme "Caller"')
+    else:
+        name = args[args.index("--stimme") + 1]
+        vid = stimme_finden(name)
+        os.makedirs(CALLER, exist_ok=True)
+        json.dump({"name": name, "voice_id": vid}, open(STIMMDATEI, "w"))
 
+    probe_ordner = os.path.join(CALLER, "probe_180")
     if "--probe" in args and args[args.index("--probe") + 1:args.index("--probe") + 2] == ["180"]:
-        ordner = os.path.join(CALLER, "scores", "180")
-        os.makedirs(ordner, exist_ok=True)
-        for f in os.listdir(ordner):
-            os.remove(os.path.join(ordner, f))
-        for i, t in enumerate(TEXTE_180, 1):
-            datei = os.path.join(ordner, f"v{i}.mp3")
-            sprechen(vid, t, datei, 0.0)
+        # Varianten zum Probehoeren - die 180 im Spiel bleibt, bis du mit --nimm-180 auswaehlst
+        os.makedirs(probe_ordner, exist_ok=True)
+        for f in os.listdir(probe_ordner):
+            os.remove(os.path.join(probe_ordner, f))
+        for i, (t, stab) in enumerate(TEXTE_180, 1):
+            datei = os.path.join(probe_ordner, f"v{i}.mp3")
+            sprechen(vid, t, datei, stab)
             print(f"Variante {i}")
             abspielen(datei)
-        print("\nAlle Varianten liegen in sounds/caller/scores/180 (v1.mp3 ... v4.mp3).")
-        print("Nicht gefallen? Einzelne Datei dort loeschen, oder alle neu: --probe 180")
+        print(f"\n{len(TEXTE_180)} Varianten liegen in sounds/caller/probe_180 (v1.mp3 ...). Nochmal anhoeren: im Finder doppelklicken.")
+        print("Die guten uebernehmen, z. B. Variante 2 und 5:  --nimm-180 2 5   (im Spiel wird dann zufaellig eine davon gerufen)")
+        return
+    if "--nimm-180" in args:
+        nummern = [a for a in args[args.index("--nimm-180") + 1:] if a.isdigit()]
+        quellen = [os.path.join(probe_ordner, f"v{n}.mp3") for n in nummern]
+        fehlt = [q for q in quellen if not os.path.exists(q)]
+        if not quellen or fehlt:
+            sys.exit("Bitte Nummern angeben, die es in sounds/caller/probe_180 gibt, z. B. --nimm-180 2 5")
+        ziel = os.path.join(CALLER, "scores", "180")
+        os.makedirs(ziel, exist_ok=True)
+        for f in os.listdir(ziel):
+            os.remove(os.path.join(ziel, f))
+        import shutil
+        for i, q in enumerate(quellen, 1):
+            shutil.copy(q, os.path.join(ziel, f"v{i}.mp3"))
+        print(f"Uebernommen: {', '.join(nummern)}. Ab jetzt ruft der Caller diese 180.")
         return
 
     if "--probe" in args:

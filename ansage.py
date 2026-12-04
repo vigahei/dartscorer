@@ -233,8 +233,7 @@ class Ansage:
             return
         p = self._caller(f"scores/{punkte}") or self._alt(f"en/zahlen/{punkte}")
         if punkte == 180:
-            # erst der Call, dann bricht das Publikum los
-            self._spiele([p] if p else [], "One hundred and eighty!", effekt="effekte/180", effekt_start=1.6, effekt_lautst=0.45)
+            self._spiele([p] if p else [], "One hundred and eighty!")     # ohne Jubel, nur der Caller
         else:
             self._spiele([p] if p else [], zahl_englisch(punkte))
 
