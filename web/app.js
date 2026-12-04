@@ -26,7 +26,8 @@ const POKAL = (gr, gefuellt) => `<svg aria-hidden="true" width="${gr}" height="$
 
 // ------------------------------------------------------------ Flaggen
 const LAENDER = [['GER', 'Deutschland'], ['AUT', 'Österreich'], ['SUI', 'Schweiz'], ['NED', 'Niederlande'], ['BEL', 'Belgien'], ['ENG', 'England'],
-  ['SCO', 'Schottland'], ['WAL', 'Wales'], ['NIR', 'Nordirland'], ['IRL', 'Irland'], ['POL', 'Polen'], ['AUS', 'Australien']];
+  ['SCO', 'Schottland'], ['WAL', 'Wales'], ['NIR', 'Nordirland'], ['IRL', 'Irland'], ['POL', 'Polen'], ['AUS', 'Australien'],
+  ['CZE', 'Tschechien'], ['SWE', 'Schweden'], ['LAT', 'Lettland'], ['JPN', 'Japan']];
 function flagge(code, w = 44, h = 30) {
   const t = h / 3, v = w / 3;
   const f = {
@@ -41,6 +42,10 @@ function flagge(code, w = 44, h = 30) {
     SCO: `<rect width="${w}" height="${h}" fill="#005EB8"/><path d="M0 0 L${w} ${h} M${w} 0 L0 ${h}" stroke="#fff" stroke-width="${h * .2}"/>`,
     WAL: `<rect width="${w}" height="${h / 2}" fill="#fff"/><rect y="${h / 2}" width="${w}" height="${h / 2}" fill="#00AB39"/><path d="M${w * .25} ${h * .62} Q${w * .35} ${h * .2} ${w * .55} ${h * .35} L${w * .75} ${h * .25} L${w * .68} ${h * .5} Q${w * .6} ${h * .8} ${w * .3} ${h * .75} Z" fill="#D30731"/>`,
     NIR: `<rect width="${w}" height="${h}" fill="#fff"/><rect x="${w / 2 - h * .1}" width="${h * .2}" height="${h}" fill="#CE1124"/><rect y="${h * .4}" width="${w}" height="${h * .2}" fill="#CE1124"/><circle cx="${w / 2}" cy="${h / 2}" r="${h * .17}" fill="#fff"/><circle cx="${w / 2}" cy="${h / 2}" r="${h * .08}" fill="#CE1124"/>`,
+    CZE: `<rect width="${w}" height="${h / 2}" fill="#fff"/><rect y="${h / 2}" width="${w}" height="${h / 2}" fill="#D7141A"/><path d="M0 0 L${w / 2} ${h / 2} L0 ${h} Z" fill="#11457E"/>`,
+    SWE: `<rect width="${w}" height="${h}" fill="#006AA7"/><rect x="${w * .31}" width="${h * .2}" height="${h}" fill="#FECC00"/><rect y="${h * .4}" width="${w}" height="${h * .2}" fill="#FECC00"/>`,
+    LAT: `<rect width="${w}" height="${h}" fill="#9E3039"/><rect y="${h * .4}" width="${w}" height="${h * .2}" fill="#fff"/>`,
+    JPN: `<rect width="${w}" height="${h}" fill="#fff"/><circle cx="${w / 2}" cy="${h / 2}" r="${h * .3}" fill="#BC002D"/>`,
     AUS: `<rect width="${w}" height="${h}" fill="#012169"/><path d="M0 0 L${w / 2} ${h / 2} M${w / 2} 0 L0 ${h / 2}" stroke="#fff" stroke-width="${h * .08}"/><path d="M${w / 4} 0 V${h / 2} M0 ${h / 4} H${w / 2}" stroke="#C8102E" stroke-width="${h * .1}"/>${[[.75, .25], [.68, .62], [.85, .5], [.78, .82], [.25, .78]].map(([x, y]) => `<circle cx="${w * x}" cy="${h * y}" r="${h * .06}" fill="#fff"/>`).join('')}`,
   }[code];
   if (!f) return code ? `<span class="pill" style="padding:2px 6px;font-size:11px">${esc(code)}</span>` : '';
@@ -1077,7 +1082,7 @@ document.addEventListener('keydown', (e) => {
 let wmCfg = null, wmProfis = null, wmReserve = [];
 async function wmProfisLaden() {
   try { const d = await (await fetch('/api/wm_spieler', { cache: 'no-store' })).json(); wmProfis = d.spieler || d; wmReserve = d.reserve || []; } catch (e) { wmProfis = []; }
-  if (wmCfg && !wmCfg.profis) wmCfg.profis = wmProfis.map((p) => p.name);
+  if (wmCfg && !wmCfg.profis) wmCfg.profis = alleProfis().slice().sort((a, b) => b.avg - a.avg).map((p) => p.name);
   if (ligaCfg && !ligaCfg.profis) ligaCfg.profis = wmProfis.slice(0, 6).map((p) => p.name);
   if (Z && $modal.hidden) { if (Z.bildschirm === 'wm_setup') wmSetupRendern(); if (Z.bildschirm === 'liga_setup') ligaSetupRendern(); }
 }
@@ -1108,11 +1113,12 @@ function profilZeigen(p) {
 function wmSetupStart() {
   wmProfisLaden();
   if (songs === null) songsLaden();
-  wmCfg = { format: 'mittel', staerke: 'angepasst', niveau: 60, auslosung: 'gesetzt', spieler: [{ name: '', spitzname: '', land: 'GER', walkon: null }],
-    profis: wmProfis ? wmProfis.map((p) => p.name) : null };
+  wmCfg = { format: 'mittel', staerke: 'angepasst', niveau: 60, auslosung: 'gesetzt', groesse: 64, spieler: [{ name: '', spitzname: '', land: 'GER', walkon: null }],
+    profis: wmProfis ? alleProfis().slice().sort((a, b) => b.avg - a.avg).map((p) => p.name) : null };
 }
 function wmSetupRendern() {
   const c = wmCfg;
+  const G = alleProfis().length + c.spieler.length >= 64 ? (c.groesse || 64) : 32;
   const formate = [['kurz', 'Kurz', 'Ein Abend', 'Runde 1: First to 2 Legs<br>Finale: First to 5 Legs'],
     ['mittel', 'Mittel', 'Zwei, drei Abende', 'Runde 1: First to 3 Legs<br>Finale: First to 7 Legs'],
     ['original', 'Original', 'Wie im Fernsehen', 'Sets à 3 Legs<br>Runde 1: Best of 5 Sets<br>Finale: Best of 13 Sets']];
@@ -1120,16 +1126,18 @@ function wmSetupRendern() {
     <span class="num" style="font-weight:800;font-size:32px;text-transform:uppercase">${t}</span><span style="font-size:14px;color:var(--muted)">${sub}</span><span style="font-size:13px;color:#C9D3CE;line-height:1.6">${det}</span></button>`;
   const anpass = (avg) => c.staerke === 'angepasst' ? Math.max(20, Math.min(112, c.niveau + (avg - 96) * 1.6)) : avg;
   const profiObj = (n) => alleProfis().find((p) => p.name === n);
-  const feld = (c.profis || []).slice(0, 32 - c.spieler.length).map(profiObj).filter(Boolean).map((p) => ({ name: p.name, spitz: p.spitzname, avg: anpass(p.avg), mensch: false, land: p.land }))
+  const feld = (c.profis || []).slice(0, G - c.spieler.length).map(profiObj).filter(Boolean).map((p) => ({ name: p.name, spitz: p.spitzname, avg: anpass(p.avg), mensch: false, land: p.land }))
     .concat(c.spieler.map((p, i) => ({ name: p.name || 'Spieler ' + (i + 1), spitz: p.spitzname, avg: c.niveau, mensch: true })))
     .sort((a, b) => b.avg - a.avg);
   const woText = (p) => p.walkon ? `♪ ${esc(p.walkon.titel)} · ab ${zeit(p.walkon.start || 0)}` : '♪ Walk-on wählen';
   $app.innerHTML = `<div class="seite">
-    <div class="seitenkopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab" style="color:var(--amber)">Neue Weltmeisterschaft</div><div class="titel">32 Spieler · ein Weltmeister</div></div>
+    <div class="seitenkopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab" style="color:var(--amber)">Neue Weltmeisterschaft</div><div class="titel">${G} Spieler · ein Weltmeister</div></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="knopf" id="wm-zurueck">← Zurück</button><button type="button" class="knopf haupt" id="wm-start">Turnier starten →</button></div></div>
     <div class="zwei" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))">
       <div class="card block">
         <div class="gruppe"><div class="lab">Turnierlänge</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">${formate.map(karte).join('')}</div></div>
+        <div class="gruppe"><div class="lab">Teilnehmer</div><div class="chips">${chip('wmgr', 64, G, '64 Spieler (wie im Ally Pally)')}${chip('wmgr', 32, G, '32 Spieler')}</div>
+          <div style="font-size:14px;color:var(--muted)">${G === 64 ? 'Sechs Runden bis zum Titel. Mit „Kurz“ an einem langen Abend machbar.' : 'Fünf Runden, wie bisher.'}</div></div>
         <div class="gruppe"><div class="lab">Stärke der Profis</div>
           <div class="chips">${chip('wmst', 'angepasst', c.staerke, 'An mein Niveau angepasst')}${chip('wmst', 'original', c.staerke, 'Original (wie im TV)')}</div>
           ${c.staerke === 'angepasst' ? `<div class="stepper"><span>Dein Average ungefähr</span><span style="display:flex;align-items:center;gap:14px"><button type="button" data-niv="-5" aria-label="weniger">−</button><span class="wert">${c.niveau}</span><button type="button" data-niv="5" aria-label="mehr">+</button></span></div>
@@ -1137,7 +1145,7 @@ function wmSetupRendern() {
           : '<div style="font-size:14px;color:var(--amber);line-height:1.5">Achtung: Die Profis spielen wie im Fernsehen, mit Averages zwischen 91 und 103.</div>'}</div>
         <div class="gruppe"><div class="lab">Auslosung</div>
           <div class="chips">${chip('wmaus', 'gesetzt', c.auslosung, 'Setzliste (wie bei der WM)')}${chip('wmaus', 'zufall', c.auslosung, '🎲 Zufällig auslosen')}</div>
-          <div style="font-size:14px;color:var(--muted);line-height:1.5">${c.auslosung === 'zufall' ? 'Alle 32 Spieler werden frei zugelost – auch Littler gegen Humphries in Runde 1 ist möglich. Im Turnierbaum kannst du bis zum ersten Match neu auslosen.' : 'Die Stärksten treffen erst spät aufeinander, wie im echten Turnier.'}</div></div>
+          <div style="font-size:14px;color:var(--muted);line-height:1.5">${c.auslosung === 'zufall' ? 'Alle ' + G + ' Spieler werden frei zugelost – auch Littler gegen Humphries in Runde 1 ist möglich. Im Turnierbaum kannst du bis zum ersten Match neu auslosen.' : 'Die Stärksten treffen erst spät aufeinander, wie im echten Turnier.'}</div></div>
         <div class="gruppe"><div class="lab">Mitspieler</div>
           ${c.spieler.map((p, i) => `<div class="spielerzeile" style="grid-template-columns:30px minmax(120px,1fr) minmax(110px,.8fr) 44px">
             <div class="nr">${i + 1}</div><label>NAME<input data-wname="${i}" value="${esc(p.name)}" placeholder="Spieler ${i + 1}" maxlength="16" autocomplete="off"></label>
@@ -1159,7 +1167,8 @@ function wmSetupRendern() {
   $app.querySelectorAll('[data-fmt]').forEach((el) => el.onclick = () => { c.format = el.dataset.fmt; wmSetupRendern(); });
   $app.querySelectorAll('[data-g="wmst"]').forEach((el) => el.onclick = () => { c.staerke = el.dataset.w; wmSetupRendern(); });
   $app.querySelectorAll('[data-g="wmaus"]').forEach((el) => el.onclick = () => { c.auslosung = el.dataset.w; wmSetupRendern(); });
-  $app.querySelectorAll('[data-tausch]').forEach((el) => el.onclick = () => profiWaehlen(c.profis.slice(0, 32 - c.spieler.length), 'Tauschen gegen …', (neu) => {
+  $app.querySelectorAll('[data-g="wmgr"]').forEach((el) => el.onclick = () => { c.groesse = +el.dataset.w; wmSetupRendern(); });
+  $app.querySelectorAll('[data-tausch]').forEach((el) => el.onclick = () => profiWaehlen(c.profis.slice(0, G - c.spieler.length), 'Tauschen gegen …', (neu) => {
     const alt = el.dataset.tausch;
     c.profis = c.profis.filter((n) => n !== neu).map((n) => (n === alt ? neu : n));
     wmSetupRendern();
@@ -1173,7 +1182,7 @@ function wmSetupRendern() {
   document.getElementById('wm-zurueck').onclick = () => aktion('menue');
   document.getElementById('wm-start').onclick = () => {
     c.spieler.forEach((p, i) => { p.name = (p.name || '').trim() || 'Spieler ' + (i + 1); p.spitzname = (p.spitzname || '').trim(); });
-    aktion('wm_neu', { config: c });
+    aktion('wm_neu', { config: Object.assign({}, c, { groesse: G }) });
   };
 }
 
@@ -1191,17 +1200,19 @@ let letzteAuslosung = null;
 function wmRendern() {
   const w = Z.wm;
   if (!w) { $app.innerHTML = ''; return; }
-  const anzahl = [16, 8, 4, 2, 1];
+  const namenAlle = (w.rundennamen || ['Runde 1', 'Achtelfinale', 'Viertelfinale', 'Halbfinale', 'Finale']).map((x) => x.toUpperCase());
+  const R = namenAlle.length;
+  const anzahl = Array.from({ length: R }, (_, r) => 2 ** (R - 1 - r));
   const spalte = (r, von, bis, titel) => {
     const liste = (w.runden[r] || []);
     const boxen = [];
     for (let k = von; k < bis; k++) boxen.push(wmBox(liste[k], k, w.naechst, r));
     return `<div class="wms"><div class="wmt">${titel}</div><div class="wmc">${boxen.join('')}</div></div>`;
   };
-  const namen = ['RUNDE 1', 'ACHTELFINALE', 'VIERTELFINALE', 'HALBFINALE'];
   let links = '', rechts = '';
-  for (let r = 0; r < 4; r++) { const h = anzahl[r] / 2; links += spalte(r, 0, h, namen[r]); rechts = spalte(r, h, anzahl[r], namen[r]) + rechts; }
-  const finale = `<div class="wms" style="align-items:center;gap:14px">${POKAL(90, false)}<div class="wmt" style="color:var(--amber)">FINALE</div>${wmBox((w.runden[4] || [])[0], 0, w.naechst, 4)}</div>`;
+  const namen = namenAlle;
+  for (let r = 0; r < R - 1; r++) { const h = anzahl[r] / 2; links += spalte(r, 0, h, namen[r]); rechts = spalte(r, h, anzahl[r], namen[r]) + rechts; }
+  const finale = `<div class="wms" style="align-items:center;gap:14px">${POKAL(90, false)}<div class="wmt" style="color:var(--amber)">FINALE</div>${wmBox((w.runden[R - 1] || [])[0], 0, w.naechst, R - 1)}</div>`;
   const nx = w.naechst;
   const st = (l, a, b) => `<div style="display:grid;grid-template-columns:70px minmax(0,1fr) 70px;align-items:center;font-size:14px"><b class="num" style="font-size:24px">${a}</b><span style="text-align:center;color:var(--muted);font-size:12px;letter-spacing:2px">${l}</span><b class="num" style="font-size:24px;text-align:right">${b}</b></div>`;
   const unten = w.fertig
@@ -1217,7 +1228,7 @@ function wmRendern() {
     <div class="sb-kopf"><div style="display:flex;align-items:center;gap:12px">${LOGO}<div class="num" style="font-weight:800;font-size:24px;letter-spacing:4px">DART SCORER</div><div style="width:1px;height:24px;background:var(--line)"></div><div class="num" style="font-weight:700;font-size:24px;letter-spacing:3px;color:var(--amber)">DARTS-WM</div></div><div></div>
       <div style="display:flex;justify-content:flex-end;gap:10px"><div class="pill" style="font-size:14px">${{ kurz: 'Kurz', mittel: 'Mittel', original: 'Original' }[w.format]} · ${w.staerke === 'original' ? 'Original-Stärke' : 'Angepasst'}</div><div class="pill stark" style="font-size:14px">${w.fertig ? 'Beendet' : esc(w.rundenname)}</div>
       ${w.neu_auslosen ? '<button type="button" class="knopf klein" id="wm-los2">🎲 Neu auslosen</button>' : ''}<button type="button" class="knopf klein" id="wm-menue">Menü</button></div></div>
-    <div class="wmbaum${neueAuslosung && gezeigt === 'wm' ? ' auslosung' : ''}">${links}${finale}${rechts}</div>
+    <div class="wmbaum${R === 6 ? ' g64' : ''}${neueAuslosung && gezeigt === 'wm' ? ' auslosung' : ''}">${links}${finale}${rechts}</div>
     ${unten}
   </div></div>`;
   skalieren();
@@ -1310,7 +1321,7 @@ function menueRendern() {
     <div class="mk-raster">
       ${kachel('m-setup', 'spiel', 'Spiel einrichten', 'X01, Cricket, Shanghai, Killer und mehr – Spieler, Format, Walk-ons.')}
       ${kachel('m-cpu', 'cpu', 'Gegen Computer', '10 Level von Anfänger bis Weltklasse – Stärke frei wählbar.')}
-      ${kachel('m-wm2', 'wm', 'Darts-WM', w ? 'Turnierbaum, nächstes Match, neue WM anlegen.' : '32 Spieler mit echten Profis, Turnierbaum und Siegerehrung.')}
+      ${kachel('m-wm2', 'wm', 'Darts-WM', w ? 'Turnierbaum, nächstes Match, neue WM anlegen.' : '64 Spieler mit echten Profis, Turnierbaum und Siegerehrung.')}
       ${kachel('m-liga', 'stats', 'Liga', Z.liga ? esc(Z.liga.name) + (Z.liga.phase === 'fertig' ? ' · beendet' : Z.liga.naechst ? ' · ' + esc(Z.liga.naechst.titel) : '') : 'Saison mit Tabelle, Spieltagen und Playoffs.')}
       ${kachel('m-profil', 'profil', 'Spielerprofile', 'Spitzname, Walk-on, Average-Verlauf, Rekorde und Erfolge.')}
       ${kachel('m-online', 'online', 'Online-Duell', Z.online ? 'Duell DART-' + esc(Z.online.code) + ' · ' + (Z.online.gegner ? 'mit ' + esc(Z.online.gegner.name) : 'wartet') : 'Gegeneinander übers Internet – jeder an seinem eigenen Board.')}

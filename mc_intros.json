@@ -1,5 +1,5 @@
 {
- "hinweis": "Vorstellungstexte des MC fuer die Profis (Englisch), aufgebaut wie beim echten Ringsprecher im Ally Pally: zuerst das Land ('from Wales...'), dann die Erfolge, Weltmeistertitel immer am Ende mit 'ladies and gentlemen, he is ...'. Davor setzt die App 'Ladies and gentlemen...', danach den Namen. Nach einer Aenderung erzeugt die App die Ansage beim naechsten Walk-on neu. Fuer einen eigenen Namensaufruf statt Text ein Objekt angeben: {\"intro\": \"...\", \"name\": \"Rapid... Ricky Evans!\"}.",
+ "hinweis": "Vorstellungstexte des MC fuer die Profis (Englisch), aufgebaut wie beim echten Ringsprecher im Ally Pally: zuerst das Land ('from Wales...'), dann die Erfolge, Weltmeistertitel immer am Ende mit 'ladies and gentlemen, he is ...'. Davor setzt die App 'Ladies and gentlemen...', danach den Namen. Nach einer Aenderung erzeugt die App die Ansage beim naechsten Walk-on neu. Fuer einen eigenen Namensaufruf statt Text ein Objekt angeben: {\"intro\": \"...\", \"name\": \"Rapid... Ricky Evans!\"}. Namensaufruf wie beim echten MC: erst Spitzname, dann voller Name ('Snakebite... Peter Wright!'), nur bei Littler und Taylor 'Luke... The Nuke... Littler!'.",
  "intros": {
   "Luke Littler": "from England... the Premier League champion, the UK Open champion, the World Matchplay champion, the World Grand Prix champion, the Grand Slam champion... ladies and gentlemen, he is the reigning, defending, two-time champion of the wooooorld",
   "Luke Humphries": "from England... a Premier League champion, a World Matchplay champion, a Grand Slam champion, the former World Youth champion... ladies and gentlemen, the former champion of the wooooorld",
@@ -36,13 +36,44 @@
    "name": "Rapid... Ricky Evans!"
   },
   "Josh Rock": "from Northern Ireland... a multiple PDC ranking title winner",
-  "Raymond van Barneveld": "from the Netherlands... a Premier League champion, a two-time UK Open champion... ladies and gentlemen, he is a five-time champion of the wooooorld",
+  "Raymond van Barneveld": {
+   "intro": "from the Netherlands... a Premier League champion, a two-time UK Open champion, a five-time champion of the wooooorld... ladies and gentlemen... it's time to meet a legend",
+   "name": "Barney... Raymond van Barneveld!"
+  },
   "Dimitri Van den Bergh": "from Belgium... a World Matchplay champion, a UK Open champion... and a two-time World Youth champion",
   "Brendan Dolan": "from Northern Ireland... a World Grand Prix finalist... and the man who threw the first televised double-start nine-darter",
   "Gabriel Clemens": "from Germany... a PDC ranking title winner... and a World Championship semi-finalist",
   "Ricardo Pietreczko": "from Germany... a PDC ranking title winner",
   "Mensur Suljović": "from Austria... a Champions League of Darts winner",
   "Ritchie Edhouse": "from England... a European champion",
-  "Kevin Doets": "from the Netherlands... a PDC ranking title winner"
+  "Kevin Doets": "from the Netherlands... a PDC ranking title winner",
+  "Phil Taylor": {
+   "intro": "from England... the greatest player of all time... sixteen times a champion of the wooooorld... ladies and gentlemen... it's time to meet a legend",
+   "name": "Phil... The Power... Taylor!"
+  },
+  "Michael Smith": "from England... a Grand Slam champion, the man who hit the most famous nine-darter in history... ladies and gentlemen, he is the former champion of the wooooorld",
+  "Niko Springer": "from Germany... a European Tour champion, a three-time Development Tour winner... the pride of Mainz",
+  "Niels Zonneveld": "from the Netherlands... the Dutch Darts Championship winner",
+  "William O'Connor": "from the Republic of Ireland",
+  "Justin Hood": "from England... a World Championship quarter-finalist... the crowd favourite from Bath",
+  "Sebastian Białecki": "from Poland... a Players Championship winner... one of the brightest young talents in the game",
+  "Karel Sedláček": "from the Czech Republic",
+  "Jeffrey de Graaf": "from Sweden",
+  "Callan Rydz": "from England... a two-time World Championship quarter-finalist... the Geordie",
+  "Kim Huybrechts": "from Belgium... the original Belgian darting star",
+  "James Hurrell": "from England... a World Championship giant-killer",
+  "Madars Razma": "from Latvia",
+  "Scott Williams": "from England... a World Championship semi-finalist",
+  "Keane Barry": "from the Republic of Ireland... a UK Open semi-finalist, a former World Youth champion",
+  "Richard Veenstra": "from the Netherlands... a former Dutch Open champion",
+  "Mickey Mansell": "from Northern Ireland... the Clonoe veteran",
+  "Bradley Brooks": "from England... a former World Youth champion",
+  "Connor Scutt": "from England... a Challenge Tour champion",
+  "Alan Soutar": "from Scotland... the firefighter",
+  "Ian White": "from England... a multiple Players Championship winner",
+  "Max Hopp": "from Germany... the former World Youth champion",
+  "Florian Hempel": "from Germany... the former handball goalkeeper from Cologne",
+  "Arno Merk": "from Germany... the PDC Europe Super League champion, the man who knocked out Peter Wright at the Ally Pally",
+  "Mitsuhiko Tatsunami": "from Japan... the Asia-Pacific Cup champion... the dancing cult hero of the Ally Pally"
  }
 }

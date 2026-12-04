@@ -605,7 +605,7 @@ class App:
         stand, stats = wm.ergebnis_aus_match(m)
         ids = info["ids"]
         wm.eintragen(self.wm, info["runde"], info["index"], ids[m.sieger], stand, stats)
-        final = info["runde"] == len(wm.RUNDEN) - 1
+        final = info["runde"] == len(wm.rundennamen(self.wm)) - 1
         self.wm_match["beendet"] = True
         if final:
             wm.naechstes(self.wm)   # setzt Weltmeister
@@ -656,9 +656,9 @@ class App:
                 eintrag["profil"] = sp.get("profil")
                 eintrag["form"] = bot.form_wuerfeln(sp.get("profil"))
             spieler.append(eintrag)
-        cfg = dict(start=501, fmt="first", einheit=f["einheit"], anzahl=f["ziele"][r], lps=f.get("lps", 3),
+        cfg = dict(start=501, fmt="first", einheit=f["einheit"], anzahl=wm.ziel(t, r), lps=f.get("lps", 3),
                    walkons_an=True, spieler=spieler, beginn="ausbullen")
-        self.wm_match = dict(runde=r, index=i, ids=[s["a"], s["b"]], rundenname=wm.RUNDEN[r], beendet=False)
+        self.wm_match = dict(runde=r, index=i, ids=[s["a"], s["b"]], rundenname=wm.rundenname(t, r), beendet=False)
         self.neues_spiel(cfg)
         self.config = None    # Revanche/Neues Spiel gelten nicht fuer WM-Matches
 

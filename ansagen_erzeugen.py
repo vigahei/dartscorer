@@ -14,6 +14,8 @@ Danach:
     python3.13 ansagen_erzeugen.py --mc "MC" --probe                  # Master of Ceremonies testen
     python3.13 ansagen_erzeugen.py --mc "MC" --namen Vincent Max      # MC-Ansagen erzeugen
     python3.13 ansagen_erzeugen.py --mc "MC" --profis                 # alle Profi-Vorstellungen auf einmal
+    python3.13 ansagen_erzeugen.py --profis-update --budget 10000 --rest 3000
+                                     # neue Profis + MC-Ansagen in neuer Reihenfolge, mit Credit-Grenze
 
 Fertige Dateien werden uebersprungen. Neue Spielernamen erzeugt die App spaeter automatisch.
 """
@@ -211,8 +213,14 @@ def sprechen(voice_id, text, datei, stabilitaet=0.5):
     return kosten
 
 
+NAMENSFORMAT = "f2"          # erst Spitzname, dann voller Name (aendert sich das, werden Ansagen neu erzeugt)
+VORNAME_ZUERST = ("Luke Littler", "Phil Taylor")
+
+
 def mc_datei(name, spitzname="", intro=None):
     schluessel = name + ("__" + spitzname if spitzname else "")
+    if not isinstance(intro, dict):        # eigener Namensaufruf steht fest im Text, das Format spielt keine Rolle
+        schluessel += "__" + NAMENSFORMAT
     if intro:
         import hashlib
         text = json.dumps(intro, sort_keys=True) if isinstance(intro, dict) else intro
@@ -221,14 +229,32 @@ def mc_datei(name, spitzname="", intro=None):
 
 
 def mc_name(name, spitzname=""):
-    """Wie beim echten MC: Vorname, Spitzname, Nachname ("Luke... The Nuke... Littler!").
-    Bei nur einem Namen: Spitzname, dann Name."""
+    """Wie beim echten MC: erst Spitzname, dann voller Name ("Snakebite... Peter Wright!").
+    Nur bei Littler und Taylor Vorname, Spitzname, Nachname ("Luke... The Nuke... Littler!")."""
     teile = name.strip().split(" ", 1)
-    if spitzname and len(teile) == 2:
+    if spitzname and len(teile) == 2 and name.strip() in VORNAME_ZUERST:
         return f"{teile[0]}... {spitzname}... {teile[1]}!"
     if spitzname:
         return f"{spitzname}... {name}!"
     return f"{name}!"
+
+
+def mc_vorhanden(name, spitzname="", intro=None):
+    """Datei der MC-Ansage (ohne .mp3, relativ zu sounds/mc): die aktuelle, sonst eine aeltere Fassung
+    desselben Spielers (z. B. noch mit der alten Namens-Reihenfolge). None, wenn es keine gibt."""
+    aktuell = mc_datei(name, spitzname, intro)
+    if os.path.exists(os.path.join(MC, "namen", aktuell + ".mp3")):
+        return "namen/" + aktuell
+    praefix = name_datei(name)
+    try:
+        alte = [f for f in os.listdir(os.path.join(MC, "namen"))
+                if f.endswith(".mp3") and (f[:-4] == praefix or f.startswith(praefix + "__"))]
+    except OSError:
+        return None
+    if not alte:
+        return None
+    alte.sort(key=lambda f: os.path.getmtime(os.path.join(MC, "namen", f)))
+    return "namen/" + alte[-1][:-4]
 
 
 def mc_text(name, spitzname="", intro=None):
@@ -281,7 +307,8 @@ def name_erzeugen(name, voice_id=None, spitzname="", intro=None):
     mc = gespeicherte_stimme(MC_STIMMDATEI)
     if mc:
         datei = os.path.join(MC, "namen", mc_datei(name, spitzname, intro) + ".mp3")
-        if not os.path.exists(datei):
+        # Gibt es schon eine aeltere Fassung, bleibt sie (Neu-Erzeugen kostet Credits: --profis-update)
+        if not os.path.exists(datei) and not mc_vorhanden(name, spitzname, intro):
             sprechen(mc, mc_text(name, spitzname, intro), datei, 0.0)
             print(f"MC-Ansage erzeugt: {spitzname + ' … ' if spitzname else ''}{name}")
     elif spitzname:
@@ -329,7 +356,73 @@ def main():
         sys.exit(f"Fehler von ElevenLabs ({e.code}):\n{e.text}")
 
 
+PRIORITAET = ["Phil Taylor", "Raymond van Barneveld", "Stephen Bunting", "Gerwyn Price", "Nathan Aspinall",
+              "Gary Anderson", "Michael van Gerwen"]
+
+
+def guthaben():
+    """Verbleibende Credits laut ElevenLabs (None, wenn der Key das nicht lesen darf)."""
+    try:
+        d = json.loads(anfrage("/user/subscription")[0])
+        return int(d["character_limit"]) - int(d["character_count"])
+    except Exception:
+        return None
+
+
+def profis_update(budget, rest):
+    """Neue Profis anlegen (Caller-Name + MC-Vorstellung), danach bestehende MC-Ansagen auf die neue
+    Namens-Reihenfolge bringen: zuerst PRIORITAET, dann nach Staerke. Hoert auf, bevor das Budget
+    verbraucht ist bzw. weniger als 'rest' Credits uebrig blieben."""
+    import wm as _wm
+    caller, mc = gespeicherte_stimme(), gespeicherte_stimme(MC_STIMMDATEI)
+    if not caller or not mc:
+        sys.exit("Caller- und MC-Stimme muessen eingerichtet sein (--stimme / --mc).")
+    pros = _wm.profis(True)
+    neu = [p for p in pros if not mc_vorhanden(p["name"], p.get("spitzname", ""), mc_intro(p["name"]))]
+    rang = {n: i for i, n in enumerate(PRIORITAET)}
+    def lohnt(p):
+        # Nur neu sprechen, wenn sich der Namensaufruf wirklich aendert (oder der Text, siehe PRIORITAET)
+        return p["name"] in rang or (p.get("spitzname") and p["name"] not in VORNAME_ZUERST
+                                     and not isinstance(mc_intro(p["name"]), dict))
+    alt = sorted((p for p in pros if p not in neu and lohnt(p)),
+                 key=lambda p: (rang.get(p["name"], 99), -float(p.get("avg", 0))))
+    auftraege = []
+    for p in neu + alt:
+        n, sp, it = p["name"], p.get("spitzname", ""), mc_intro(p["name"])
+        cd = os.path.join(CALLER, "namen", name_datei(n) + ".mp3")
+        if not os.path.exists(cd):
+            auftraege.append((n, "Caller", caller, f"[clear, announcing] {n},", cd, 0.5))
+        md = os.path.join(MC, "namen", mc_datei(n, sp, it) + ".mp3")
+        if not os.path.exists(md):
+            auftraege.append((n, "MC", mc, mc_text(n, sp, it), md, 0.0))
+    start = guthaben()
+    print(f"{len(neu)} neue Profis, {len(auftraege)} Ansagen offen. Budget {budget} Credits, "
+          f"Rest bleibt mindestens {rest}." + (f" Aktuelles Guthaben: {start}." if start is not None else ""))
+    ausgegeben = 0
+    for i, (n, art, vid, text, datei, stab) in enumerate(auftraege, 1):
+        schaetzung = int(len(text) * 1.05) + 5      # Regieanweisungen in [ ] zaehlen sicherheitshalber mit
+        g = guthaben()
+        if g is not None and g - schaetzung < rest:
+            print(f"Stopp: Nur noch {g} Credits, {rest} sollen uebrig bleiben.")
+            break
+        if ausgegeben + schaetzung > budget:
+            print(f"Stopp: Budget von {budget} Credits erreicht ({ausgegeben} ausgegeben).")
+            break
+        kosten = sprechen(vid, text, datei, stab)
+        ausgegeben += int(kosten) if kosten and str(kosten).isdigit() else schaetzung
+        print(f"[{i}/{len(auftraege)}] {art}: {n}  ({ausgegeben} Credits bisher)")
+    else:
+        print("Alles erzeugt.")
+    ende = guthaben()
+    print(f"Fertig: {ausgegeben} Credits ausgegeben." + (f" Noch {ende} uebrig." if ende is not None else ""))
+
+
 def ausfuehren(args):
+    if "--profis-update" in args:
+        budget = int(args[args.index("--budget") + 1]) if "--budget" in args else 10000
+        rest = int(args[args.index("--rest") + 1]) if "--rest" in args else 3000
+        profis_update(budget, rest)
+        return
     if "--key-speichern" in args:
         k = getpass.getpass("API-Key einfuegen (bleibt unsichtbar) und Enter druecken: ").strip()
         if not k.startswith("sk_"):

@@ -138,11 +138,13 @@ class Ansage:
         """Die Sprachdateien der MC-Vorstellung (Profis: ein durchgehender Text, sonst "Welcome" + Name)."""
         import ansagen_erzeugen as gen
         if intro:
-            voll = self._mc(f"namen/{gen.mc_datei(name, spitzname, intro)}")
+            gefunden = gen.mc_vorhanden(name, spitzname, intro)
+            voll = self._mc(gefunden) if gefunden else None
             if voll:
                 return [voll]
         w = self._mc("saetze/welcome")
-        n = (self._mc(f"namen/{gen.mc_datei(name, spitzname)}") or self._mc(f"namen/{name_datei(name)}")
+        gefunden = gen.mc_vorhanden(name, spitzname)
+        n = ((self._mc(gefunden) if gefunden else None) or self._mc(f"namen/{name_datei(name)}")
              or self._caller(f"namen/{name_datei(name)}"))
         return [p for p in (w, n) if p] if (w and n) else []
 
@@ -160,7 +162,7 @@ class Ansage:
             return
         import ansagen_erzeugen as gen
         teile = self.mc_teile(name, spitzname, intro)
-        if spitzname and not intro and not self._mc(f"namen/{gen.mc_datei(name, spitzname)}"):
+        if spitzname and not intro and not gen.mc_vorhanden(name, spitzname):
             print(f"Hinweis: Keine MC-Ansage mit Spitzname fuer {name} ('{spitzname}'). "
                   "Ist die MC-Stimme eingerichtet? -> python3.13 ansagen_erzeugen.py --mc \"MC\" --probe")
         laengen = [self.dauer(t) for t in teile] if teile else []

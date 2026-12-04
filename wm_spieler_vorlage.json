@@ -45,7 +45,7 @@
     },
     {
       "name": "Michael van Gerwen",
-      "spitzname": "Mighty Mike",
+      "spitzname": "Mighty",
       "avg": 96,
       "song": "Seven Nation Army",
       "artist": "The White Stripes"
@@ -213,10 +213,221 @@
     },
     {
       "name": "Ricky Evans",
-      "spitzname": "Rapid Ricky",
+      "spitzname": "Rapid",
       "avg": 91,
       "song": "Like a Prayer",
       "artist": "Madonna"
+    },
+    {
+      "name": "Phil Taylor",
+      "spitzname": "The Power",
+      "avg": 95,
+      "song": "The Power",
+      "artist": "Snap!",
+      "land": "ENG"
+    },
+    {
+      "name": "Michael Smith",
+      "spitzname": "Bully Boy",
+      "avg": 92,
+      "song": "Shut Up and Dance",
+      "artist": "Walk the Moon",
+      "land": "ENG"
+    },
+    {
+      "name": "Niko Springer",
+      "spitzname": "Meenzer Bub",
+      "avg": 93,
+      "song": "Legendary",
+      "artist": "Welshly Arms",
+      "land": "GER"
+    },
+    {
+      "name": "Niels Zonneveld",
+      "spitzname": "Triple Z",
+      "avg": 93,
+      "song": "The Nights",
+      "artist": "Avicii",
+      "land": "NED"
+    },
+    {
+      "name": "William O'Connor",
+      "spitzname": "The Magpie",
+      "avg": 92,
+      "song": "Zombie",
+      "artist": "The Cranberries",
+      "land": "IRL"
+    },
+    {
+      "name": "Justin Hood",
+      "spitzname": "Pocket Rocket",
+      "avg": 92,
+      "song": "All the Small Things",
+      "artist": "blink-182",
+      "land": "ENG"
+    },
+    {
+      "name": "Sebastian Białecki",
+      "spitzname": "The Bolt",
+      "avg": 92,
+      "song": "Freaks",
+      "artist": "Timmy Trumpet",
+      "land": "POL"
+    },
+    {
+      "name": "Karel Sedláček",
+      "spitzname": "Evil Charlie",
+      "avg": 91,
+      "song": "The Final Countdown",
+      "artist": "Europe",
+      "land": "CZE"
+    },
+    {
+      "name": "Jeffrey de Graaf",
+      "spitzname": "The Rebel",
+      "avg": 91,
+      "song": "Hooked on a Feeling",
+      "artist": "Blue Swede",
+      "land": "SWE"
+    },
+    {
+      "name": "Callan Rydz",
+      "spitzname": "The Riot",
+      "avg": 91,
+      "song": "Hypersonic Missiles",
+      "artist": "Sam Fender",
+      "land": "ENG"
+    },
+    {
+      "name": "Kim Huybrechts",
+      "spitzname": "The Hurricane",
+      "avg": 90,
+      "song": "Rock You Like a Hurricane",
+      "artist": "Scorpions",
+      "land": "BEL"
+    },
+    {
+      "name": "James Hurrell",
+      "spitzname": "Hillbilly",
+      "avg": 90,
+      "song": "Hillbilly Rock Hillbilly Roll",
+      "artist": "The Woolpackers",
+      "land": "ENG"
+    },
+    {
+      "name": "Madars Razma",
+      "spitzname": "Razmatazz",
+      "avg": 90,
+      "song": "Livin' on a Prayer",
+      "artist": "Bon Jovi",
+      "land": "LAT"
+    },
+    {
+      "name": "Scott Williams",
+      "spitzname": "Shaggy",
+      "avg": 90,
+      "song": "Golden",
+      "artist": "HUNTR/X",
+      "land": "ENG"
+    },
+    {
+      "name": "Keane Barry",
+      "spitzname": "Dynamite",
+      "avg": 90,
+      "song": "T.N.T.",
+      "artist": "AC/DC",
+      "land": "IRL"
+    },
+    {
+      "name": "Richard Veenstra",
+      "spitzname": "Flyers",
+      "avg": 90,
+      "song": "Maria (I Like It Loud)",
+      "artist": "Scooter",
+      "land": "NED"
+    },
+    {
+      "name": "Mickey Mansell",
+      "spitzname": "Clonoe Cyclone",
+      "avg": 89,
+      "song": "Maniac 99",
+      "artist": "4 Rhythm",
+      "land": "NIR"
+    },
+    {
+      "name": "Bradley Brooks",
+      "spitzname": "Bam Bam",
+      "avg": 89,
+      "song": "Booyah",
+      "artist": "Showtek",
+      "land": "ENG"
+    },
+    {
+      "name": "Connor Scutt",
+      "spitzname": "The Sniper",
+      "avg": 89,
+      "song": "Proud Mary",
+      "artist": "Ike & Tina Turner",
+      "land": "ENG"
+    },
+    {
+      "name": "Alan Soutar",
+      "spitzname": "Soots",
+      "avg": 89,
+      "song": "Freed from Desire",
+      "artist": "Gala",
+      "land": "SCO"
+    },
+    {
+      "name": "Ian White",
+      "spitzname": "Diamond",
+      "avg": 89,
+      "song": "Play That Funky Music",
+      "artist": "Wild Cherry",
+      "land": "ENG"
+    },
+    {
+      "name": "Max Hopp",
+      "spitzname": "The Maximiser",
+      "avg": 88,
+      "song": "Hey Baby (Uhh, Ahh)",
+      "artist": "DJ Ötzi",
+      "land": "GER"
+    },
+    {
+      "name": "Florian Hempel",
+      "spitzname": "",
+      "avg": 88,
+      "song": "Kölsche Jung",
+      "artist": "Brings",
+      "land": "GER"
+    },
+    {
+      "name": "Arno Merk",
+      "spitzname": "",
+      "avg": 88,
+      "song": "Sarà perché ti amo",
+      "artist": "Ricchi E Poveri",
+      "land": "GER"
+    },
+    {
+      "name": "Mitsuhiko Tatsunami",
+      "spitzname": "",
+      "avg": 86,
+      "song": "That's the Way (I Like It)",
+      "artist": "KC and the Sunshine Band",
+      "land": "JPN"
     }
-  ]
+  ],
+  "version": 2,
+  "korrekturen": {
+    "2": {
+      "Michael van Gerwen": {
+        "spitzname": "Mighty"
+      },
+      "Ricky Evans": {
+        "spitzname": "Rapid"
+      }
+    }
+  }
 }

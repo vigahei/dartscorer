@@ -1,4 +1,4 @@
-"""Darts-WM: 32 Spieler im K.-o.-System. Menschen spielen ihre Matches selbst,
+"""Darts-WM: 64 (oder 32) Spieler im K.-o.-System. Menschen spielen ihre Matches selbst,
 Computer-gegen-Computer-Matches werden Dart fuer Dart simuliert."""
 import json
 import os
@@ -17,14 +17,69 @@ if not os.path.exists(SPIELERLISTE) and os.path.exists(VORLAGE):
     import shutil
     shutil.copyfile(VORLAGE, SPIELERLISTE)
 
-RUNDEN = ["Runde 1", "Achtelfinale", "Viertelfinale", "Halbfinale", "Finale"]
-FORMATE = {   # First to ... pro Runde
-    "kurz": dict(einheit="legs", ziele=[2, 3, 3, 4, 5]),
-    "mittel": dict(einheit="legs", ziele=[3, 4, 5, 6, 7]),
-    "original": dict(einheit="sets", ziele=[3, 4, 5, 6, 7], lps=3),
+
+def _liste_aktualisieren():
+    """Neue Profis und Korrekturen aus der mitgelieferten Vorlage in die eigene Liste uebernehmen.
+    Eigene Einstellungen (Refrain, Intro …) bleiben unangetastet, es kommen nur fehlende Spieler dazu."""
+    try:
+        vorlage = json.load(open(VORLAGE, encoding="utf-8"))
+        eigen = json.load(open(SPIELERLISTE, encoding="utf-8"))
+    except Exception:
+        return
+    stand, ziel = int(eigen.get("version", 1)), int(vorlage.get("version", 1))
+    if stand >= ziel:
+        return
+    namen = {p["name"] for p in eigen["spieler"] + eigen.get("reserve", [])}
+    for p in vorlage["spieler"] + vorlage.get("reserve", []):
+        if p["name"] not in namen:
+            eigen["spieler"].append(p)
+            namen.add(p["name"])
+    for v, aenderungen in sorted(vorlage.get("korrekturen", {}).items(), key=lambda x: int(x[0])):
+        if int(v) <= stand:
+            continue
+        for p in eigen["spieler"] + eigen.get("reserve", []):
+            p.update(aenderungen.get(p["name"], {}))
+    eigen["version"] = ziel
+    with open(SPIELERLISTE, "w", encoding="utf-8") as f:
+        json.dump(eigen, f, ensure_ascii=False, indent=2)
+
+
+_liste_aktualisieren()
+
+ALLE_RUNDEN = ["Runde 1", "Runde 2", "Achtelfinale", "Viertelfinale", "Halbfinale", "Finale"]
+RUNDEN = ALLE_RUNDEN[1:]          # 32er-Feld (alte Spielstaende)
+FORMATE = {   # First to ... pro Runde (64er-Feld; beim 32er-Feld entfaellt die erste Zahl)
+    "kurz": dict(einheit="legs", ziele=[2, 2, 3, 3, 4, 5]),
+    "mittel": dict(einheit="legs", ziele=[3, 3, 4, 5, 6, 7]),
+    "original": dict(einheit="sets", ziele=[3, 3, 4, 5, 6, 7], lps=3),
 }
-SETZ_REIHENFOLGE = [1, 32, 16, 17, 8, 25, 9, 24, 4, 29, 13, 20, 5, 28, 12, 21,
-                    2, 31, 15, 18, 7, 26, 10, 23, 3, 30, 14, 19, 6, 27, 11, 22]
+
+
+def groesse(t):
+    return int(t.get("groesse", 32))
+
+
+def rundennamen(t):
+    n = groesse(t).bit_length() - 1          # 64 -> 6 Runden, 32 -> 5
+    return ALLE_RUNDEN[-n:]
+
+
+def rundenname(t, r):
+    return rundennamen(t)[r]
+
+
+def ziel(t, runde):
+    z = FORMATE[t["format"]]["ziele"]
+    return z[len(z) - len(rundennamen(t)) + runde]
+
+
+def setz_reihenfolge(n):
+    """Setzliste wie im Turnierbaum: 1 gegen n, 2 erst im Finale usw."""
+    r = [1]
+    while len(r) < n:
+        m = len(r) * 2
+        r = [x for s in r for x in (s, m + 1 - s)]
+    return r
 
 
 SONGDATEI = os.path.join(HIER, "walkon_songs.json")
@@ -108,7 +163,7 @@ def auslosen(t, art):
         ids = [sp["id"] for sp in t["teilnehmer"]]
         random.shuffle(ids)
     else:
-        ids = [nach_setz.get(SETZ_REIHENFOLGE[k]) for k in range(32)]
+        ids = [nach_setz.get(s) for s in setz_reihenfolge(groesse(t))]
     t["runden"] = [_paarungen(t, ids)]
     t["runde"], t["auslosung"], t["auslosung_id"] = 0, art, time.time()
 
@@ -123,7 +178,7 @@ def neu_auslosen(t):
 
 def format_text(t, runde):
     f = FORMATE[t["format"]]
-    z = f["ziele"][runde]
+    z = ziel(t, runde)
     if f["einheit"] == "sets":
         return f"Best of {2 * z - 1} Sets"
     return f"First to {z} Legs"
@@ -141,8 +196,12 @@ def neu(cfg):
     wahl = cfg.get("profis")
     auswahl = [p for n in (wahl or []) for p in pool if p["name"] == n]
     namen = {p["name"] for p in auswahl}
-    auswahl += [p for p in profis() if p["name"] not in namen]   # auffuellen, falls zu wenige gewaehlt
-    for i, p in enumerate(auswahl[:32 - len(feld)]):
+    gr = 64 if int(cfg.get("groesse", 64)) == 64 else 32
+    rest = sorted((p for p in pool if p["name"] not in namen), key=lambda p: -float(p.get("avg", 0)))
+    auswahl += rest                                              # auffuellen, falls zu wenige gewaehlt
+    if len(feld) + len(auswahl) < gr:
+        gr = 32                                                  # zu wenige Profis in der Liste
+    for i, p in enumerate(auswahl[:gr - len(feld)]):
         avg = float(p["avg"])
         if angepasst:
             avg = max(20.0, min(112.0, niveau + (avg - 96) * 1.6))
@@ -153,7 +212,7 @@ def neu(cfg):
     feld.sort(key=lambda x: -x["avg"])
     for k, sp in enumerate(feld):
         sp["setz"] = k + 1
-    t = dict(erstellt=time.time(), format=cfg.get("format", "mittel"), staerke="angepasst" if angepasst else "original",
+    t = dict(erstellt=time.time(), groesse=gr, format=cfg.get("format", "mittel"), staerke="angepasst" if angepasst else "original",
              niveau=niveau, teilnehmer=feld, runden=[], runde=0, fertig=False, champion=None)
     auslosen(t, cfg.get("auslosung", "gesetzt"))
     speichern(t)
@@ -188,7 +247,7 @@ def simulieren(t, a, b, runde, rng=random):
     f = FORMATE[t["format"]]
     m = Match([dict(name=a["name"], bot_avg=a["avg"], profil=a.get("profil"), form=bot.form_wuerfeln(a.get("profil"), rng)),
                dict(name=b["name"], bot_avg=b["avg"], profil=b.get("profil"), form=bot.form_wuerfeln(b.get("profil"), rng))],
-              start=501, fmt="first", einheit=f["einheit"], anzahl=f["ziele"][runde], legs_pro_set=f.get("lps", 3))
+              start=501, fmt="first", einheit=f["einheit"], anzahl=ziel(t, runde), legs_pro_set=f.get("lps", 3))
     m.leg_starter = rng.randint(0, 1)
     m._neues_leg(m.leg_starter)
     schritte = 0
@@ -277,14 +336,15 @@ def uebersicht(t):
         r = t["runde"]
         for i, s in enumerate(t["runden"][r]):
             if s["sieger"] is None and (spieler(t, s["a"])["mensch"] or spieler(t, s["b"])["mensch"]):
-                naechst = dict(runde=r, index=i, rundenname=RUNDEN[r], format=format_text(t, r),
+                naechst = dict(runde=r, index=i, rundenname=rundenname(t, r), format=format_text(t, r),
                                a=kurz(s["a"]), b=kurz(s["b"]),
                                a_stats=turnier_stats(t, s["a"]), b_stats=turnier_stats(t, s["b"]))
                 break
     menschen = [dict(kurz(s["id"]), stats=turnier_stats(t, s["id"])) for s in t["teilnehmer"] if s["mensch"]]
     gespielt = sum(1 for r in t["runden"] for s in r if s["sieger"])
     neu_moeglich = not any(s["sieger"] for r in t["runden"] for s in r)
-    return dict(format=t["format"], staerke=t["staerke"], runde=t["runde"], rundenname=RUNDEN[t["runde"]],
+    return dict(format=t["format"], staerke=t["staerke"], runde=t["runde"], rundenname=rundenname(t, t["runde"]),
+                groesse=groesse(t), rundennamen=rundennamen(t),
                 auslosung=t.get("auslosung", "gesetzt"), auslosung_id=t.get("auslosung_id"), neu_auslosen=neu_moeglich,
                 runden=runden, naechst=naechst, fertig=t["fertig"], champion=kurz(t["champion"]) if t["champion"] else None,
                 menschen=menschen, gespielt=gespielt,
