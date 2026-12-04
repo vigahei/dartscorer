@@ -67,13 +67,12 @@ def zahl_wort(n):
 
 
 # Die 180 wie im Ally Pally: ein langer, rauer Ruf, "eighty" weit gezogen und nach oben (Stabilitaet pro Variante)
-TEXTE_180 = [
-    ("[booming darts referee, huge arena call, stretching the last word as long as possible] One hundred and eiiiiiiightyyyyyyy!", 0.0),
-    ("[deep raspy voice, roaring to a packed arena, one long breath] Ooone hundred and eeeeeeiiiiightyyyyyyy!", 0.0),
-    ("[legendary darts caller, slow and powerful, voice rising and holding the final word] One... hundred... and... eiiiiiiiiightyyyyy!", 0.0),
-    ("[gravelly, theatrical, bellowing] Wun hundred and aaaaaaaaayyy-tyyyyyyyy!", 0.0),
-    ("[booming darts referee, huge arena call, stretching the last word as long as possible] One hundred and eiiiiiiightyyyyyyy!", 0.3),
-    ("[shouting with full power, drawn out and sung like a stadium chant] Ooooone hundreeed and eiiiiiiiightyyyyyyyyy!", 0.3),
+TEXTE_180 = [   # als EIN Wort geschrieben, damit keine Pausen zwischen den Wortteilen entstehen
+    ("[shouting with full power, drawn out and sung like a stadium chant, one single unbroken breath] Ooooonehundredandeeeeeeeeeiiiiightyyyyyyy!", 0.3),
+    ("[shouting with full power, drawn out and sung like a stadium chant, one single unbroken breath] Ooooonehundredandeeeeeeeeeeeiiightyyyyyyyy!", 0.0),
+    ("[shouting with full power, drawn out and sung like a stadium chant, no pauses at all] Ooooonehundredand-eeeeeeeeeiiiightyyyyyy!", 0.3),
+    ("[shouting with full power, sung like a stadium chant, voice rising on the last word, one breath] Ooooonehundredandeeeeeeeeeeiiiiightyyyyyyyyy!", 0.5),
+    ("[raspy, booming, sung like a stadium chant, one single unbroken breath] Ooooonehundredandeeeeeeeeeiiiightyyyyyyy!", 0.3),
 ]
 
 
@@ -520,14 +519,15 @@ def ausfuehren(args):
     if "--probe" in args and args[args.index("--probe") + 1:args.index("--probe") + 2] == ["180"]:
         # Varianten zum Probehoeren - die 180 im Spiel bleibt, bis du mit --nimm-180 auswaehlst
         os.makedirs(probe_ordner, exist_ok=True)
-        for f in os.listdir(probe_ordner):
-            os.remove(os.path.join(probe_ordner, f))
-        for i, (t, stab) in enumerate(TEXTE_180, 1):
+        # alte Probe-Varianten bleiben liegen, die neuen bekommen die naechsten Nummern
+        vorhanden = [int(f[1:-4]) for f in os.listdir(probe_ordner) if re.fullmatch(r"v\d+\.mp3", f)]
+        start = max(vorhanden, default=0) + 1
+        for i, (t, stab) in enumerate(TEXTE_180, start):
             datei = os.path.join(probe_ordner, f"v{i}.mp3")
             sprechen(vid, t, datei, stab)
             print(f"Variante {i}")
             abspielen(datei)
-        print(f"\n{len(TEXTE_180)} Varianten liegen in sounds/caller/probe_180 (v1.mp3 ...). Nochmal anhoeren: im Finder doppelklicken.")
+        print(f"\nNeu: v{start}.mp3 bis v{start + len(TEXTE_180) - 1}.mp3 in sounds/caller/probe_180 (die alten liegen auch noch da).")
         print("Die guten uebernehmen, z. B. Variante 2 und 5:  --nimm-180 2 5   (im Spiel wird dann zufaellig eine davon gerufen)")
         return
     if "--nimm-180" in args:
