@@ -137,6 +137,16 @@ class Ansage:
     def mc_teile(self, name, spitzname="", intro=None):
         """Die Sprachdateien der MC-Vorstellung (Profis: ein durchgehender Text, sonst "Welcome" + Name)."""
         import ansagen_erzeugen as gen
+        teile = gen.mc_teil_auftraege(name, spitzname, intro)
+        if teile and all(os.path.exists(d) for d, _ in teile):
+            eff = intro.get("effekt")
+            effdatei = gen.effekt_datei(eff) if eff else None
+            folge = []
+            for d, _ in teile:
+                folge.append(d)
+                if effdatei and os.path.exists(effdatei):
+                    folge.append(effdatei)      # z. B. Donner nach "Phil", "The Power" und "Taylor"
+            return folge
         if intro:
             gefunden = gen.mc_vorhanden(name, spitzname, intro)
             voll = self._mc(gefunden) if gefunden else None

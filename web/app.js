@@ -361,7 +361,7 @@ function songWahl(titel, aktuell, weiter, zurueck, lab = 'Walk-on-Song wählen')
   let timer = null;
   const zeichnen = () => {
     const liste = (songs || []).filter((so) => (so.titel + ' ' + so.artist).toLowerCase().includes(st.suche.toLowerCase()));
-    $modal.innerHTML = `<div class="picker" role="dialog" aria-label="${esc(lab)}" style="grid-template-rows:auto minmax(0,1fr)">
+    modalSetzen(`<div class="picker" role="dialog" aria-label="${esc(lab)}" style="grid-template-rows:auto minmax(0,1fr)">
       <div class="pk-kopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab">${esc(lab)}</div><div class="titel" style="font-size:40px">${esc(titel || 'Spieler')}</div></div>
         <button type="button" class="x" id="sw-zu" aria-label="Zurück" style="width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--muted)">✕</button></div>
       <div class="pk-liste" style="border-right:0">
@@ -376,7 +376,7 @@ function songWahl(titel, aktuell, weiter, zurueck, lab = 'Walk-on-Song wählen')
             <button type="button" class="play" data-hoer="${esc(so.id)}" aria-label="${esc(so.titel)} vorhören"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5 L12 7 L3 12.5 Z" fill="#F2F5F3"/></svg></button>
             <div style="min-width:0"><div class="t">${esc(so.titel)}</div><div class="a">${esc(so.artist)}</div></div>
             <div style="font-size:14px;color:var(--muted);text-align:right">${zeit(so.dauer)}</div><div style="font-size:13px;color:var(--accent);white-space:nowrap">+ Playlist</div></div>`).join('') || '<div style="color:var(--muted)">Nichts gefunden.</div>'}` : ''}
-      </div></div>`;
+      </div></div>`);
     document.getElementById('sw-zu').onclick = () => { aktion('vorhoeren_stopp'); zurueck(); };
     const su = document.getElementById('sw-suche');
     su.oninput = () => {
@@ -413,6 +413,18 @@ const PHASE_TEXT = { laden: 'MC-Ansage wird vorbereitet …', intro: 'Intro · M
 // Editor für einen Walk-on (eigene Spieler und Profis)
 // o: { name, spitz, profi, w: {id,titel,artist,start,dauer,intro_modus,intro_start,schleife,intro_id,intro_titel,intro_artist},
 //      songLaenge, introSongs, kannSong, onOk(w), onKein, onZu }
+
+// Modal neu zeichnen, ohne dass die Ansicht nach oben springt (z. B. im Walk-on-Editor)
+function modalSetzen(html) {
+  const pfad = (el) => { const p = []; while (el && el !== $modal) { p.unshift([...el.parentNode.children].indexOf(el)); el = el.parentNode; } return p; };
+  const finden = (p) => p.reduce((el, i) => (el && el.children[i]) || null, $modal);
+  const typ = $modal.firstElementChild ? $modal.firstElementChild.className : null;
+  const merken = [[[], $modal.scrollTop]].concat([...$modal.querySelectorAll('*')].filter((e) => e.scrollTop > 0).map((e) => [pfad(e), e.scrollTop]));
+  $modal.innerHTML = html;
+  if ($modal.firstElementChild && $modal.firstElementChild.className === typ) {
+    for (const [p, t] of merken) { const el = p.length ? finden(p) : $modal; if (el) el.scrollTop = t; }
+  }
+}
 function walkonEditor(o) {
   const w = Object.assign({ start: 45, dauer: 22, intro_modus: 'laufen', intro_start: 0, schleife: 8 }, o.w);
   const st = { ziel: 'refrain', mc: 9, mcEcht: false };
@@ -446,7 +458,7 @@ function walkonEditor(o) {
       ? `ab ${zeit(w.intro_start)} · ${w.schleife} s in Schleife, bis der MC fertig ist` : `ab ${zeit(w.intro_start)} · solange der MC spricht`;
     const stepper = (art, wert, farbe) => `<div class="wo-step">${[-5, -1].map((d) => `<button type="button" data-${art}="${d}" aria-label="${-d} s früher">${d}</button>`).join('')}
       <div class="w" style="color:${farbe}">${zeit(wert)}</div>${[1, 5].map((d) => `<button type="button" data-${art}="${d}" aria-label="${d} s später">+${d}</button>`).join('')}</div>`;
-    $modal.innerHTML = `<div class="woed" role="dialog" aria-label="Walk-on bearbeiten">
+    modalSetzen(`<div class="woed" role="dialog" aria-label="Walk-on bearbeiten">
       <div class="kopf2"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab">Walk-on bearbeiten</div><div class="gross">${esc(o.name)}</div></div>
         <div style="display:flex;gap:12px;align-items:center">
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px"><div class="num" style="font-weight:700;font-size:26px;line-height:1.05">${esc(w.titel || '')}</div><div style="font-size:14px;color:var(--muted)">${esc(w.artist || '')} · ${zeit(L)}</div></div>
@@ -482,7 +494,7 @@ function walkonEditor(o) {
       <div class="wo-fuss">
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="wo-k hell" id="we-test">▶ Kompletten Walk-on testen</button><button type="button" class="wo-k" id="we-stopp" style="height:52px">■ Stopp</button><span class="wo-status" id="we-status"></span></div>
         <div style="display:flex;gap:10px">${o.onKein ? '<button type="button" class="wo-k" id="we-kein" style="height:52px;color:var(--muted)">Kein Walk-on</button>' : ''}<button type="button" class="wo-k ok" id="we-ok">Übernehmen</button></div>
-      </div></div>`;
+      </div></div>`);
     const q = (id) => document.getElementById(id);
     q('we-zu').onclick = () => zu(o.onZu);
     if (q('we-song')) q('we-song').onclick = () => { clearInterval(uhr); stopp(); songWahl(o.name, w.id, (so) => {
@@ -565,7 +577,7 @@ async function walkonListe() {
     const t = Z && Z.walkon_test;
     zuletzt = JSON.stringify(t || null);
     const rs = reihen();
-    $modal.innerHTML = `<div class="wol" role="dialog" aria-label="Walk-ons">
+    modalSetzen(`<div class="wol" role="dialog" aria-label="Walk-ons">
       <div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab">Einstellungen</div><div class="num" style="font-weight:800;font-size:44px;line-height:1;letter-spacing:1px;text-transform:uppercase">Walk-ons</div></div>
         <button type="button" id="wl-zu" aria-label="Schließen" style="width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:18px">✕</button></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
@@ -587,7 +599,7 @@ async function walkonListe() {
       </div>
       <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap">
         <div style="font-size:14px;color:var(--muted);line-height:1.5">Eigene Spieler kommen aus den Spielerprofilen. Songs kommen aus der Playlist „Walk-ons“ in ${musikName()}.</div>
-        <button type="button" class="wo-k" id="wl-zu2">Schließen</button></div></div>`;
+        <button type="button" class="wo-k" id="wl-zu2">Schließen</button></div></div>`);
     const ende = () => { clearInterval(uhr); aktion('vorhoeren_stopp'); $modal.hidden = true; };
     document.getElementById('wl-zu').onclick = ende;
     document.getElementById('wl-zu2').onclick = ende;
@@ -1363,7 +1375,7 @@ function menueRendern() {
             <li>Die Playlist „Walk-ons“ legt die App danach selbst an und füllt sie mit allen Profi-Songs.</li>
           </ol></details>`}` : ''}
       </div>`;
-    $modal.innerHTML = `<div class="card box"><div class="lab">Einstellungen</div>
+    modalSetzen(`<div class="card box"><div class="lab">Einstellungen</div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Caller, MC & Effekt-Sounds</span><div class="chips"><button type="button" class="chip${Z.ansagen ? ' an' : ''}" id="e-an">An</button><button type="button" class="chip${Z.ansagen ? '' : ' an'}" id="e-aus">Aus</button></div></div>
       ${musikBox}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Kamera <span style="color:var(--muted);font-size:14px">(${esc(Z.kamera || '')})</span></span><button type="button" class="knopf klein" id="e-kal">Kameras einrichten</button></div>
@@ -1371,7 +1383,7 @@ function menueRendern() {
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)"><input type="checkbox" id="e-auto" ${(Z.einstellungen || {}).auto_thema !== false ? 'checked' : ''}> WM in Gold und Liga in Lila (automatisch je Wettbewerb)</label></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Walk-ons <span style="color:var(--muted);font-size:14px">(eigene Spieler und Profis anhören und einstellen)</span></span><button type="button" class="knopf klein" id="e-profi">Öffnen</button></div>
       <div style="font-size:14px;color:var(--muted);line-height:1.5">Walk-on-Songs kommen aus der Playlist „Walk-ons“ in ${musikName()}. Neue Songs dort hinzufügen, sie erscheinen dann automatisch.</div>
-      <button type="button" class="knopf klein" id="e-zu">Schließen</button></div>`;
+      <button type="button" class="knopf klein" id="e-zu">Schließen</button></div>`);
     $modal.hidden = false;
     document.getElementById('e-an').onclick = () => { aktion('ansagen', { an: true }); $modal.hidden = true; };
     document.getElementById('e-aus').onclick = () => { aktion('ansagen', { an: false }); $modal.hidden = true; };

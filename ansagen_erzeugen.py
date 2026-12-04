@@ -223,7 +223,8 @@ def mc_datei(name, spitzname="", intro=None):
         schluessel += "__" + NAMENSFORMAT
     if intro:
         import hashlib
-        text = json.dumps(intro, sort_keys=True) if isinstance(intro, dict) else intro
+        text = json.dumps({k: intro[k] for k in ("intro", "name") if k in intro}, sort_keys=True) \
+            if isinstance(intro, dict) else intro
         schluessel += "__" + hashlib.md5(text.encode("utf-8")).hexdigest()[:6]
     return name_datei(schluessel)
 
@@ -237,6 +238,24 @@ def mc_name(name, spitzname=""):
     if spitzname:
         return f"{spitzname}... {name}!"
     return f"{name}!"
+
+
+EFFEKTE = {   # kurze Soundeffekte zwischen Teilen einer MC-Ansage (ElevenLabs Sound Effects)
+    "donner": ("huge thunder clap with a crackling electric lightning strike, booming through a packed arena", 1.6),
+}
+
+
+def effekt_datei(name):
+    return os.path.join(SOUNDS, "effekte", name + ".mp3")
+
+
+def mc_teil_auftraege(name, spitzname, intro):
+    """MC-Ansage in Teilen (z. B. Phil Taylor: Donner nach 'Phil', 'The Power' und 'Taylor').
+    Liste von (Datei, Text); leer, wenn die Ansage nicht geteilt ist."""
+    if not (isinstance(intro, dict) and intro.get("teile")):
+        return []
+    basis = mc_datei(name, spitzname, intro)
+    return [(os.path.join(MC, "namen", f"{basis}__t{i}.mp3"), t) for i, t in enumerate(intro["teile"], 1)]
 
 
 def mc_vorhanden(name, spitzname="", intro=None):
@@ -395,12 +414,18 @@ def profis_update(budget, rest):
         md = os.path.join(MC, "namen", mc_datei(n, sp, it) + ".mp3")
         if not os.path.exists(md):
             auftraege.append((n, "MC", mc, mc_text(n, sp, it), md, 0.0))
+        for k, (td, tt) in enumerate(mc_teil_auftraege(n, sp, it), 1):
+            if not os.path.exists(td):
+                auftraege.append((n, f"MC Teil {k}", mc, tt, td, 0.0))
+        eff = isinstance(it, dict) and it.get("effekt")
+        if eff and eff in EFFEKTE and not os.path.exists(effekt_datei(eff)):
+            auftraege.append((n, f"Effekt {eff}", None, eff, effekt_datei(eff), 0.0))
     start = guthaben()
     print(f"{len(neu)} neue Profis, {len(auftraege)} Ansagen offen. Budget {budget} Credits, "
           f"Rest bleibt mindestens {rest}." + (f" Aktuelles Guthaben: {start}." if start is not None else ""))
     ausgegeben = 0
     for i, (n, art, vid, text, datei, stab) in enumerate(auftraege, 1):
-        schaetzung = int(len(text) * 1.05) + 5      # Regieanweisungen in [ ] zaehlen sicherheitshalber mit
+        schaetzung = int(len(text) * 1.05) + 5 if vid else 200   # Regieanweisungen zaehlen mit; Effekt pauschal
         g = guthaben()
         if g is not None and g - schaetzung < rest:
             print(f"Stopp: Nur noch {g} Credits, {rest} sollen uebrig bleiben.")
@@ -408,7 +433,13 @@ def profis_update(budget, rest):
         if ausgegeben + schaetzung > budget:
             print(f"Stopp: Budget von {budget} Credits erreicht ({ausgegeben} ausgegeben).")
             break
-        kosten = sprechen(vid, text, datei, stab)
+        if vid is None:                                  # Soundeffekt statt Sprache
+            beschreibung, dauer = EFFEKTE[text]
+            if os.path.dirname(datei):
+                os.makedirs(os.path.dirname(datei), exist_ok=True)
+            kosten = effekt(beschreibung, dauer, datei)
+        else:
+            kosten = sprechen(vid, text, datei, stab)
         ausgegeben += int(kosten) if kosten and str(kosten).isdigit() else schaetzung
         print(f"[{i}/{len(auftraege)}] {art}: {n}  ({ausgegeben} Credits bisher)")
     else:
