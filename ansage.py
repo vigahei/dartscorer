@@ -177,6 +177,14 @@ class Ansage:
                   "Ist die MC-Stimme eingerichtet? -> python3.13 ansagen_erzeugen.py --mc \"MC\" --probe")
         laengen = [self.dauer(t) for t in teile] if teile else []
         self.mc_ende = (time.time() + sum(laengen) + 0.15 * len(laengen)) if laengen and all(laengen) else None
+        # wann (Sekunden ab jetzt) die Effekte (z. B. Donner) einsetzen -> Blitze auf dem Bildschirm
+        self.mc_effekte = []
+        if laengen and all(laengen):
+            t = 0.0
+            for datei, l in zip(teile, laengen):
+                if os.sep + "effekte" + os.sep in datei:
+                    self.mc_effekte.append(round(t, 2))
+                t += l + 0.15
         with self.lock:
             try:
                 if teile:

@@ -815,12 +815,16 @@ function walkonRendern(remote) {
       <div class="titel" style="font-size:64px">${esc(w.name)}</div><div style="color:var(--muted)">♪ ${esc(w.titel)} – ${esc(w.artist)}</div>
       <button type="button" class="knopf" id="skip" style="margin-top:20px">Überspringen</button></div>`;
   } else {
-    const ringe = [170, 260, 370, 500, 650].map((r, k) => `<circle cx="800" cy="440" r="${r}" fill="none" stroke="#3DFF8A" stroke-opacity="${[.45, .28, .17, .1, .06][k]}" stroke-width="2"/>`).join('');
-    $app.innerHTML = `<div class="wo2"><div class="buehne2">
-      <svg class="deko" aria-hidden="true" width="1600" height="900" viewBox="0 0 1600 900"><rect x="700" y="0" width="200" height="900" fill="#3DFF8A" fill-opacity=".04"/><rect x="760" y="0" width="80" height="900" fill="#3DFF8A" fill-opacity=".05"/><g class="puls">${ringe}</g></svg>
+    const th = w.thema || '', farbe = { blitz: '#5AB0FF', gruen: '#7CFF4F' }[th] || '#3DFF8A';
+    const ringe = [170, 260, 370, 500, 650].map((r, k) => `<circle cx="800" cy="440" r="${r}" fill="none" stroke="${farbe}" stroke-opacity="${[.45, .28, .17, .1, .06][k]}" stroke-width="2"/>`).join('');
+    const deko = th === 'blitz' ? blitzSvg() : th === 'gruen'
+      ? '<path d="M520 0 L300 900 L520 900 Z" fill="#7CFF4F" fill-opacity=".07"/><path d="M1080 0 L1300 900 L1080 900 Z" fill="#7CFF4F" fill-opacity=".07"/><path d="M760 0 L620 900 L980 900 L840 0 Z" fill="#B4FF6B" fill-opacity=".06"/><rect x="0" y="860" width="1600" height="40" fill="#7CFF4F" fill-opacity=".15"/>'
+      : `<rect x="700" y="0" width="200" height="900" fill="${farbe}" fill-opacity=".04"/><rect x="760" y="0" width="80" height="900" fill="${farbe}" fill-opacity=".05"/>`;
+    $app.innerHTML = `<div class="wo2${th ? ' th-' + th : ''}"><div class="buehne2">
+      <svg class="deko" aria-hidden="true" width="1600" height="900" viewBox="0 0 1600 900">${deko}<g class="puls">${ringe}</g></svg><div class="blitzlicht"></div>
       <div class="mitte" style="position:absolute;left:0;top:0;width:1600px;height:900px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px">
         <div class="lab" style="color:var(--accent)">Walk-on</div>
-        ${w.spitzname ? `<div class="num" style="font-weight:700;font-size:40px;letter-spacing:8px;text-transform:uppercase;color:var(--amber);animation:hoch .5s .15s ease-out both">„${esc(w.spitzname)}“</div>` : ''}
+        ${w.spitzname ? `<div class="num spitz" style="font-weight:700;font-size:40px;letter-spacing:8px;text-transform:uppercase;color:var(--amber);animation:hoch .5s .15s ease-out both">„${esc(w.spitzname)}“</div>` : ''}
         <div class="num" style="font-weight:800;font-size:${Math.max(110, Math.min(250, Math.floor(1380 / (Math.max(1, w.name.length) * 0.58))))}px;line-height:.82;letter-spacing:4px;text-transform:uppercase;white-space:nowrap;max-width:1480px;animation:knall .7s cubic-bezier(.2,1.4,.4,1) both">${esc(w.name)}</div>
         <div class="song"><div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i></div><div><b>${esc(w.titel)}</b> <span style="color:var(--muted)">· ${esc(w.artist)}</span></div></div>
       </div>
@@ -828,9 +832,36 @@ function walkonRendern(remote) {
       <div style="position:absolute;right:56px;top:40px;display:flex;gap:10px"><button type="button" class="knopf klein" id="wo-menue">Menü</button><button type="button" class="knopf klein" id="skip">Überspringen (Leertaste)</button></div>
     </div></div>`;
     skalieren();
+    blitzePlanen(w);
   }
   document.getElementById('skip').onclick = () => aktion('walkon_skip');
   const wm2 = document.getElementById('wo-menue'); if (wm2) wm2.onclick = verlassenDialog;
+}
+
+// Phil Taylor: blaue Blitze, die bei jedem Donner aufzucken
+let blitzPfade = null;
+function blitzSvg() {
+  if (!blitzPfade) {
+    let seed = 4; const zz = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const linie = (x0, y0, x1, y1, n, amp) => { let d = `M${x0} ${y0}`; for (let i = 1; i < n; i++) { const t = i / n; d += ` L${(x0 + (x1 - x0) * t + (zz() * 2 - 1) * amp).toFixed(0)} ${(y0 + (y1 - y0) * t + (zz() * 2 - 1) * amp / 3).toFixed(0)}`; } return d + ` L${x1} ${y1}`; };
+    const haupt = [[260, 0, 120, 900, 11, 60], [1340, 0, 1480, 900, 11, 60], [420, 0, 330, 520, 7, 40], [1180, 0, 1270, 560, 7, 40]].map((a) => linie(...a));
+    const aeste = [[200, 260, 180, -1], [150, 560, 140, 1], [1400, 300, 170, 1], [1450, 600, 150, -1], [370, 240, 120, 1], [1230, 280, 120, -1]]
+      .map(([x, y, l, r]) => linie(x, y, x + r * l * 0.7, y + l * 0.6, 5, 22));
+    blitzPfade = haupt.map((d) => `<path d="${d}" fill="none" stroke="#7CC4FF" stroke-width="10" stroke-opacity=".25" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#E6F4FF" stroke-width="3" stroke-linejoin="round"/>`).join('')
+      + aeste.map((d) => `<path d="${d}" fill="none" stroke="#9AD2FF" stroke-width="2" stroke-opacity=".8" stroke-linejoin="round"/>`).join('');
+  }
+  return `<g class="blitze">${blitzPfade}</g>`;
+}
+let blitzGeplant = null, blitzUhren = [];
+function blitzePlanen(w) {
+  if (w.thema !== 'blitz' || !w.blitze || blitzGeplant === w.nr) return;
+  blitzGeplant = w.nr;
+  blitzUhren.forEach(clearTimeout);
+  blitzUhren = w.blitze.map((t) => setTimeout(() => {
+    if (!Z.walkon || Z.walkon.nr !== w.nr) return;
+    document.body.classList.remove('donner'); void document.body.offsetWidth; document.body.classList.add('donner');
+    blitzUhren.push(setTimeout(() => document.body.classList.remove('donner'), 1300));
+  }, Math.max(0, t * 1000 - 120)));
 }
 
 // ============================================================ Effekte

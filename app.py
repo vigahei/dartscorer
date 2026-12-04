@@ -64,6 +64,10 @@ def json_speichern(pfad, daten):
 STANDARD_REFRAIN = 45        # Sekunde, an der der Refrain meist laeuft (pro Song in den Einstellungen anpassbar)
 
 
+
+# besondere Walk-on-Bildschirme
+WALKON_THEMEN = {"Phil Taylor": "blitz", "Michael van Gerwen": "gruen"}
+
 class App:
     def __init__(self, ansage):
         self.lock = threading.RLock()
@@ -229,7 +233,8 @@ class App:
             if zeigen:
                 with self.lock:
                     self.walkon = dict(name=name, spitzname=spitz, titel=w.get("titel", ""), artist=w.get("artist", ""),
-                                       ansage=self._ansage_text(name, spitz))
+                                       ansage=self._ansage_text(name, spitz), thema=WALKON_THEMEN.get(name),
+                                       nr=random.randint(1, 10**9))
                     self._geaendert()
             refrain = float(w.get("start") or 0)
             gesamt = float(w.get("dauer", 22))
@@ -249,6 +254,10 @@ class App:
             time.sleep(1.2)
             if not self.walkon_abbruch:
                 self.ansage.mc_vorstellung(name, spitz, self._intros.get(name))
+                if zeigen and self.walkon and getattr(self.ansage, "mc_effekte", None):
+                    with self.lock:
+                        self.walkon = dict(self.walkon, blitze=list(self.ansage.mc_effekte))
+                        self._geaendert()
                 if modus == "schleife" and mit_intro:
                     # Anfang des Songs wiederholen, bis der MC (fast) fertig ist
                     schleife = max(4.0, float(w.get("schleife") or 8))

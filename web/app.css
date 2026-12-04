@@ -520,3 +520,24 @@ html,body,.buehne-rahmen,.card,.fx{transition:background-color .6s ease}
 .wmbaum.g64 .wmc{min-height:600px}
 .wmbaum.g64 .wl{font-size:8px;padding:0 5px}
 .wmbaum.g64 .wmt{font-size:9px;letter-spacing:1px}
+
+/* Walk-on-Themen: Phil Taylor (blaue Blitze) und Michael van Gerwen (alles gruen) */
+.wo2.th-blitz{background:radial-gradient(ellipse at 50% 45%,#0E2A4A 0%,#071425 55%,#04080F 100%)}
+.wo2.th-blitz .blitze{opacity:.18;transition:opacity .6s}
+.wo2 .blitzlicht{position:absolute;inset:0;background:#BFE3FF;opacity:0;pointer-events:none}
+body.donner .wo2.th-blitz .blitze{animation:zucken 1.2s ease-out both}
+body.donner .wo2.th-blitz .blitzlicht{animation:aufblitzen .9s ease-out both}
+@keyframes zucken{0%{opacity:1}8%{opacity:.3}14%{opacity:1}22%{opacity:.5}30%{opacity:1}100%{opacity:.18}}
+@keyframes aufblitzen{0%{opacity:.55}10%{opacity:.1}18%{opacity:.4}100%{opacity:0}}
+.wo2.th-blitz .lab{color:#9AD2FF!important}
+.wo2.th-blitz .mitte .spitz{color:#CFEAFF!important;text-shadow:0 0 18px #3FA2FF,0 0 40px #1F6FD6}
+.wo2.th-blitz .mitte .num{text-shadow:0 0 24px #3FA2FF}
+.wo2.th-blitz .song{background:rgba(7,20,37,.7);border-color:#1F4E80}
+.wo2.th-blitz .eq i{background:#5AB0FF}
+.wo2.th-gruen{background:radial-gradient(ellipse at 50% 40%,#1F7A1F 0%,#0B3D12 50%,#031407 100%)}
+.wo2.th-gruen .lab{color:#B4FF8A!important}
+.wo2.th-gruen .mitte .spitz{color:#B4FF6B!important;text-shadow:0 0 20px #3DCC2B}
+.wo2.th-gruen .mitte .num{text-shadow:0 0 26px #3DCC2B}
+.wo2.th-gruen .song{background:rgba(3,20,7,.7);border-color:#2F8F2F}
+.wo2.th-gruen .eq i{background:#7CFF4F}
+.wo2.th-gruen .cap div{background:rgba(3,20,7,.75)}
