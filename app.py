@@ -25,6 +25,7 @@ import bot
 import audio
 import musik
 import wm
+import pairs
 import liga
 import modi
 import treffer
@@ -112,6 +113,8 @@ class App:
         self.karriere_match = None   # {titel, rundenname, beendet} wenn gerade ein Karriere-Match laeuft
         self.karriere = karriere.laden()
         self.online = None           # online.Duell, wenn ein Online-Duell laeuft
+        self.pairs = pairs.laden()   # laufende Pairs-WM oder None
+        self.pairs_match = None      # {runde, index, teil, rundenname, art} waehrend eines Pairs-WM-Matches
 
     def _geaendert(self):
         self.version += 1
@@ -125,6 +128,7 @@ class App:
                      liga=liga.uebersicht(self.liga) if self.liga else None, liga_match=self.liga_match,
                      karriere=karriere.uebersicht(self.karriere) if self.karriere else None,
                      karriere_match=self.karriere_match,
+                     pairs=pairs.uebersicht(self.pairs) if self.pairs else None, pairs_match=self.pairs_match,
                      online=self.online.zustand() if self.online else None,
                      ausbullen=self._ausbullen_zustand(), pause=self.pause, gespeichert=self._spielstand_info(),
                      einstellungen=self.einstellungen, rekorde=self.rekorde,
@@ -193,6 +197,8 @@ class App:
             self.bot_pause_bis = time.time() + 9.0
             runde = self.wm_match["rundenname"] if self.wm_match else (
                 self.liga_match["titel"] if self.liga_match and self.liga_match["titel"] in ("Finale", "Halbfinale") else None)
+            if self.pairs_match and self.pairs_match["rundenname"] in ("Finale", "Halbfinale"):
+                runde = self.pairs_match["rundenname"]
             if self.karriere_match and self.karriere_match["rundenname"] in ("Finale", "Halbfinale", "Viertelfinale"):
                 runde = self.karriere_match["rundenname"]
             if _x01(m) or m.anzahl > 1:
@@ -486,7 +492,7 @@ class App:
             self._spielstand_loeschen()
             self._rekorde_aktualisieren(m)
             try:
-                modus = "WM" if self.wm_match else ("Liga" if self.liga_match else (
+                modus = "WM" if self.wm_match else "Pairs-WM" if self.pairs_match else ("Liga" if self.liga_match else (
                     "Karriere" if self.karriere_match else ("Online" if self.online else "Spiel")))
                 finale = bool(self.wm_match and self.wm_match.get("rundenname") == "Finale")
                 profile_db.match_eintragen(m, modus, {p["name"] for p in wm.profis(True)}, wm_finale=finale)
@@ -496,7 +502,7 @@ class App:
             except Exception as e:
                 print("Profil konnte nicht aktualisiert werden:", e)
             threading.Thread(target=self._endsong_starten, daemon=True).start()
-        elif not self.wm_match and not self.liga_match and not self.karriere_match and not self.online:
+        elif not self.wm_match and not self.liga_match and not self.karriere_match and not self.online and not self.pairs_match:
             self._spielstand_speichern()
         self.banner = None
         self.alternative = None
@@ -514,6 +520,8 @@ class App:
                 self._hall_of_fame(m, ov)
             if typ == "match" and self.wm_match and self.wm:
                 self._wm_ergebnis()
+            if typ == "match" and self.pairs_match and self.pairs and not self.pairs_match.get("beendet"):
+                self._pairs_ergebnis()
             if typ == "match" and self.karriere_match and self.karriere and not self.karriere_match.get("beendet"):
                 karriere.eintragen(self.karriere, m.sieger == 0, [m.legs_gesamt[0], m.legs_gesamt[1]])
                 self.karriere_match["beendet"] = True
@@ -599,6 +607,7 @@ class App:
             return
         self.match, self.config = d["match"], d["config"]
         self.wm_match, self.banner, self.effekt, self.einblendung, self.ausbullen = None, None, None, None, None
+        self.pairs_match = None
         self.pause = False
         self.bildschirm = "spiel"
         self.bot_pause_bis = time.time() + 4.0
@@ -717,6 +726,41 @@ class App:
         if final:
             wm.naechstes(self.wm)   # setzt Weltmeister
 
+    def _pairs_ergebnis(self):
+        m, info = self.match, self.pairs_match
+        pairs.eintragen(self.pairs, info["runde"], info["index"], info["teil"], m.sieger, m.legs_gesamt)
+        info["beendet"] = True
+        if info["rundenname"] == "Finale" and self.pairs["runden"][info["runde"]][info["index"]]["sieger"]:
+            pairs.naechstes(self.pairs)      # setzt den Weltmeister
+
+    def pairs_match_starten(self):
+        t = self.pairs
+        nx = pairs.naechstes(t)
+        if not nx:
+            self.bildschirm = "pairs"
+            return
+        r, i, teil = nx
+        s = t["runden"][r][i]
+        sp, teams = pairs.match_spieler(t, s, teil)
+
+        def eintrag(p, land):
+            e = dict(name=p["name"], spitzname=p.get("spitzname", ""), inn="straight", out="double", land=land)
+            if not p.get("mensch"):
+                e.update(bot_avg=p["avg"], profil=p.get("profil"), form=bot.form_wuerfeln(p.get("profil")))
+            return e
+        A, B = pairs.team(t, s["a"]), pairs.team(t, s["b"])
+        cfg = dict(start=501, fmt="first", einheit="legs", anzahl=pairs.ziel(t, r), lps=3, walkons_an=False)
+        if teams:
+            cfg.update(team=True, teamnamen=[A["name"], B["name"]], beginn="reihenfolge",
+                       spieler=[eintrag(p, T["land"]) for T, tm in ((A, teams[0]), (B, teams[1])) for p in tm])
+        else:
+            cfg.update(beginn="ausbullen", spieler=[eintrag(sp[0], A["land"]), eintrag(sp[1], B["land"])])
+        self.wm_match = self.liga_match = self.karriere_match = None
+        self.pairs_match = dict(runde=r, index=i, teil=teil, rundenname=pairs.RUNDEN[r], art=pairs.teil_text(s, teil),
+                                beendet=False)
+        self.neues_spiel(cfg)
+        self.config = None
+
     def _wm_walkon(self, sp):
         """Walk-on fuer einen WM-/Liga-Spieler: Menschen ihren eigenen, Profis ihren Song aus der Playlist."""
         if sp.get("mensch"):
@@ -828,7 +872,7 @@ class App:
 
     def online_spiel_starten(self, cfg):
         with self.lock:
-            self.wm_match = self.liga_match = self.karriere_match = None
+            self.wm_match = self.liga_match = self.karriere_match = self.pairs_match = None
             self.walkon_abbruch = True
             self.neues_spiel(self._online_cfg_lokal(cfg))
 
@@ -895,7 +939,7 @@ class App:
                       inn="straight", out="double", profi=True, bot_avg=nm["staerke"])
         cfg = dict(modus="x01", start=501, fmt="first", einheit="legs", anzahl=nm["ziel"], lps=3, walkons_an=True,
                    beginn="ausbullen", spieler=[ich, gegner])
-        self.wm_match = self.liga_match = None
+        self.wm_match = self.liga_match = self.pairs_match = None
         self.karriere_match = dict(titel=f"{nm['turnier']} · {nm['rundenname']}", rundenname=nm["rundenname"],
                                    turnier=nm["turnier"], beendet=False)
         self.neues_spiel(cfg)
@@ -979,7 +1023,7 @@ class App:
 
     def aktion(self, a):
         typ = a.get("typ")
-        if typ in ("menue", "neues_spiel", "revanche", "setup_oeffnen", "wm_zurueck", "setup", "wm_spielen",
+        if typ in ("menue", "neues_spiel", "revanche", "setup_oeffnen", "wm_zurueck", "setup", "wm_spielen", "pairs_zurueck", "pairs_spielen",
                    "liga_zurueck", "liga_spielen"):
             self._endsong_stoppen()
         if typ == "vorhoeren":
@@ -1004,7 +1048,7 @@ class App:
                 self.neues_spiel(a.get("config") or {})
             elif typ == "neues_spiel":
                 self.walkon_abbruch = True
-                self.wm_match = self.liga_match = None
+                self.wm_match = self.liga_match = self.pairs_match = None
                 self.bildschirm, self.match, self.banner = "setup", None, None
             elif typ == "revanche" and self.config:
                 self.neues_spiel(self.config)
@@ -1052,7 +1096,7 @@ class App:
                 if self.bildschirm != "spiel":
                     self.walkon_abbruch = True
                     self.bildschirm, self.match, self.wm_match, self.banner = "menue", None, None, None
-                    self.liga_match = self.karriere_match = None
+                    self.liga_match = self.karriere_match = self.pairs_match = None
             elif typ == "verlauf_korrigieren" and self.match and self.bildschirm == "spiel":
                 if self.online and not a.get("_online"):
                     if not self._mein_zug():
@@ -1064,12 +1108,15 @@ class App:
                     self._spielstand_speichern()
                 if self.match.sieger is not None:
                     self._wm_ergebnis() if self.wm_match else None
+                    self._pairs_ergebnis() if self.pairs_match else None
                     self.bildschirm = "ende"
             elif typ == "abbrechen":
                 # laufendes Spiel beenden, ohne Ergebnis (WM-Match kann spaeter neu gestartet werden)
                 war_wm = self.wm_match is not None and self.wm is not None
                 war_liga = self.liga_match is not None and self.liga is not None
                 war_karriere = self.karriere_match is not None
+                war_pairs = self.pairs_match is not None and self.pairs is not None
+                self.pairs_match = None
                 war_online = self.online is not None
                 if war_online:
                     self._online_beenden()
@@ -1079,9 +1126,9 @@ class App:
                 self.match, self.wm_match, self.banner, self.effekt, self.einblendung = None, None, None, None, None
                 self.ausbullen = None
                 self.pause = False
-                if not war_wm and not war_liga and not war_karriere:
+                if not war_wm and not war_liga and not war_karriere and not war_pairs:
                     self._spielstand_loeschen()
-                self.bildschirm = "wm" if war_wm else ("liga" if war_liga else ("karriere" if war_karriere else (
+                self.bildschirm = "pairs" if war_pairs else "wm" if war_wm else ("liga" if war_liga else ("karriere" if war_karriere else (
                     "online" if war_online else "menue")))
                 self.liga_match = self.karriere_match = None
             elif typ == "bull_hand" and self.ausbullen:
@@ -1122,7 +1169,7 @@ class App:
                 self.pause = bool(a.get("an", not self.pause)) and self.bildschirm == "spiel"
                 if not self.pause:
                     self.bot_pause_bis = time.time() + 1.5
-            elif typ == "speichern_verlassen" and self.match and not self.wm_match and not self.liga_match \
+            elif typ == "speichern_verlassen" and self.match and not self.wm_match and not self.liga_match and not self.pairs_match \
                     and not self.karriere_match and not self.online:
                 self._spielstand_speichern()
                 self.match, self.banner, self.effekt, self.pause = None, None, None, False
@@ -1131,7 +1178,7 @@ class App:
                 self.fortsetzen()
             elif typ == "setup_oeffnen":
                 self.bildschirm, self.match, self.wm_match = "setup", None, None
-                self.liga_match = self.karriere_match = None
+                self.liga_match = self.karriere_match = self.pairs_match = None
             elif typ == "online_oeffnen":
                 self.bildschirm = "online"
             elif typ == "online_erstellen" and not self.online:
@@ -1189,6 +1236,25 @@ class App:
                 self.wm = wm.neu(a.get("config") or {})
                 self.wm_match = None
                 self.bildschirm = "wm"
+            elif typ == "pairs_oeffnen":
+                self.bildschirm = "pairs" if self.pairs else "pairs_setup"
+            elif typ == "pairs_setup":
+                self.bildschirm = "pairs_setup"
+            elif typ == "pairs_neu":
+                self.pairs = pairs.neu(a.get("config") or {})
+                self.pairs_match = None
+                self.bildschirm = "pairs"
+            elif typ == "pairs_spielen" and self.pairs:
+                self.pairs_match_starten()
+            elif typ == "pairs_zurueck":
+                if self.pairs and not self.pairs["fertig"]:
+                    pairs.naechstes(self.pairs)
+                self.pairs_match, self.match = None, None
+                self.bildschirm = "pairs" if self.pairs else "menue"
+            elif typ == "pairs_loeschen":
+                pairs.loeschen()
+                self.pairs, self.pairs_match = None, None
+                self.bildschirm = "menue"
             elif typ == "liga_oeffnen":
                 self.bildschirm = "liga" if self.liga else "liga_setup"
             elif typ == "liga_setup":

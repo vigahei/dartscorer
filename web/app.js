@@ -100,7 +100,7 @@ function themaAnwenden() {
   let t = e.thema || 'klassik';
   if (e.auto_thema !== false) {
     const b = Z.bildschirm;
-    if (Z.wm_match || b === 'wm' || b === 'wm_setup') t = 'gold';
+    if (Z.wm_match || Z.pairs_match || b === 'wm' || b === 'wm_setup' || b === 'pairs' || b === 'pairs_setup') t = 'gold';
     else if (Z.liga_match || b === 'liga' || b === 'liga_setup') t = 'lila';
   }
   if (document.documentElement.dataset.thema !== t) document.documentElement.dataset.thema = t;
@@ -193,6 +193,8 @@ function rendern() {
   else if (b === 'wm') { REMOTE ? wmRemoteRendern() : wmRendern(); }
   else if (b === 'liga_setup') { if (gezeigt !== 'liga_setup') { ligaSetupStart(); ligaSetupRendern(); } }
   else if (b === 'liga') { ligaRendern(); }
+  else if (b === 'pairs_setup') { if (gezeigt !== 'pairs_setup') { pairsSetupStart(); pairsSetupRendern(); } }
+  else if (b === 'pairs') { if ($modal.hidden) pairsRendern(); }
   else if (b === 'profile') { if (gezeigt !== 'profile') statistikRendern(); }
   else if (b === 'statistik') { if (gezeigt !== 'statistik') statistikRendern(); }
   else if (b === 'karriere_setup') { if (gezeigt !== 'karriere_setup') { karriereSetupStart(); karriereSetupRendern(); } }
@@ -744,12 +746,12 @@ async function walkonListe() {
 // ============================================================ Spiel verlassen
 function verlassenDialog() {
   if (!Z || Z.bildschirm !== 'spiel') return;
-  const wmText = Z.online ? `Das Online-Duell wird beendet. ${esc((Z.online.gegner || {}).name || 'Dein Gegner')} bekommt Bescheid.` : Z.karriere_match ? 'Das Karriere-Match wird abgebrochen und zählt nicht. Du kannst es gleich neu starten.' : Z.liga_match ? 'Das Liga-Match wird abgebrochen und zählt nicht. Du kannst es später neu starten.' : Z.wm_match ? 'Das WM-Match wird abgebrochen und zählt nicht. Du kannst es im Turnierbaum später neu starten.'
+  const wmText = Z.online ? `Das Online-Duell wird beendet. ${esc((Z.online.gegner || {}).name || 'Dein Gegner')} bekommt Bescheid.` : Z.karriere_match ? 'Das Karriere-Match wird abgebrochen und zählt nicht. Du kannst es gleich neu starten.' : Z.liga_match ? 'Das Liga-Match wird abgebrochen und zählt nicht. Du kannst es später neu starten.' : Z.pairs_match ? 'Das Pairs-WM-Match wird abgebrochen und zählt nicht. Du kannst es gleich neu starten.' : Z.wm_match ? 'Das WM-Match wird abgebrochen und zählt nicht. Du kannst es im Turnierbaum später neu starten.'
     : 'Das laufende Spiel wird beendet und nicht gespeichert.';
   $modal.innerHTML = `<div class="card box"><div class="lab">Spiel verlassen?</div>
     <div style="font-size:15px;color:#C9D3CE;line-height:1.5">${wmText}</div>
     <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="knopf klein" id="v-nein">Weiterspielen</button>
-      <button type="button" class="knopf klein" id="v-ja" style="background:#E0474C;border-color:#E0474C;color:#fff;font-weight:700">${Z.online ? 'Duell beenden' : Z.karriere_match ? 'Zurück zur Karriere' : Z.liga_match ? 'Zurück zur Liga' : Z.wm_match ? 'Zurück zur WM' : 'Zurück zum Menü'}</button></div></div>`;
+      <button type="button" class="knopf klein" id="v-ja" style="background:#E0474C;border-color:#E0474C;color:#fff;font-weight:700">${Z.online ? 'Duell beenden' : Z.karriere_match ? 'Zurück zur Karriere' : Z.liga_match ? 'Zurück zur Liga' : Z.pairs_match ? 'Zurück zur Pairs-WM' : Z.wm_match ? 'Zurück zur WM' : 'Zurück zum Menü'}</button></div></div>`;
   $modal.hidden = false;
   document.getElementById('v-nein').onclick = () => { $modal.hidden = true; };
   document.getElementById('v-ja').onclick = () => { $modal.hidden = true; aktion('abbrechen'); };
@@ -767,9 +769,9 @@ function pauseZeigen() {
     <div style="display:flex;align-items:center;gap:18px"><svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" fill="none" stroke="#3DFF8A" stroke-width="3"/><rect x="19" y="16" width="6" height="24" rx="2" fill="#3DFF8A"/><rect x="31" y="16" width="6" height="24" rx="2" fill="#3DFF8A"/></svg>
       <div><div class="num" style="font-weight:800;font-size:72px;line-height:.9;letter-spacing:4px">PAUSE</div><div style="font-size:15px;color:var(--muted)">Kamera und Computergegner warten, bis es weitergeht.</div></div></div>
     <div class="pause-stand">${seite(a, false)}<div class="num" style="font-weight:800;font-size:56px;line-height:1">${esc(g.stand)}</div>${seite(b, true)}</div>
-    ${Z.wm_match ? '' : '<div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--accent)"><span style="width:8px;height:8px;border-radius:50%;background:var(--accent)"></span>Spielstand wird nach jeder Aufnahme automatisch gespeichert</div>'}
+    ${Z.wm_match || Z.pairs_match ? '' : '<div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--accent)"><span style="width:8px;height:8px;border-radius:50%;background:var(--accent)"></span>Spielstand wird nach jeder Aufnahme automatisch gespeichert</div>'}
     <div class="pause-knoepfe"><button type="button" class="knopf" id="p-weiter" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">▶ Weiterspielen</button>
-      <button type="button" class="knopf" id="p-kal">Kameras kalibrieren</button>${Z.wm_match ? '' : '<button type="button" class="knopf" id="p-speichern">Speichern &amp; später</button>'}<button type="button" class="knopf" id="p-menue">Zum Menü</button></div>
+      <button type="button" class="knopf" id="p-kal">Kameras kalibrieren</button>${Z.wm_match || Z.pairs_match ? '' : '<button type="button" class="knopf" id="p-speichern">Speichern &amp; später</button>'}<button type="button" class="knopf" id="p-menue">Zum Menü</button></div>
     <div style="font-size:13px;color:var(--dim)">P = Pause · Leertaste = weiter · Esc = Menü</div></div>`;
   el.querySelector('#p-weiter').onclick = () => aktion('pause', { an: false });
   el.querySelector('#p-kal').onclick = () => aktion('kameras_aus_spiel');
@@ -883,7 +885,7 @@ function tvRendern() {
   const neunBox = spannung ? `<div class="neun-box"><div class="neun-t">NEUN-DARTER MÖGLICH</div>${g.checkout ? `<div class="reihe" style="gap:10px">${g.checkout.map((d) => `<span class="neun-d">${esc(d)}</span>`).join('')}</div>` : ''}</div>` : '';
   $app.innerHTML = `<div class="buehne-rahmen"><div class="sb${spannung ? ' neun-spannung' : ''}">${neunBox}
     <div class="sb-kopf"><div style="display:flex;align-items:center;gap:12px">${LOGO}<div class="num" style="font-weight:800;font-size:24px;letter-spacing:4px">DART SCORER</div></div>${vs}
-      <div style="display:flex;justify-content:flex-end;gap:10px"><div class="pill" style="font-size:14px">${esc(g.format)}</div>${Z.wm_match ? `<div class="pill" style="font-size:14px;border-color:var(--amber);color:var(--amber)">🏆 WM · ${esc(Z.wm_match.rundenname)}</div>` : ''}${Z.liga_match ? `<div class="pill" style="font-size:14px;border-color:#B98CFF;color:#B98CFF">LIGA · ${esc(Z.liga_match.titel)}</div>` : ''}${Z.karriere_match ? `<div class="pill" style="font-size:14px;border-color:var(--accent);color:var(--accent)">KARRIERE · ${esc(Z.karriere_match.titel)}</div>` : ''}<div class="pill stark" style="font-size:14px">${sets ? 'Set ' + g.set_nr + ' · ' : ''}Leg ${g.leg_nr}</div><button type="button" class="knopf klein" id="sb-pause" style="min-height:36px;padding:0 14px;font-size:14px" aria-label="Pause">❚❚</button><button type="button" class="knopf klein" id="sb-menue" style="min-height:36px;padding:0 14px;font-size:14px">Menü</button></div></div>
+      <div style="display:flex;justify-content:flex-end;gap:10px">${Z.pairs_match ? '' : `<div class="pill" style="font-size:14px">${esc(g.format)}</div>`}${Z.wm_match ? `<div class="pill" style="font-size:14px;border-color:var(--amber);color:var(--amber)">🏆 WM · ${esc(Z.wm_match.rundenname)}</div>` : ''}${Z.pairs_match ? `<div class="pill" style="font-size:14px;border-color:var(--amber);color:var(--amber);white-space:nowrap">PAIRS-WM · ${esc(Z.pairs_match.rundenname)} · ${esc(Z.pairs_match.art)} · ${esc(g.format.replace(/^\d+ · /, ''))}</div>` : ''}${Z.liga_match ? `<div class="pill" style="font-size:14px;border-color:#B98CFF;color:#B98CFF">LIGA · ${esc(Z.liga_match.titel)}</div>` : ''}${Z.karriere_match ? `<div class="pill" style="font-size:14px;border-color:var(--accent);color:var(--accent)">KARRIERE · ${esc(Z.karriere_match.titel)}</div>` : ''}<div class="pill stark" style="font-size:14px">${sets ? 'Set ' + g.set_nr + ' · ' : ''}Leg ${g.leg_nr}</div><button type="button" class="knopf klein" id="sb-pause" style="min-height:36px;padding:0 14px;font-size:14px" aria-label="Pause">❚❚</button><button type="button" class="knopf klein" id="sb-menue" style="min-height:36px;padding:0 14px;font-size:14px">Menü</button></div></div>
     <div class="tabkopf" style="grid-template-columns:${spalten};margin-bottom:-8px"><div></div><div class="lab links">Spieler</div>${sets ? '<div class="lab">Sets</div>' : ''}<div class="lab">Legs</div><div class="lab">Rest</div></div>
     <div style="display:flex;flex-direction:column;gap:10px">${zeilen}</div>
     ${banner}
@@ -1133,7 +1135,7 @@ function endeRendern() {
   $app.innerHTML = `<div class="seite">
     <div class="seitenkopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab">Matchstatistik · ${esc(g ? g.format : '')}</div>
       <div class="titel">${esc(sieger)} gewinnt <span style="color:var(--accent)">${esc(g ? g.stand : '')}</span></div></div>
-      <div style="display:flex;gap:10px">${Z.online ? (Z.online.rolle === 'host' ? `<button type="button" class="knopf" id="on-ende-weg">Duell verlassen</button><button type="button" class="knopf" id="on-revanche" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Revanche (online)</button>` : `<button type="button" class="knopf" id="on-ende-weg">Duell verlassen</button><span class="pill">Warte auf Revanche von ${esc((Z.online.gegner || {}).name || '')} …</span>`) : Z.karriere_match ? `<button type="button" class="knopf" id="zurkar" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Zurück zur Karriere</button>` : Z.liga_match ? `<button type="button" class="knopf" id="zurliga" style="background:#B98CFF;border-color:#B98CFF;color:#160D26;font-weight:700">Zurück zur Liga</button>` : Z.wm_match ? `<button type="button" class="knopf" id="zurwm" style="background:var(--amber);border-color:var(--amber);color:#1A1206;font-weight:700">🏆 Zurück zur WM</button>` : `<button type="button" class="knopf" id="zummenue">Menü</button><button type="button" class="knopf" id="revanche">Revanche</button><button type="button" class="knopf" id="neu" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Neues Spiel</button>`}</div></div>
+      <div style="display:flex;gap:10px">${Z.online ? (Z.online.rolle === 'host' ? `<button type="button" class="knopf" id="on-ende-weg">Duell verlassen</button><button type="button" class="knopf" id="on-revanche" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Revanche (online)</button>` : `<button type="button" class="knopf" id="on-ende-weg">Duell verlassen</button><span class="pill">Warte auf Revanche von ${esc((Z.online.gegner || {}).name || '')} …</span>`) : Z.karriere_match ? `<button type="button" class="knopf" id="zurkar" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Zurück zur Karriere</button>` : Z.liga_match ? `<button type="button" class="knopf" id="zurliga" style="background:#B98CFF;border-color:#B98CFF;color:#160D26;font-weight:700">Zurück zur Liga</button>` : Z.pairs_match ? `<button type="button" class="knopf" id="zurpairs" style="background:var(--amber);border-color:var(--amber);color:#1A1206;font-weight:700">Zurück zur Pairs-WM</button>` : Z.wm_match ? `<button type="button" class="knopf" id="zurwm" style="background:var(--amber);border-color:var(--amber);color:#1A1206;font-weight:700">🏆 Zurück zur WM</button>` : `<button type="button" class="knopf" id="zummenue">Menü</button><button type="button" class="knopf" id="revanche">Revanche</button><button type="button" class="knopf" id="neu" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Neues Spiel</button>`}</div></div>
     <div class="zwei">
       <div class="card tabelle"><table><thead><tr><th></th>${st.map((p) => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>${tab}</tbody></table></div>
       <div style="display:flex;flex-direction:column;gap:18px">
@@ -1148,6 +1150,7 @@ function endeRendern() {
   else if (zk) zk.onclick = () => aktion('karriere_zurueck');
   else if (zl) zl.onclick = () => aktion('liga_zurueck');
   else if (zw) zw.onclick = () => aktion('wm_zurueck');
+  else if (document.getElementById('zurpairs')) document.getElementById('zurpairs').onclick = () => aktion('pairs_zurueck');
   else { document.getElementById('revanche').onclick = () => aktion('revanche'); document.getElementById('neu').onclick = () => aktion('setup_oeffnen'); document.getElementById('zummenue').onclick = () => aktion('menue'); }
   $app.querySelectorAll('[data-heat]').forEach((el) => el.onclick = () => { heatSpieler = +el.dataset.heat; endeRendern(); });
 }
@@ -1479,6 +1482,7 @@ function menueRendern() {
       ${kachel('m-cpu', 'cpu', 'Gegen Computer', '10 Level von Anfänger bis Weltklasse – Stärke frei wählbar.')}
       ${kachel('m-wm2', 'wm', 'Darts-WM', w ? 'Turnierbaum, nächstes Match, neue WM anlegen.' : '64 Spieler mit echten Profis, Turnierbaum und Siegerehrung.')}
       ${kachel('m-liga', 'stats', 'Liga', Z.liga ? esc(Z.liga.name) + (Z.liga.phase === 'fertig' ? ' · beendet' : Z.liga.naechst ? ' · ' + esc(Z.liga.naechst.titel) : '') : 'Saison mit Tabelle, Spieltagen und Playoffs.')}
+      ${kachel('m-pairs', 'wm', 'Pairs-WM', Z.pairs ? (Z.pairs.fertig ? 'Beendet · Weltmeister ' + esc((Z.pairs.champion || {}).name || '') : Z.pairs.naechst ? esc(Z.pairs.naechst.rundenname + ' · ' + Z.pairs.naechst.art) : 'Läuft') : 'World Cup of Darts: 16 Nationen, Doppel und Einzel.')}
       ${kachel('m-profil', 'profil', 'Spieler &amp; Statistik', 'Profile, Average-Verlauf, Checkout-Quote, Rekorde, Erfolge und Vergleich.')}
       ${kachel('m-online', 'online', 'Online-Duell', Z.online ? 'Duell DART-' + esc(Z.online.code) + ' · ' + (Z.online.gegner ? 'mit ' + esc(Z.online.gegner.name) : 'wartet') : 'Gegeneinander übers Internet – jeder an seinem eigenen Board.')}
       ${kachel('m-kar', 'kar', 'Karriere', Z.karriere ? `Saison ${Z.karriere.saison} · Platz ${Z.karriere.rang} der Order of Merit` : 'Von ganz unten auf die Tour: Turniere, Preisgeld, Order of Merit.')}
@@ -1490,6 +1494,7 @@ function menueRendern() {
   const b = (id, f) => { const el = document.getElementById(id); if (el) el.onclick = f; };
   b('m-wm', () => aktion('wm_oeffnen'));
   b('m-wm2', () => aktion('wm_oeffnen'));
+  b('m-pairs', () => aktion('pairs_oeffnen'));
   b('m-schnell', () => aktion(c ? 'revanche' : 'setup_oeffnen'));
   b('m-setup', () => aktion('setup_oeffnen'));
   b('m-cpu', () => { setupVorlage = 'cpu'; gezeigt = null; aktion('setup_oeffnen'); });

@@ -685,3 +685,21 @@ body.donner .wo2.th-blitz .blitzlicht{animation:aufblitzen .9s ease-out both}
 .team-kopf input{min-height:44px;padding:0 14px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--text);font-family:var(--num);font-weight:700;font-size:22px;letter-spacing:1px;text-transform:uppercase}
 .team-kopf input::placeholder{text-transform:none;font-family:var(--ui, Inter, sans-serif);font-weight:400;font-size:16px;color:var(--dim)}
 .team-kopf .lab{min-width:64px}
+/* Pairs-WM */
+.pw-regeln{display:flex;flex-direction:column;gap:14px;font-size:16px;line-height:1.55;color:#C9D3CE}.pw-regeln b{color:var(--text)}
+.pw-hero{display:flex;align-items:center;gap:24px;padding:16px 26px;border-radius:14px;background:var(--panel);border:2px solid var(--amber);margin-bottom:18px}
+.pw-hero.gold{background:linear-gradient(90deg,#2A2213,var(--panel))}
+.pw-baum{display:grid;grid-template-columns:1fr 1.15fr 1.15fr 1.15fr;gap:22px;align-items:stretch}
+.pw-spalte{display:flex;flex-direction:column;gap:10px;min-width:0}
+.pw-spiele{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:8px}
+.pw-spiel{position:relative;display:flex;flex-direction:column;gap:3px;padding:4px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.pw-spiel.live{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
+.pw-spiel .wl{position:absolute;right:8px;top:-9px;font-size:10px;font-weight:700;letter-spacing:2px;padding:1px 6px;border-radius:4px;background:var(--amber);color:#1A1206}
+.pw-t{display:flex;align-items:center;gap:10px;padding:3px 8px;border-radius:7px;min-width:0}
+.pw-t.gross{padding:8px 10px}
+.pw-t.du{background:var(--tint)}.pw-t.sieg{background:#10261A}.pw-t.raus{opacity:.45}
+.pw-tn{flex:1;min-width:0}.pw-land{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pw-sp{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pw-t b{font-family:var(--num);font-weight:800;font-size:24px;color:var(--muted)}.pw-t.sieg b{color:var(--accent)}
+.pw-t.leer{min-height:30px}
+.pw-teile{display:flex;gap:6px;padding:2px 8px 4px;font-size:12px;color:var(--muted)}.pw-teile span{padding:1px 6px;border-radius:4px;background:var(--bg)}.pw-teile span.offen{opacity:.5}
