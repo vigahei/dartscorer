@@ -305,7 +305,13 @@ def liste():
         else:
             songs, url = [], f"/playlists/{pl['id']}/items?limit=100"
             while url:
-                d = _api("GET", url) or {}
+                try:
+                    d = _api("GET", url) or {}
+                except Fehler as e:
+                    if e.code == 400 and "limit=100" in url:      # neuere Spotify-Grenzen: kleinere Seiten
+                        url = url.replace("limit=100", "limit=50")
+                        continue
+                    raise
                 for e in d.get("items", []):
                     t = (e or {}).get("item") or (e or {}).get("track")
                     if t and t.get("uri", "").startswith("spotify:track:"):

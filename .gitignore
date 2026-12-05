@@ -5,12 +5,15 @@
 !mc_intros.json
 !walkon_songs.json
 !wm_spieler_vorlage.json
+# Stimmen-IDs von Caller und MC (keine Geheimnisse) gehen mit, damit neue Namen gleich klingen
+!sounds/caller/stimme.json
+!sounds/mc/stimme.json
 
 # Privat: ElevenLabs-Schlüssel
 .elevenlabs_key
 
-# Erzeugte Ansagen und Kamerabilder
-sounds/
+# Erzeugte Ansagen gehen mit (damit Erik alle Stimmen hat), Kamerabilder nicht
+sounds/caller/probe_180/
 protokoll_kameras/
 kamerabilder/
 

@@ -151,7 +151,7 @@ class ApiFehler(Exception):
 def schluessel():
     k = os.environ.get("ELEVENLABS_API_KEY", "").strip()
     if not k and os.path.exists(KEYDATEI):
-        k = open(KEYDATEI).read().strip()
+        k = open(KEYDATEI, encoding="utf-8").read().strip()
     return k
 
 
@@ -190,7 +190,7 @@ def stimme_finden(name):
 def gespeicherte_stimme(datei=None):
     datei = datei or STIMMDATEI
     if os.path.exists(datei):
-        return json.load(open(datei)).get("voice_id")
+        return json.load(open(datei, encoding="utf-8")).get("voice_id")
     return None
 
 
@@ -494,12 +494,15 @@ def ausfuehren(args):
         return
     if "--key-speichern" in args:
         k = getpass.getpass("API-Key einfuegen (bleibt unsichtbar) und Enter druecken: ").strip()
+        if not k and "--optional" in args:
+            print("Ohne Key weiter. Spaeter nachholen: py -3 ansagen_erzeugen.py --key-speichern")
+            return
         if not k.startswith("sk_"):
             sys.exit("Das sieht nicht wie ein API-Key aus (der beginnt mit sk_).")
-        with open(KEYDATEI, "w") as f:
+        with open(KEYDATEI, "w", encoding="utf-8") as f:
             f.write(k)
         os.chmod(KEYDATEI, 0o600)
-        print("Key gespeichert. Er liegt nur auf deinem Mac in", KEYDATEI)
+        print("Key gespeichert. Er liegt nur auf diesem Rechner in", KEYDATEI)
         return
     if "--stimmen" in args:
         for v in stimmen():
@@ -512,7 +515,7 @@ def ausfuehren(args):
         mc_name = args[args.index("--mc") + 1]
         mc_vid = stimme_finden(mc_name)
         os.makedirs(MC, exist_ok=True)
-        json.dump({"name": mc_name, "voice_id": mc_vid}, open(MC_STIMMDATEI, "w"))
+        json.dump({"name": mc_name, "voice_id": mc_vid}, open(MC_STIMMDATEI, "w", encoding="utf-8"))
         auftraege = []
         for key, texte in MC_SAETZE.items():
             for i, t in enumerate(texte, 1):
@@ -551,7 +554,7 @@ def ausfuehren(args):
         name = args[args.index("--stimme") + 1]
         vid = stimme_finden(name)
         os.makedirs(CALLER, exist_ok=True)
-        json.dump({"name": name, "voice_id": vid}, open(STIMMDATEI, "w"))
+        json.dump({"name": name, "voice_id": vid}, open(STIMMDATEI, "w", encoding="utf-8"))
 
     probe_ordner = os.path.join(CALLER, "probe_180")
     if "--probe" in args and args[args.index("--probe") + 1:args.index("--probe") + 2] == ["180"]:
