@@ -1049,7 +1049,8 @@ class App:
     def aktion(self, a):
         typ = a.get("typ")
         if typ in ("menue", "neues_spiel", "revanche", "setup_oeffnen", "wm_zurueck", "setup", "wm_spielen", "pairs_zurueck", "pairs_spielen",
-                   "liga_zurueck", "liga_spielen"):
+                   "liga_zurueck", "liga_spielen", "karriere_zurueck", "karriere_spielen", "karriere_turnier",
+                   "online_verlassen", "online_starten", "abbrechen"):
             self._endsong_stoppen()
         if typ == "vorhoeren":
             threading.Thread(target=musik.vorhoeren, args=(a.get("id"), a.get("start", 0), a.get("dauer", 22)),
