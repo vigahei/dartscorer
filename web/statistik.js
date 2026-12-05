@@ -109,7 +109,16 @@ function erfolgeHtml(d) {
       ${kpi('Bestes Match-Ø', d.bestes_match ? d.bestes_match.avg.toFixed(2).replace('.', ',') : '–', d.bestes_match ? 'gegen ' + esc(d.bestes_match.gegner) : 'ab 30 Darts')}
       ${kpi('Höchstes Finish', d.finish ? d.finish.wert : '–', d.finish ? d.finish.weg.map(esc).join(' · ') : '', 'var(--amber)')}${kpi('Bestes Leg', d.bestes_leg || '–', d.bestes_leg ? 'Darts (501)' : 'noch keins')}${kpi('180er gesamt', d.n180, '')}</div>
     <div class="card" style="padding:20px 24px;display:flex;flex-direction:column;gap:12px"><span class="kl">Erfolge · ${erreicht} von ${d.erfolge.length}</span>
-      <div class="pf-erfolge">${d.erfolge.map((e) => `<span class="pf-erfolg${e.erreicht ? ' an' : ''}">${e.erreicht ? '★' : '☆'} ${esc(e.name)}</span>`).join('')}</div></div>`;
+      <div class="pf-erfolge">${d.erfolge.map((e) => `<span class="pf-erfolg${e.erreicht ? ' an' : ''}">${e.erreicht ? '★' : '☆'} ${esc(e.name)}</span>`).join('')}</div></div>
+    ${hallOfFameHtml()}`;
+}
+function hallOfFameHtml() {
+  const h = ((Z && Z.rekorde && Z.rekorde.hall_of_fame) || []).slice().reverse();
+  return `<div class="card" style="padding:20px 24px;display:flex;flex-direction:column;gap:12px;border-color:#6B5320"><span class="kl" style="color:#F2C14E">Hall of Fame · Neun-Darter</span>
+    ${h.length ? h.map((x) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:10px;border-top:1px solid var(--line);flex-wrap:wrap">
+      <div><b style="font-size:18px">${esc(x.name)}</b>${x.cpu ? ' <span style="color:var(--muted);font-size:13px">CPU</span>' : ''}<div style="font-size:13px;color:var(--muted)">${esc(x.datum)} · gegen ${esc(x.gegner)}${x.anlass ? ' · ' + esc(x.anlass) : ''}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${(x.darts || []).map((d) => `<span class="hof-d">${esc(d)}</span>`).join('')}</div></div>`).join('')
+      : '<div style="color:var(--muted);font-size:15px">Noch kein Neun-Darter. Wer schafft den ersten?</div>'}</div>`;
 }
 
 // Trefferbild: wo die Darts landen (aus der Kamera-Erkennung)

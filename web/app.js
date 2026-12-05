@@ -106,11 +106,38 @@ function themaAnwenden() {
   if (document.documentElement.dataset.thema !== t) document.documentElement.dataset.thema = t;
 }
 
+let letzteTvStat = null, letzterStatwert = null, statwertBis = 0;
+// Statistik-Tafel wie im TV: fliegt von links rein, 12 Sekunden, Taste oder Klick schliesst
+function tvStatZeigen(t) {
+  if (!t || !Z || Z.bildschirm !== 'spiel') return;
+  const wert = (x) => (typeof x === 'number' ? x : 0);
+  const zeilen = t.zeilen.map((r) => {
+    const a = wert(r.roh[0]), b = wert(r.roh[1]), sum = a + b, pa = sum ? Math.round(100 * a / sum) : 0, pb = sum ? 100 - pa : 0;
+    return `<div class="tvs-z"><div class="tvs-w" style="text-align:right;color:${a > b ? 'var(--accent)' : 'var(--text)'}">${esc(r.werte[0])}</div>
+      <div class="tvs-bar l"><i style="width:${pa}%;background:${a >= b ? 'var(--accent)' : '#3B5A48'}"></i></div><div class="tvs-lab">${esc(r.label)}</div>
+      <div class="tvs-bar"><i style="width:${pb}%;background:${b >= a ? 'var(--amber)' : '#6B5320'}"></i></div><div class="tvs-w" style="color:${b > a ? 'var(--amber)' : 'var(--text)'}">${esc(r.werte[1])}</div></div>`;
+  }).join('');
+  let el = document.getElementById('tvstat');
+  if (!el) { el = document.createElement('div'); el.id = 'tvstat'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="tvs-dunkel"></div><div class="tvs-tafel" role="dialog" aria-label="Match-Statistik">
+    <div class="tvs-kopf"><span class="tvs-tab">MATCH-STATISTIK</span><span>NACH ${esc(t.nach.toUpperCase())} · STAND ${esc(t.stand)}</span></div>
+    <div class="tvs-namen"><div style="justify-content:flex-end;border-color:var(--accent)"><span class="num">${esc(t.namen[0])}</span>${flagge(t.laender[0], 48, 32)}</div><div></div>
+      <div style="border-color:var(--amber)">${flagge(t.laender[1], 48, 32)}<span class="num">${esc(t.namen[1])}</span></div></div>
+    <div class="tvs-zeilen">${zeilen}</div></div>`;
+  el.className = 'an';
+  const weg = () => { el.className = 'weg'; document.removeEventListener('keydown', weg, true); setTimeout(() => { if (el.className === 'weg') el.className = ''; }, 500); };
+  el.onclick = weg;
+  document.addEventListener('keydown', weg, true);
+  clearTimeout(el._t); el._t = setTimeout(weg, 12000);
+}
+
 function uebernehmen(z) {
   if (!z || z.fehler) return;
   const erst = Z === null;
   Z = z;
-  if (erst) { letzterEffekt = z.effekt && z.effekt.id; letzteEinbl = z.einblendung && z.einblendung.id; }
+  if (erst) { letzterEffekt = z.effekt && z.effekt.id; letzteEinbl = z.einblendung && z.einblendung.id; letzteTvStat = z.tv_stat && z.tv_stat.id; letzterStatwert = z.statwert && z.statwert.id; }
+  if (z.tv_stat && z.tv_stat.id !== letzteTvStat) { letzteTvStat = z.tv_stat.id; if (!REMOTE) setTimeout(() => tvStatZeigen(z.tv_stat), 5800); }
+  if (z.statwert && z.statwert.id !== letzterStatwert) { letzterStatwert = z.statwert.id; statwertBis = Date.now() + 5000; setTimeout(rendern, 5100); }
   if (z.effekt && z.effekt.id !== letzterEffekt) { letzterEffekt = z.effekt.id; if (!REMOTE) effektZeigen(z.effekt); }
   if (z.einblendung && z.einblendung.id !== letzteEinbl) {
     letzteEinbl = z.einblendung.id;
@@ -272,6 +299,10 @@ function setupRendern() {
             <div class="stepper"><span>Anzahl ${s.einheit === 'sets' ? 'Sets' : 'Legs'}</span><span style="display:flex;align-items:center;gap:14px"><button type="button" data-step="anzahl" data-d="-1" aria-label="weniger">−</button><span class="wert">${s.anzahl}</span><button type="button" data-step="anzahl" data-d="1" aria-label="mehr">+</button></span></div>
             ${s.einheit === 'sets' ? `<div class="stepper"><span>Legs pro Set (First to)</span><span style="display:flex;align-items:center;gap:14px"><button type="button" data-step="lps" data-d="-1" aria-label="weniger">−</button><span class="wert">${s.lps}</span><button type="button" data-step="lps" data-d="1" aria-label="mehr">+</button></span></div>` : ''}
           </div></div>` : ''}
+        ${mitLegs && x01 ? `<div class="gruppe"><div class="lab">Tiebreak (2 Legs Vorsprung)</div><div class="chips">
+          ${chip('tiebreak', 'aus', s.tiebreak || 'aus', 'Aus')}${s.einheit === 'sets' ? chip('tiebreak', 'letzter', s.tiebreak || 'aus', 'Im letzten Satz') + chip('tiebreak', 'match', s.tiebreak || 'aus', 'In jedem Satz') : chip('tiebreak', 'match', s.tiebreak || 'aus', 'An')}</div>
+          ${s.tiebreak && s.tiebreak !== 'aus' ? `<div class="chips" style="align-items:center"><span style="font-size:14px;color:var(--muted)">Nach 2 Extra-Legs Gleichstand:</span>${chip('tbsd', 'ja', s.tb_sudden === false ? 'nein' : 'ja', 'Nächstes Leg entscheidet')}${chip('tbsd', 'nein', s.tb_sudden === false ? 'nein' : 'ja', 'Weiter bis 2 vorne')}</div>` : ''}
+          <div style="font-size:14px;color:var(--muted);line-height:1.5">Wie im World Matchplay: gewonnen ist erst mit zwei Legs Vorsprung.</div></div>` : ''}
         <div class="gruppe"><div class="lab">Wer beginnt</div><div class="chips">${chip('beginn', 'reihenfolge', s.beginn || 'reihenfolge', 'Reihenfolge')}${chip('beginn', 'ausbullen', s.beginn || 'reihenfolge', 'Ausbullen')}</div></div>
         <div class="gruppe"><div class="lab">Walk-ons</div>${woInfo}</div>
       </div>
@@ -289,6 +320,8 @@ function setupRendern() {
     if (g === 'start') { s.start = +w; s.spieler.forEach((p) => delete p.start); } else if (g === 'fmt') s.fmt = w; else if (g === 'einheit') s.einheit = w;
     else if (g === 'walkons') s.walkons_an = w === 'an';
     else if (g === 'beginn') s.beginn = w;
+    else if (g === 'tiebreak') s.tiebreak = w === 'aus' ? null : w;
+    else if (g === 'tbsd') s.tb_sudden = w === 'ja';
     else if (g.startsWith('inn')) s.spieler[+g.slice(3)].inn = w; else if (g.startsWith('out')) s.spieler[+g.slice(3)].out = w;
     setupRendern();
   });
@@ -810,6 +843,7 @@ function tvRendern() {
       </div>
       ${sets ? `<div class="zl"><div class="z" style="font-size:${zGr}px">${p.sets}</div>${dots(p.sets, g.ziel_sets)}</div>` : ''}
       <div class="zl"><div class="z" style="font-size:${zGr}px">${p.legs}</div>${dots(p.legs, g.ziel_legs)}</div>
+      ${Z.statwert && Z.statwert.spieler === i && Date.now() < statwertBis && zeilenH > 100 ? `<div class="sw-tag"><div><span>${esc(Z.statwert.label.toUpperCase())}</span><b class="num">${esc(Z.statwert.wert)}</b></div><i></i></div>` : ''}
       <div class="rs" data-rest="${i}" data-wert="${p.rest}" style="font-size:${rsGr}px;position:relative">${restAlt[i] !== undefined && !neuAufbau ? restAlt[i] : p.rest}${p.neun ? '<span class="neun">9</span>' : ''}${p.matchdart ? '<span class="mdart">MATCH DART</span>' : ''}</div>
     </div>`).join('');
   const akt = g.spieler[g.dran];
@@ -821,16 +855,17 @@ function tvRendern() {
   const fc = (t) => `<div class="fc ${t[0] === 'T' ? 't' : (t[0] === 'D' || t === 'BULL' ? 'd' : '')}">${esc(t)}</div>`;
   let co;
   if (g.bust) co = `<div class="sb-co bust"><div class="lab" style="color:#FF8A80">No Score</div><div class="num" style="font-weight:800;font-size:40px;color:#FF8A80">Überworfen</div></div>`;
-  else if (g.checkout) co = `<div class="sb-co"><div style="display:flex;justify-content:space-between"><div class="lab" style="color:var(--amber)">Checkout · ${akt.rest}</div><span style="font-size:13px;color:#D9C9A6">${3 - g.aufnahme.length} Dart${3 - g.aufnahme.length === 1 ? '' : 's'} übrig</span></div>
-      <div class="fchips">${g.checkout.map(fc).join('')}${g.checkout_alt ? `<span style="color:#D9C9A6;font-size:14px">oder</span>${g.checkout_alt.map(fc).join('')}` : ''}</div>
-      ${akt.neun ? '<div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--amber)"><b class="neun-klein">9</b>Auf 9-Darter-Kurs</div>' : ''}</div>`;
+  else if (g.checkout) co = `<div class="sb-co tv"><div class="co-band"><span class="co-l">CHECKOUT${g.checkout.length > 2 ? '' : ''}</span><span class="co-weg${g.checkout.length > 2 ? ' drei' : ''}">${g.checkout.map((t) => `<b>${esc(t)}</b>`).join('<i>·</i>')}</span></div>
+      <div class="co-info">${g.checkout_grund ? `über <b style="color:var(--accent)">${esc(g.checkout_grund.doppel)}</b> – dein bestes Doppel${g.checkout_grund.quote ? ' (' + g.checkout_grund.quote + ' %)' : ''}` : `${akt.rest} · ${3 - g.aufnahme.length} Dart${3 - g.aufnahme.length === 1 ? '' : 's'} übrig`}</div></div>`;
   else co = `<div class="sb-co leer"><div class="lab">Checkout</div><div style="font-size:16px;color:var(--muted)">Noch kein Finish möglich</div></div>`;
   const banner = Z.banner ? `<div class="banner"><b>${esc(Z.banner.text)}</b><span>Leertaste = weiter · E = eintragen</span></div>` : '';
   const alt = Z.alternative ? `<div style="position:absolute;left:56px;bottom:62px;font-size:15px;color:var(--muted)">Knapp! Doch <b style="color:var(--amber)">${esc(Z.alternative)}</b>? (A)</div>` : '';
   const ticker = (g.verlauf || []).slice().reverse().map((v) => `<span><b>${esc(v.name)}</b> ${v.bust ? 'No Score' : v.punkte}</span>`).join('<span class="sl">/</span>');
-  const einbl = Z.einblendung && Date.now() < einblBis ? `<div class="einbl"><div><span>CALLER</span>${esc(Z.einblendung.text)}</div></div>` : '';
+  const einbl = Z.einblendung && Date.now() < einblBis && !(g.spieler[g.dran] && g.spieler[g.dran].neun_spannung) ? `<div class="einbl"><div><span>CALLER</span>${esc(Z.einblendung.text)}</div></div>` : '';
   const vs = n === 2 ? `<div class="sb-vs">${flagge(g.spieler[0].land, 30, 20)}<span>${esc(g.spieler[0].name)}</span><span class="vs">vs</span><span style="color:#C9D3CE">${esc(g.spieler[1].name)}</span>${flagge(g.spieler[1].land, 30, 20)}</div>` : '<div></div>';
-  $app.innerHTML = `<div class="buehne-rahmen"><div class="sb">
+  const spannung = g.spieler[g.dran] && g.spieler[g.dran].neun_spannung && !g.bust;
+  const neunBox = spannung ? `<div class="neun-box"><div class="neun-t">NEUN-DARTER MÖGLICH</div>${g.checkout ? `<div class="reihe" style="gap:10px">${g.checkout.map((d) => `<span class="neun-d">${esc(d)}</span>`).join('')}</div>` : ''}</div>` : '';
+  $app.innerHTML = `<div class="buehne-rahmen"><div class="sb${spannung ? ' neun-spannung' : ''}">${neunBox}
     <div class="sb-kopf"><div style="display:flex;align-items:center;gap:12px">${LOGO}<div class="num" style="font-weight:800;font-size:24px;letter-spacing:4px">DART SCORER</div></div>${vs}
       <div style="display:flex;justify-content:flex-end;gap:10px"><div class="pill" style="font-size:14px">${esc(g.format)}</div>${Z.wm_match ? `<div class="pill" style="font-size:14px;border-color:var(--amber);color:var(--amber)">🏆 WM · ${esc(Z.wm_match.rundenname)}</div>` : ''}${Z.liga_match ? `<div class="pill" style="font-size:14px;border-color:#B98CFF;color:#B98CFF">LIGA · ${esc(Z.liga_match.titel)}</div>` : ''}${Z.karriere_match ? `<div class="pill" style="font-size:14px;border-color:var(--accent);color:var(--accent)">KARRIERE · ${esc(Z.karriere_match.titel)}</div>` : ''}<div class="pill stark" style="font-size:14px">${sets ? 'Set ' + g.set_nr + ' · ' : ''}Leg ${g.leg_nr}</div><button type="button" class="knopf klein" id="sb-pause" style="min-height:36px;padding:0 14px;font-size:14px" aria-label="Pause">❚❚</button><button type="button" class="knopf klein" id="sb-menue" style="min-height:36px;padding:0 14px;font-size:14px">Menü</button></div></div>
     <div class="tabkopf" style="grid-template-columns:${spalten};margin-bottom:-8px"><div></div><div class="lab links">Spieler</div>${sets ? '<div class="lab">Sets</div>' : ''}<div class="lab">Legs</div><div class="lab">Rest</div></div>
@@ -935,7 +970,17 @@ const statKachel = (l, w) => `<div class="stat"><div class="l">${l}</div><div cl
 
 function effektZeigen(e) {
   let deko = '', inhalt = '', dauer = 4000, klasse = '';
-  if (e.typ === '180') {
+  if (e.neun) {
+    dauer = 11000; klasse = ' neunfx';
+    deko = `<g class="drehen">${strahlen(800, 380, 24, 1400, '#F2C14E', 0.07)}</g>${konfetti(150)}`;
+    const auf = [0, 3, 6].map((k) => `<div class="neun-auf"><div class="reihe" style="gap:8px">${e.neun.slice(k, k + 3).map((d) => `<span class="neun-d">${esc(d)}</span>`).join('')}</div></div>`).join('');
+    inhalt = `<div class="lab" style="color:#F2C14E;letter-spacing:8px">Perfektes Leg</div>
+      <div class="gross" style="font-size:220px;color:#F2C14E;text-shadow:0 0 40px rgba(242,193,78,.45)">Neun-Darter</div>
+      ${e.spitzname ? `<div class="spitz" style="font-size:30px">„${esc(e.spitzname)}“</div>` : ''}
+      <div class="num" style="font-weight:800;font-size:80px;text-transform:uppercase">${esc(e.name)}</div>
+      <div class="reihe" style="gap:40px;margin-top:14px">${auf}</div>
+      <div class="pill" style="margin-top:16px;background:rgba(0,0,0,.45);color:#F2E2C4;font-size:16px">Eingetragen in die Hall of Fame</div>`;
+  } else if (e.typ === '180') {
     deko = `<g class="drehen">${strahlen(800, 470, 24, 1100, '#3DFF8A', 0.07)}</g>${ringeSvg(800, 470)}`;
     inhalt = `<div class="sub" style="font-size:46px;letter-spacing:12px">One hundred and</div>
       <div class="gross" style="font-size:440px;letter-spacing:-6px;color:var(--accent);text-shadow:10px 10px 0 rgba(61,255,138,.16)">180</div>

@@ -74,6 +74,20 @@ def checkout(rest, darts=3, out="double", ohne=None):
     return _checkout(rest, darts, out, frozenset(ohne or ()))
 
 
+def checkout_bevorzugt(rest, darts=3, out="double", liebling=None):
+    """Checkout-Weg; trifft der Spieler ein Doppel deutlich besser, wird der Weg darueber gebaut, sofern er
+    nicht mehr Darts braucht. Gibt (weg, ueber_liebling) zurueck."""
+    weg = checkout(rest, darts, out)
+    if not weg or out != "double" or not liebling or weg[-1] == liebling:
+        return weg, False
+    andere = {d[0] for d in _DOUBLES if d[0] != liebling}
+    alt = checkout(rest, darts, out, ohne=andere)
+    if alt and len(alt) <= len(weg) and sum(_setup_strafe(next(x for x in _ALLE if x[0] == a)) for a in alt[:-1]) <= \
+            sum(_setup_strafe(next(x for x in _ALLE if x[0] == a)) for a in weg[:-1]) + 3:
+        return alt, True
+    return weg, False
+
+
 @lru_cache(maxsize=4096)
 def _checkout(rest, darts, out, ohne):
     if rest < 1 or rest > 180:
@@ -116,15 +130,23 @@ def _checkout(rest, darts, out, ohne):
 
 # ------------------------------------------------------------------ Match
 class Match:
-    def __init__(self, spieler, start=501, fmt="best", einheit="legs", anzahl=5, legs_pro_set=3):
+    tiebreak, tb_sudden = None, True          # Standardwerte (auch fuer alte gespeicherte Spielstaende)
+
+    def __init__(self, spieler, start=501, fmt="best", einheit="legs", anzahl=5, legs_pro_set=3,
+                 tiebreak=None, tb_sudden=True):
         self.spieler = [dict(name=p.get("name") or f"Spieler {i + 1}", inn=p.get("inn", "straight"),
                              out=p.get("out", "double"), bot=int(p["bot"]) if p.get("bot") else None,
                              bot_avg=float(p["bot_avg"]) if p.get("bot_avg") else None,
                              spitzname=(p.get("spitzname") or "").strip(), land=p.get("land") or "",
-                             start=int(p.get("start") or start), profil=p.get("profil"), form=p.get("form"))
+                             start=int(p.get("start") or start), profil=p.get("profil"), form=p.get("form"),
+                             lieblingsdoppel=p.get("lieblingsdoppel"))
                         for i, p in enumerate(spieler)]
         self.start, self.fmt, self.einheit = int(start), fmt, einheit
         self.anzahl, self.lps = int(anzahl), int(legs_pro_set)
+        # Tiebreak: None | "letzter" (nur im entscheidenden Satz) | "match" (in jedem Satz)
+        # -> ein Satz/Leg-Match ist erst mit 2 Legs Vorsprung gewonnen; tb_sudden: bei Gleichstand nach
+        #    2 Extra-Legs entscheidet das naechste Leg
+        self.tiebreak, self.tb_sudden = (tiebreak if tiebreak in ("letzter", "match") else None), bool(tb_sudden)
         n = len(self.spieler)
         self.sets = [0] * n
         self.legs = [0] * n           # Legs im aktuellen Set (bzw. gesamt bei Legs-Modus)
@@ -346,21 +368,58 @@ class Match:
             self.ergebnis = self._auswerten()
         return ergebnis
 
+    # ---------------------------------------------- Tiebreak
+    def _legs_ziel(self):
+        return self.lps if self.einheit == "sets" else self.ziel(self.anzahl)
+
+    def tiebreak_aktiv(self):
+        """Gilt im laufenden Satz (bzw. im Legs-Match) die 2-Legs-Vorsprung-Regel?"""
+        if not self.tiebreak:
+            return False
+        if self.einheit != "sets" or self.tiebreak == "match":
+            return True
+        z = self.ziel(self.anzahl)
+        return len(self.spieler) == 2 and all(x == z - 1 for x in self.sets)     # entscheidender Satz
+
+    def _satz_gewonnen(self, i, legs):
+        """Haette Spieler i mit diesen Legs den Satz (bzw. das Legs-Match) gewonnen?"""
+        z = self._legs_ziel()
+        if legs[i] < z:
+            return False
+        if not self.tiebreak_aktiv():
+            return True
+        andere = max((l for j, l in enumerate(legs) if j != i), default=0)
+        if legs[i] - andere >= 2:
+            return True
+        return self.tb_sudden and legs[i] >= z + 3        # Gleichstand bei z+2 : z+2 -> naechstes Leg entscheidet
+
+    def tiebreak_info(self):
+        if not self.tiebreak_aktiv() or self.sieger is not None:
+            return None
+        z = self._legs_ziel()
+        if min(self.legs) < z - 1 and max(self.legs) < z:
+            return None
+        sudden = self.tb_sudden and len(set(self.legs)) == 1 and self.legs[0] >= z + 2
+        return dict(sudden=sudden, entscheidend=self.einheit != "sets" or all(x == self.ziel(self.anzahl) - 1 for x in self.sets))
+
     def _leg_gewonnen(self, i, finish, weg):
         self.serie = [0 if j == i else s + 1 for j, s in enumerate(self.serie)]
         self.legs[i] += 1
         self.legs_gesamt[i] += 1
         typ = "leg"
         if self.einheit == "sets":
-            if self.legs[i] >= self.lps:
+            if self._satz_gewonnen(i, self.legs):
                 self.sets[i] += 1
                 typ = "set"
                 if self.sets[i] >= self.ziel(self.anzahl):
                     typ = "match"
-        elif self.legs[i] >= self.ziel(self.anzahl):
+        elif self._satz_gewonnen(i, self.legs):
             typ = "match"
         self.overlay = dict(id=time.time(), typ=typ, name=self.spieler[i]["name"], finish=finish, weg=weg,
                             stand=self.stand_text())
+        if self.spieler[i]["start"] == 501 and self.spieler[i]["inn"] == "straight" and self.leg_darts[i] == 9:
+            darts = [d["label"] for e in (self._historie or []) if e.get("spieler") == i for d in e.get("darts", [])]
+            self.overlay["neun_darts"] = (darts + list(weg))[-9:]       # perfektes Leg
         if typ == "match":
             self.sieger = i
             self.aufnahme = []
@@ -388,6 +447,8 @@ class Match:
         t = "%d · %s %d %s" % (self.start, f, self.anzahl, "Sets" if self.einheit == "sets" else "Legs")
         if self.einheit == "sets":
             t += " · %d Legs pro Set" % self.lps
+        if self.tiebreak:
+            t += " · Tiebreak"
         return t
 
     def kennzahlen(self, i):
@@ -421,9 +482,11 @@ class Match:
         """Kann Spieler i mit einem Checkout jetzt das Match gewinnen?"""
         if i != self.dran or self.sieger is not None:
             return False
-        if self.einheit == "sets":
-            return self.legs[i] + 1 >= self.lps and self.sets[i] + 1 >= self.ziel(self.anzahl)
-        return self.legs[i] + 1 >= self.ziel(self.anzahl)
+        legs = list(self.legs)
+        legs[i] += 1
+        if not self._satz_gewonnen(i, legs):
+            return False
+        return self.einheit != "sets" or self.sets[i] + 1 >= self.ziel(self.anzahl)
 
     def zustand(self):
         e = self.ergebnis
@@ -432,10 +495,12 @@ class Match:
         uebrig = 3 - len(self.aufnahme)
         weg = None
         alt = None
+        grund = None
         if self.sieger is None and e["drin"] and not e["bust"] and not e["gewonnen"] and uebrig > 0:
-            weg = checkout(rest, uebrig, p["out"])
-            if weg:
-                alt = checkout(rest, uebrig, p["out"], ohne={weg[-1]})
+            lieb = p.get("lieblingsdoppel") or {}
+            weg, ueber = checkout_bevorzugt(rest, uebrig, p["out"], lieb.get("doppel"))
+            if ueber:
+                grund = dict(doppel=lieb["doppel"], quote=lieb.get("quote"))
         spieler = []
         for i, sp in enumerate(self.spieler):
             k = self.kennzahlen(i)
@@ -445,7 +510,9 @@ class Match:
                                 handicap=max(p2["start"] for p2 in self.spieler) - sp["start"],
                                 form=("heiß" if sp["form"] < 0.96 else "kalt" if sp["form"] > 1.04 else "normal") if sp.get("form") else None,
                                 nervoes=self.serie[i] >= 3 and bool(sp.get("profil")),
-                                neun=self.neun_darter(i), matchdart=self.matchdart(i) and weg is not None and len(weg) == 1,
+                                neun=self.neun_darter(i),
+                                neun_spannung=self.neun_darter(i) and i == self.dran and self.leg_darts[i] + len(self.aufnahme) >= 6,
+                                matchdart=self.matchdart(i) and weg is not None and len(weg) == 1,
                                 rest=rest if i == self.dran else self.rest[i],
                                 sets=self.sets[i], legs=self.legs[i], legs_gesamt=self.legs_gesamt[i],
                                 letzte=letzte, drin=e["drin"] if i == self.dran else self.drin[i], **k))
@@ -453,11 +520,11 @@ class Match:
                     leg_nr=self.leg_nr, set_nr=self.set_nr,
                     aufnahme=[d["label"] for d in self.aufnahme], summe=e["punkte"],
                     aufnahme_pos=[d.get("pos") for d in self.aufnahme],
-                    bust=e["bust"], gewonnen=e["gewonnen"], checkout=weg, checkout_alt=alt, overlay=self.overlay,
+                    bust=e["bust"], gewonnen=e["gewonnen"], checkout=weg, checkout_alt=alt, checkout_grund=grund, overlay=self.overlay,
                     sieger=self.sieger, stand=self.stand_text(), beginner=self.beginner,
                     ziel_legs=self.lps if self.einheit == "sets" else self.ziel(self.anzahl),
                     ziel_sets=self.ziel(self.anzahl) if self.einheit == "sets" else None,
-                    verlauf=self.verlauf[-8:], leg_verlauf=self.verlauf_leg())
+                    verlauf=self.verlauf[-8:], leg_verlauf=self.verlauf_leg(), tiebreak=self.tiebreak_info())
 
     def statistik(self):
         return [dict(name=sp["name"], heat=self.stats[i]["heat"], doppel=self.stats[i]["doppel"],

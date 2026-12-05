@@ -263,3 +263,22 @@ def direktvergleich(a, b):
     kb = schluessel(b)
     spiele = [x for x in p["matches"] + p.get("modi", []) if len(x["gegner"]) == 1 and schluessel(x["gegner"][0]) == kb]
     return dict(spiele=len(spiele), siege=sum(1 for x in spiele if x["sieg"]))
+
+
+def lieblingsdoppel(name):
+    """Das Doppel, das jemand deutlich besser trifft als die anderen (fuer die Checkout-Hilfe) - oder None."""
+    p = laden()["spieler"].get(schluessel(name))
+    if not p or not p.get("doppel"):
+        return None
+    alle_t = sum(t for t, v in p["doppel"].values())
+    alle_v = sum(v for t, v in p["doppel"].values())
+    if alle_v < 40:
+        return None
+    schnitt = alle_t / alle_v
+    best = None
+    for z, (t, v) in p["doppel"].items():
+        if v >= 15 and t >= 5 and z != "BULL":
+            q = t / v
+            if q >= max(0.2, schnitt * 1.3) and (best is None or q > best[1]):
+                best = (z, q)
+    return dict(doppel=best[0], quote=round(100 * best[1])) if best else None

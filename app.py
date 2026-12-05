@@ -93,6 +93,8 @@ class App:
         self.walkon_abbruch = False
         self.walkon_test = None      # Probe aus den Einstellungen: {name, phase: laden|intro|refrain}
         self.bot_naechster = 0.0
+        self.tv_stat = None          # Statistik-Tafel zwischen den Saetzen
+        self.statwert = None         # einzelner Wert neben dem Rest
         self.effekt = None           # Vollbild-Effekt (180, No Score, Game Shot, Big Fish, Matchsieg)
         self.wm = wm.laden()         # laufendes Turnier (Speicherstand) oder None
         self.ausbullen = None        # {werfer, wuerfe:[{name,x,y,mm}], ergebnis, danach}
@@ -118,7 +120,7 @@ class App:
     def zustand(self):
         with self.lock:
             z = dict(version=self.version, bildschirm=self.bildschirm, config=self.config, banner=self.banner,
-                     walkon=self.walkon, walkon_test=self.walkon_test, kam_aus_spiel=self.kam_aus_spiel, musik_quelle=musik.quelle(), effekt=self.effekt, einblendung=self.einblendung,
+                     walkon=self.walkon, walkon_test=self.walkon_test, kam_aus_spiel=self.kam_aus_spiel, musik_quelle=musik.quelle(), effekt=self.effekt, einblendung=self.einblendung, tv_stat=self.tv_stat, statwert=self.statwert,
                      wm=wm.uebersicht(self.wm) if self.wm else None, wm_match=self.wm_match,
                      liga=liga.uebersicht(self.liga) if self.liga else None, liga_match=self.liga_match,
                      karriere=karriere.uebersicht(self.karriere) if self.karriere else None,
@@ -154,13 +156,20 @@ class App:
                 if cfg.get("walkons_an", True):        # immer frisch (Revanche hatte sonst alte Einstellungen)
                     p["walkon"] = self._wm_walkon(dict(name=pr["name"], mensch=False, song=pr.get("song"),
                                                        artist=pr.get("artist", "")))
+        for p in spieler:
+            if not p.get("bot") and not p.get("bot_avg") and p.get("name"):
+                try:
+                    p["lieblingsdoppel"] = profile_db.lieblingsdoppel(p["name"])     # fuer die Checkout-Hilfe
+                except Exception:
+                    p["lieblingsdoppel"] = None
         modus = cfg.get("modus") or "x01"
         if modus in modi.KLASSEN:
             self.match = modi.neu(modus, spieler, cfg)
         else:
             self.match = Match(spieler, start=cfg.get("start", 501), fmt=cfg.get("fmt", "best"),
                                einheit=cfg.get("einheit", "legs"), anzahl=cfg.get("anzahl", 3),
-                               legs_pro_set=cfg.get("lps", 3))
+                               legs_pro_set=cfg.get("lps", 3), tiebreak=cfg.get("tiebreak"),
+                               tb_sudden=cfg.get("tb_sudden", True))
         self.config = cfg
         self.bildschirm = "spiel"
         self.pause = False
@@ -191,6 +200,7 @@ class App:
                 intro(m.dran)
 
         self.effekt = self.einblendung = None
+        self.tv_stat = self.statwert = None
         walkons = [(p["name"], (p.get("spitzname") or "").strip(),
                     p["walkon"] if p["walkon"].get("start") else dict(p["walkon"], start=STANDARD_REFRAIN))
                    for p in cfg.get("spieler", [])
@@ -382,6 +392,47 @@ class App:
                 self._abschliessen()
                 self._geaendert()
 
+    def _tv_statistik(self, m, nach):
+        """Grosse Statistik-Tafel wie im TV (nach jedem Satz bzw. jedem dritten Leg)."""
+        ks = [m.kennzahlen(i) for i in range(2)]
+        def z(lab, key, fmt=lambda v: str(v), roh=None):
+            return dict(label=lab, werte=[fmt(k[key]) for k in ks], roh=[(roh or (lambda k: k[key]))(k) for k in ks])
+        zahl = lambda v: ("%.2f" % v).replace(".", ",")
+        zeilen = [z("3-Dart-Average", "avg", zahl), z("First 9 Average", "f9", zahl), z("180er", "n180"),
+                  z("140+", "n140"), z("100+", "n100"),
+                  dict(label="Checkout-Quote", werte=["%d %%" % round(k["checkout_quote"]) if k["darts_auf_doppel"] else "–" for k in ks],
+                       roh=[k["checkout_quote"] for k in ks]),
+                  dict(label="Höchstes Finish", werte=[str(k["hoechstes_finish"] or "–") for k in ks], roh=[k["hoechstes_finish"] for k in ks])]
+        stand = " : ".join(str(x) for x in (m.sets if m.einheit == "sets" else m.legs))
+        self.tv_stat = dict(id=time.time(), nach=nach, stand=stand, einheit="Sätze" if m.einheit == "sets" else "Legs",
+                            namen=[sp["name"] for sp in m.spieler], laender=[sp.get("land", "") for sp in m.spieler],
+                            zeilen=zeilen)
+
+    def _statwert_pruefen(self, m, i):
+        """Ab und zu einen einzelnen Wert neben dem Rest einblenden (wie im TV)."""
+        if m.stats[i]["visits"] % 4 != 3:        # pro Spieler ungefaehr jede vierte Aufnahme
+            return
+        k = m.kennzahlen(i)
+        rest = m.rest[i]
+        lv = m.leg_visits[i]
+        if 2 <= rest <= 170 and k["darts_auf_doppel"] >= 3:
+            lab, wert = "Checkout-Quote", "%d / %d · %d %%" % (k["checkouts"], k["darts_auf_doppel"], round(k["checkout_quote"]))
+        elif m.serie[1 - i] >= 2:
+            lab, wert = "Legs in Folge", str(m.serie[1 - i])
+        elif len(lv) >= 3 and sum(v["darts"] for v in lv):
+            la = 3 * sum(v["punkte"] for v in lv) / sum(v["darts"] for v in lv)
+            if la >= k["avg"] + 8:
+                lab, wert = "Leg-Average", ("%.1f" % la).replace(".", ",")
+            else:
+                lab, wert = "Match-Average", ("%.2f" % k["avg"]).replace(".", ",")
+        elif k["n180"] >= 2:
+            lab, wert = "180er im Match", str(k["n180"])
+        elif k["darts"] >= 9:
+            lab, wert = "Match-Average", ("%.2f" % k["avg"]).replace(".", ",")
+        else:
+            return
+        self.statwert = dict(id=time.time(), spieler=i, label=lab, wert=wert)
+
     def _effekt_aufnahme(self, punkte, bust):
         m = self.match
         sp = m.spieler[m.dran]
@@ -403,8 +454,14 @@ class App:
             # Aufnahme wird mit Fehlwuerfen aufgefuellt -> Punktzahl ansagen
             pass
         punkte, bust, voll = e["punkte"], e["bust"], m.aufnahme_fertig()
+        werfer = m.dran
         self._aufnahme_nr += 1
         typ = m.abschliessen()
+        if _x01(m) and len(m.spieler) == 2 and not getattr(m, "team", None):
+            if typ is None:
+                self._statwert_pruefen(m, werfer)
+            elif typ == "set" or (typ == "leg" and m.einheit == "legs" and m.leg_nr > 1 and (m.leg_nr - 1) % 3 == 0):
+                self._tv_statistik(m, "Satz %d" % (m.set_nr - 1) if typ == "set" else "Leg %d" % (m.leg_nr - 1))
         if typ == "match" and not _x01(m):
             self._spielstand_loeschen()
             try:
@@ -439,6 +496,9 @@ class App:
             if not _x01(m):
                 self.effekt.update(modus=m.modus, variante=None, big_fish=False, finish=None,
                                    text=modi.MODI[m.modus]["titel"])
+            elif ov.get("neun_darts"):
+                self.effekt.update(neun=ov["neun_darts"], spitzname=m.spieler[m.sieger if m.sieger is not None else 0].get("spitzname", ""))
+                self._hall_of_fame(m, ov)
             if typ == "match" and self.wm_match and self.wm:
                 self._wm_ergebnis()
             if typ == "match" and self.karriere_match and self.karriere and not self.karriere_match.get("beendet"):
@@ -529,6 +589,22 @@ class App:
         self.bildschirm = "spiel"
         self.bot_pause_bis = time.time() + 4.0
         self.ansage.leg_start(self.match.spieler[self.match.dran]["name"])
+
+    def _hall_of_fame(self, m, ov):
+        """Neun-Darter fuer immer festhalten (Menschen und Profis)."""
+        try:
+            name = ov.get("name")
+            sp = next((x for x in m.spieler if x["name"] == name), {})
+            gegner = ", ".join(x["name"] for x in m.spieler if x["name"] != name)
+            anlass = ("WM · " + self.wm_match["rundenname"]) if self.wm_match else ("Liga" if self.liga_match else (
+                "Karriere" if self.karriere_match else ("Online-Duell" if self.online else "")))
+            self.rekorde.setdefault("hall_of_fame", []).append(dict(
+                name=name, gegner=gegner, darts=ov.get("neun_darts"), datum=time.strftime("%d.%m.%Y"),
+                leg=m.leg_nr - (0 if m.sieger is not None else 1), anlass=anlass,
+                cpu=bool(sp.get("bot") or sp.get("bot_avg"))))
+            json_speichern(REKORDE, self.rekorde)
+        except Exception as e:
+            print("Hall of Fame nicht gespeichert:", e)
 
     def _rekorde_aktualisieren(self, m):
         """Rekorde fuer den Bildschirmschoner (nur Menschen)."""
@@ -673,8 +749,10 @@ class App:
                 eintrag["profil"] = sp.get("profil")
                 eintrag["form"] = bot.form_wuerfeln(sp.get("profil"))
             spieler.append(eintrag)
+        finale = r == len(wm.rundennamen(t)) - 1
         cfg = dict(start=501, fmt="first", einheit=f["einheit"], anzahl=wm.ziel(t, r), lps=f.get("lps", 3),
-                   walkons_an=True, spieler=spieler, beginn="ausbullen")
+                   walkons_an=True, spieler=spieler, beginn="ausbullen",
+                   tiebreak="letzter" if finale else None)       # WM-Finale: Tiebreak im letzten Satz wie im Original
         self.wm_match = dict(runde=r, index=i, ids=[s["a"], s["b"]], rundenname=wm.rundenname(t, r), beendet=False)
         self.neues_spiel(cfg)
         self.config = None    # Revanche/Neues Spiel gelten nicht fuer WM-Matches
@@ -781,6 +859,7 @@ class App:
                     if o.get("typ") != "bull" and self.bildschirm == "spiel":
                         self.aktion(dict(o, _online=True))
                 self.effekt = self.einblendung = None
+                self.tv_stat = self.statwert = None
             finally:
                 self.ansage.an = an
             self._geaendert()
