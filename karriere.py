@@ -20,7 +20,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 DATEI = os.path.join(HIER, "karriere.json")
 VERSION = 2
 
-SCHWIERIGKEIT = {"leicht": (0.70, "Leicht"), "mittel": (0.80, "Mittel"), "schwer": (0.90, "Schwer"), "echt": (1.0, "Echte Stärke")}
+SCHWIERIGKEIT = {"angepasst": (None, "An deinen Average angepasst"), "leicht": (0.70, "Leicht"), "mittel": (0.80, "Mittel"), "schwer": (0.90, "Schwer"), "echt": (1.0, "Echte Stärke")}
 
 # art: pc/et (Pro Tour), major, wm, pl (Premier-League-Abend), plo (Play-offs)
 # feld: Teilnehmer, ziele: First to … Legs pro Runde, preis: Preisgeld fuers Ausscheiden in Runde k (letzter = Sieger)
@@ -171,7 +171,8 @@ def neu(cfg):
     oom[name] = []
     direkt = cfg.get("einstieg") == "direkt"
     k = dict(v=VERSION, name=name, spitzname=(cfg.get("spitzname") or "").strip(), land=cfg.get("land") or "GER",
-             schwierigkeit=cfg.get("schwierigkeit") if cfg.get("schwierigkeit") in SCHWIERIGKEIT else "mittel",
+             schwierigkeit=cfg.get("schwierigkeit") if cfg.get("schwierigkeit") in SCHWIERIGKEIT else "angepasst",
+             niveau=max(20, min(110, int(cfg.get("niveau") or 60))), walkon=cfg.get("walkon") or None,
              saison=1, idx=0, oom=oom, turnier=None, ergebnisse=[], erfolge={}, titel=[], rang_vorher=None,
              erstellt=time.time(), seed=random.randrange(10 ** 9), karte=direkt, karte_seit=1,
              phase="saison" if direkt else "qschool", qs_idx=0, ct={}, pl=None, meldungen=[])
@@ -269,8 +270,12 @@ def info(k, name):
 def staerke(k, name):
     """Average, mit dem ein Gegner in dieser Karriere wirft (nach Schwierigkeit skaliert)."""
     if name == k["name"]:
-        return 60.0
-    return round(info(k, name)["avg"] * SCHWIERIGKEIT[k["schwierigkeit"]][0], 1)
+        return float(k.get("niveau") or 60)
+    avg = info(k, name)["avg"]
+    if k["schwierigkeit"] == "angepasst":
+        # um den eigenen Average herum: Littler (103) ~ 7 besser als du, Profis um dich herum, Nachwuchs darunter
+        return round(max(20.0, min(112.0, float(k.get("niveau") or 60) + (avg - 96))), 1)
+    return round(avg * SCHWIERIGKEIT[k["schwierigkeit"]][0], 1)
 
 
 # ------------------------------------------------------------ Premier League
@@ -822,7 +827,8 @@ def uebersicht(k):
                                 for n in pl_tabelle(k)])
     titel_mc = mc_titel(k, ich)
     return dict(name=ich, spitzname=k["spitzname"], land=k["land"], saison=k["saison"],
-                schwierigkeit=SCHWIERIGKEIT[k["schwierigkeit"]][1], phase=k.get("phase", "saison"),
+                schwierigkeit=SCHWIERIGKEIT[k["schwierigkeit"]][1], stufe=k["schwierigkeit"], niveau=k.get("niveau", 60),
+                walkon=k.get("walkon"), phase=k.get("phase", "saison"),
                 qs_tag=k.get("qs_idx", 0) + 1, karte=bool(k.get("karte")),
                 rang=rang(k, ich) if k.get("karte") else None, rang_vorher=k.get("rang_vorher"),
                 protour_rang=protour_rang(k, ich), geld=geld(k, ich), protour_geld=protour_geld(k, ich),

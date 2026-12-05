@@ -5,12 +5,13 @@ const geldText = (g) => g >= 1e6 ? zahlDe(g / 1e6, 2) + ' Mio £' : g >= 1000 ? 
 
 function karriereSetupStart() {
   const p = profilListe[0];
-  karCfg = { name: p ? p.name : '', spitzname: p ? p.spitzname || '' : '', land: p ? p.land || 'GER' : 'GER', schwierigkeit: 'mittel', einstieg: 'qschool' };
-  profileLaden().then(() => { if (Z && Z.bildschirm === 'karriere_setup' && !karCfg.name && profilListe[0]) { const q = profilListe[0]; Object.assign(karCfg, { name: q.name, spitzname: q.spitzname || '', land: q.land || 'GER' }); karriereSetupRendern(); } });
+  karCfg = { name: p ? p.name : '', spitzname: p ? p.spitzname || '' : '', land: p ? p.land || 'GER' : 'GER', walkon: p ? p.walkon || null : null, schwierigkeit: 'angepasst', niveau: 60, einstieg: 'qschool' };
+  if (songs === null) songsLaden().then(() => { if (Z && Z.bildschirm === 'karriere_setup') karriereSetupRendern(); });
+  profileLaden().then(() => { if (Z && Z.bildschirm === 'karriere_setup' && !karCfg.name && profilListe[0]) { const q = profilListe[0]; Object.assign(karCfg, { name: q.name, spitzname: q.spitzname || '', land: q.land || 'GER', walkon: q.walkon || null }); karriereSetupRendern(); } });
 }
 function karriereSetupRendern() {
   const c = karCfg;
-  const stufen = [['leicht', 'Leicht', 'Profis werfen etwa 70 % ihrer echten Stärke (Littler ~ Ø 72)'], ['mittel', 'Mittel', 'etwa 80 % (Littler ~ Ø 83)'], ['schwer', 'Schwer', 'etwa 90 %'], ['echt', 'Echt', 'volle Stärke wie im Fernsehen']];
+  const stufen = [['angepasst', 'An meinen Average angepasst', 'Profis werfen um deinen Average herum, Nachwuchs und Amateure darunter'], ['leicht', 'Leicht', 'Profis werfen etwa 70 % ihrer echten Stärke (Littler ~ Ø 72)'], ['mittel', 'Mittel', 'etwa 80 % (Littler ~ Ø 83)'], ['schwer', 'Schwer', 'etwa 90 %'], ['echt', 'Echt', 'volle Stärke wie im Fernsehen']];
   $app.innerHTML = `<div class="seite">
     <div class="seitenkopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab">Neue Karriere</div><div class="titel">Auf die Tour</div></div>
       <div style="display:flex;gap:12px"><button type="button" class="knopf" id="ks-menue">← Menü</button><button type="button" class="knopf haupt" id="ks-start">Karriere starten →</button></div></div>
@@ -23,11 +24,16 @@ function karriereSetupRendern() {
             <label class="mu-label">SPITZNAME<input type="text" id="ks-spitz" value="${esc(c.spitzname)}" maxlength="20" placeholder="optional" autocomplete="off" class="klein"></label>
             <label class="mu-label">LAND<button type="button" class="land-knopf" id="ks-land">${c.land ? flagge(c.land, 30, 20) : ''}<span>${esc((LAENDER.find((l) => l[0] === c.land) || ['', 'Kein Land'])[1])}</span><span style="color:var(--dim)">▾</span></button></label>
           </div>
-          <div style="font-size:14px;color:var(--muted)">Walk-on, MC-Vorstellung und Statistik kommen aus dem Spielerprofil.</div></div>
+          <div style="display:flex;flex-direction:column;gap:6px"><span class="lab">WALK-ON</span>${songs && !songFehler ? (c.walkon
+            ? `<button type="button" class="wo-zeile" id="ks-walk"><span class="mini"><i style="height:10px"></i><i style="height:18px"></i><i style="height:13px"></i></span><b style="font-weight:600">${esc(c.walkon.titel)}</b><span style="color:var(--muted)">${esc(c.walkon.artist)} · ab ${zeit(c.walkon.start || 0)}</span><span style="margin-left:auto;color:var(--muted)">Ändern</span></button>`
+            : '<button type="button" class="wo-zeile leer" id="ks-walk">♪ Walk-on wählen</button>') : `<div style="font-size:14px;color:var(--muted)">${songs === null ? 'Walk-on-Playlist wird geladen …' : 'Walk-on-Playlist nicht erreichbar.'}</div>`}</div>
+          <div style="font-size:14px;color:var(--muted)">Walk-on, Spitzname und Land werden auch im Spielerprofil gespeichert.</div></div>
       </div>
       <div class="card block">
         <div class="gruppe"><div class="lab">Schwierigkeit</div>
-          <div style="display:flex;flex-direction:column;gap:8px">${stufen.map(([k, t, x]) => `<button type="button" class="ks-stufe${c.schwierigkeit === k ? ' an' : ''}" data-ks="${k}"><b>${t}</b><span>${x}</span></button>`).join('')}</div></div>
+          <div style="display:flex;flex-direction:column;gap:8px">${stufen.map(([k, t, x]) => `<button type="button" class="ks-stufe${c.schwierigkeit === k ? ' an' : ''}" data-ks="${k}"><b>${t}</b><span>${x}</span></button>`).join('')}</div>
+          ${c.schwierigkeit === 'angepasst' ? `<div class="stepper"><span>Dein Average ungefähr</span><span style="display:flex;align-items:center;gap:14px"><button type="button" data-kniv="-5" aria-label="weniger">−</button><span class="wert">${c.niveau}</span><button type="button" data-kniv="5" aria-label="mehr">+</button></span></div>
+          <div style="font-size:14px;color:var(--muted);line-height:1.5">Damit werfen etwa: Littler Ø ${Math.round(c.niveau + 7)}, Profis aus der Mitte Ø ${Math.round(c.niveau - 4)}, Tour-Nachwuchs Ø ${Math.round(c.niveau - 12)}, Q-School-Gegner Ø ${Math.round(c.niveau - 19)}. Lässt sich später in der Karriere ändern.</div>` : ''}</div>
         <div class="gruppe"><div class="lab">Einstieg</div><div class="chips">${chip('kein', 'qschool', c.einstieg, 'Über die Q-School')}${chip('kein', 'direkt', c.einstieg, 'Direkt auf die Tour')}</div>
           <div style="font-size:14px;color:var(--muted);line-height:1.55">${c.einstieg === 'direkt' ? 'Du startest mit Tour Card auf dem letzten Platz der Weltrangliste.' : 'Q-School light: zwei Turniertage mit je 64 Spielern. Erreichst du an einem Tag das Halbfinale, hast du die Tour Card. Sonst spielst du ein Jahr Challenge Tour.'}</div></div>
         <div style="font-size:14px;color:var(--muted);line-height:1.55">Eine Saison: 12 Turniere (Players Championships, European Tour, UK Open, Matchplay, Grand Prix, Grand Slam, Players Championship Finals, WM) und die Premier League für die Top 8. Wer nach 2 Saisons nicht in den Top 64 steht, verliert die Tour Card.</div>
@@ -36,7 +42,9 @@ function karriereSetupRendern() {
   document.getElementById('ks-name').oninput = (e) => { c.name = e.target.value; };
   document.getElementById('ks-spitz').oninput = (e) => { c.spitzname = e.target.value; };
   document.getElementById('ks-land').onclick = () => landWaehlen(c, karriereSetupRendern);
-  $app.querySelectorAll('[data-kp]').forEach((el) => el.onclick = () => { const p = profilListe.find((x) => x.name === el.dataset.kp); Object.assign(c, { name: p.name, spitzname: p.spitzname || '', land: p.land || 'GER' }); karriereSetupRendern(); });
+  const kw = document.getElementById('ks-walk'); if (kw) kw.onclick = () => pickerOeffnen(c, karriereSetupRendern);
+  $app.querySelectorAll('[data-kniv]').forEach((el) => el.onclick = () => { c.niveau = Math.max(20, Math.min(110, c.niveau + +el.dataset.kniv)); karriereSetupRendern(); });
+  $app.querySelectorAll('[data-kp]').forEach((el) => el.onclick = () => { const p = profilListe.find((x) => x.name === el.dataset.kp); Object.assign(c, { name: p.name, spitzname: p.spitzname || '', land: p.land || 'GER', walkon: p.walkon || null }); karriereSetupRendern(); });
   $app.querySelectorAll('[data-g=kein]').forEach((el) => el.onclick = () => { c.einstieg = el.dataset.w; karriereSetupRendern(); });
   $app.querySelectorAll('[data-ks]').forEach((el) => el.onclick = () => { c.schwierigkeit = el.dataset.ks; karriereSetupRendern(); });
   document.getElementById('ks-start').onclick = () => { if (!(c.name || '').trim()) { document.getElementById('ks-name').focus(); return; } aktion('karriere_neu', { config: c }); };
@@ -100,7 +108,7 @@ function karriereRendern() {
   const diff = k.rang_vorher && k.rang ? k.rang_vorher - k.rang : 0;
   $app.innerHTML = `<div class="seite">
     <div class="seitenkopf"><div style="display:flex;align-items:baseline;gap:18px;flex-wrap:wrap"><div class="titel">Karriere</div><div style="font-size:18px;color:var(--muted)">${esc(k.name)}${k.spitzname ? ' „' + esc(k.spitzname) + '“' : ''} · Saison ${k.saison}</div></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><span class="pill">${k.karte ? 'Tour Card' : 'Ohne Tour Card'}</span><span class="pill">Schwierigkeit: ${esc(k.schwierigkeit)}</span>${t ? '<button type="button" class="knopf klein" id="k-baum">Turnierbaum</button>' : ''}<button type="button" class="knopf klein" id="k-neu">Neue Karriere</button><button type="button" class="knopf klein" id="k-menue">← Menü</button></div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><span class="pill">${k.karte ? 'Tour Card' : 'Ohne Tour Card'}</span><button type="button" class="knopf klein" id="k-einst">${k.stufe === 'angepasst' ? 'Dein Ø ' + k.niveau : 'Schwierigkeit: ' + esc(k.schwierigkeit)} · Walk-on</button>${t ? '<button type="button" class="knopf klein" id="k-baum">Turnierbaum</button>' : ''}<button type="button" class="knopf klein" id="k-neu">Neue Karriere</button><button type="button" class="knopf klein" id="k-menue">← Menü</button></div></div>
     <div class="kar-raster">
       <div style="display:flex;flex-direction:column;gap:18px">${meld}${karte}
         <div class="card" style="padding:18px 20px;display:flex;flex-direction:column;gap:5px"><div class="lab" style="padding-bottom:6px">${k.phase === 'qschool' ? 'Q-School, danach die Saison' : 'Saisonkalender'}</div>${kal}</div></div>
@@ -120,6 +128,7 @@ function karriereRendern() {
   b('k-spielen', () => aktion('karriere_spielen'));
   b('k-turnier', () => aktion('karriere_turnier'));
   b('k-baum', turnierbaumZeigen);
+  b('k-einst', () => karriereEinstellungen(k));
   $app.querySelectorAll('[data-ktab]').forEach((el) => el.onclick = () => { karTab = el.dataset.ktab; karriereRendern(); });
   b('k-neu', () => {
     $modal.innerHTML = `<div class="card box"><div class="lab" style="color:var(--amber)">Neue Karriere starten?</div><div style="font-size:16px;line-height:1.5">Die aktuelle Karriere (Saison ${k.saison}) wird dabei gelöscht.</div>
@@ -141,4 +150,22 @@ function turnierbaumZeigen() {
   $modal.innerHTML = `<div class="card box" style="width:min(1300px,96vw)"><div class="lab">${esc(t.name)} · Turnierbaum</div><div style="display:flex;gap:16px;overflow:auto;max-height:70vh">${spalten}</div><button type="button" class="knopf klein" id="tb-zu">Schließen</button></div>`;
   $modal.hidden = false;
   document.getElementById('tb-zu').onclick = () => { $modal.hidden = true; };
+}
+
+function karriereEinstellungen(k) {
+  const c = { stufe: k.stufe, niveau: k.niveau, name: k.name, spitzname: k.spitzname, walkon: k.walkon };
+  const zeichnen = () => {
+    $modal.innerHTML = `<div class="card box" style="width:min(640px,94vw)"><div class="lab">Karriere-Einstellungen</div>
+      <div class="chips">${[['angepasst', 'An meinen Average'], ['leicht', 'Leicht'], ['mittel', 'Mittel'], ['schwer', 'Schwer'], ['echt', 'Echt']].map(([w, t]) => `<button type="button" class="chip${c.stufe === w ? ' an' : ''}" data-kst="${w}">${t}</button>`).join('')}</div>
+      ${c.stufe === 'angepasst' ? `<div class="stepper"><span>Dein Average ungefähr</span><span style="display:flex;align-items:center;gap:14px"><button type="button" data-kn="-5" aria-label="weniger">−</button><span class="wert">${c.niveau}</span><button type="button" data-kn="5" aria-label="mehr">+</button></span></div>` : ''}
+      <div style="display:flex;flex-direction:column;gap:6px"><span class="lab">Walk-on in der Karriere</span>${c.walkon ? `<button type="button" class="wo-zeile" id="ke-walk"><b style="font-weight:600">${esc(c.walkon.titel)}</b><span style="color:var(--muted)">${esc(c.walkon.artist)}</span><span style="margin-left:auto;color:var(--muted)">Ändern</span></button>` : '<button type="button" class="wo-zeile leer" id="ke-walk">♪ Walk-on wählen</button>'}</div>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="knopf klein" id="ke-nein">Abbrechen</button><button type="button" class="knopf klein haupt" id="ke-ok">Speichern</button></div></div>`;
+    $modal.hidden = false;
+    $modal.querySelectorAll('[data-kst]').forEach((el) => el.onclick = () => { c.stufe = el.dataset.kst; zeichnen(); });
+    $modal.querySelectorAll('[data-kn]').forEach((el) => el.onclick = () => { c.niveau = Math.max(20, Math.min(110, c.niveau + +el.dataset.kn)); zeichnen(); });
+    document.getElementById('ke-walk').onclick = async () => { if (songs === null) await songsLaden(); pickerOeffnen(c, zeichnen); };
+    document.getElementById('ke-nein').onclick = () => { $modal.hidden = true; karriereRendern(); };
+    document.getElementById('ke-ok').onclick = async () => { $modal.hidden = true; await aktion('karriere_einstellen', { stufe: c.stufe, niveau: c.niveau, walkon: c.walkon }); karriereRendern(); };
+  };
+  zeichnen();
 }

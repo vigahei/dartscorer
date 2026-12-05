@@ -943,8 +943,8 @@ class App:
         ich = dict(name=k["name"], spitzname=k["spitzname"], land=k["land"], inn="straight", out="double")
         try:
             pr = profile_db.detail(k["name"]) or {}
-            if pr.get("walkon"):
-                ich["walkon"] = pr["walkon"]
+            if k.get("walkon") or pr.get("walkon"):
+                ich["walkon"] = k.get("walkon") or pr["walkon"]
         except Exception:
             pass
         inf = karriere.info(k, nm["gegner"])
@@ -1231,7 +1231,12 @@ class App:
             elif typ == "karriere_setup":
                 self.bildschirm = "karriere_setup"
             elif typ == "karriere_neu":
-                self.karriere = karriere.neu(a.get("config") or {})
+                c = a.get("config") or {}
+                self.karriere = karriere.neu(c)
+                try:   # Walk-on, Spitzname und Land auch im Spielerprofil merken
+                    profile_db.aendern(self.karriere["name"], {x: c[x] for x in ("walkon", "spitzname", "land") if c.get(x)})
+                except Exception as e:
+                    print("Profil nicht aktualisiert:", e)
                 self.bildschirm = "karriere"
             elif typ == "karriere_loeschen":
                 karriere.loeschen()
@@ -1247,6 +1252,14 @@ class App:
                 elif not t:
                     self.karriere["meldungen"] = []
                     karriere.turnier_starten(self.karriere)
+            elif typ == "karriere_einstellen" and self.karriere:
+                if "niveau" in a:
+                    self.karriere["niveau"] = max(20, min(110, int(a["niveau"])))
+                if a.get("stufe") in karriere.SCHWIERIGKEIT:
+                    self.karriere["schwierigkeit"] = a["stufe"]
+                if "walkon" in a:
+                    self.karriere["walkon"] = a["walkon"] or None
+                karriere.speichern(self.karriere)
             elif typ == "karriere_spielen" and self.karriere:
                 self._karriere_match_starten()
             elif typ == "karriere_zurueck":
