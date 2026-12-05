@@ -163,10 +163,19 @@ class App:
                 except Exception:
                     p["lieblingsdoppel"] = None
         modus = cfg.get("modus") or "x01"
+        teams = None
+        if cfg.get("team") and modus == "x01" and len(spieler) == 4:
+            # Doppel: Team 1 = Spieler 1+2, Team 2 = Spieler 3+4
+            teams = [spieler[:2], spieler[2:]]
+            tn = cfg.get("teamnamen") or ["", ""]
+            spieler = [dict(name=(tn[k] or "").strip() or " & ".join(p.get("name") or "?" for p in t),
+                            inn=t[0].get("inn", "straight"), out=t[0].get("out", "double"),
+                            land=t[0].get("land") or "") for k, t in enumerate(teams)]
+            cfg["beginn"] = "reihenfolge"
         if modus in modi.KLASSEN:
             self.match = modi.neu(modus, spieler, cfg)
         else:
-            self.match = Match(spieler, start=cfg.get("start", 501), fmt=cfg.get("fmt", "best"),
+            self.match = Match(spieler, teams=teams, start=cfg.get("start", 501), fmt=cfg.get("fmt", "best"),
                                einheit=cfg.get("einheit", "legs"), anzahl=cfg.get("anzahl", 3),
                                legs_pro_set=cfg.get("lps", 3), tiebreak=cfg.get("tiebreak"),
                                tb_sudden=cfg.get("tb_sudden", True))
@@ -187,9 +196,9 @@ class App:
             if self.karriere_match and self.karriere_match["rundenname"] in ("Finale", "Halbfinale", "Viertelfinale"):
                 runde = self.karriere_match["rundenname"]
             if _x01(m) or m.anzahl > 1:
-                self.ansage.match_start(m.spieler[starter]["name"], m.fmt, m.einheit, m.anzahl, runde)
+                self.ansage.match_start(_ruf(m, starter), m.fmt, m.einheit, m.anzahl, runde)
             else:
-                self.ansage.leg_start(m.spieler[starter]["name"])
+                self.ansage.leg_start(_ruf(m, starter))
 
         def vorstellung():
             if self.match is not m:
@@ -206,8 +215,9 @@ class App:
                    for p in cfg.get("spieler", [])
                    if isinstance(p, dict) and p.get("walkon") and cfg.get("walkons_an", True)]
         import ansagen_erzeugen as _gen
+        leute = [w for t in m.team["mitglieder"] for w in t] if getattr(m, "team", None) else m.spieler
         namen = [(p["name"], p["spitzname"], _gen.mc_intro(p["name"]) if (p["bot_avg"] or p["bot"]) else None)
-                 for p in m.spieler]
+                 for p in leute]
         intros = {n: i for n, _, i in namen}
         self._intros = intros
         if walkons:
@@ -437,13 +447,13 @@ class App:
         m = self.match
         sp = m.spieler[m.dran]
         if bust:
-            self.effekt = dict(id=time.time(), typ="bust", name=sp["name"], darts=[d["label"] for d in m.aufnahme],
+            self.effekt = dict(id=time.time(), typ="bust", name=sp.get("werfer") or sp["name"], darts=[d["label"] for d in m.aufnahme],
                                rest=m.rest[m.dran])
         elif punkte == 180:
-            self.effekt = dict(id=time.time(), typ="180", name=sp["name"], spitzname=sp["spitzname"],
+            self.effekt = dict(id=time.time(), typ="180", name=sp.get("werfer") or sp["name"], spitzname=sp["spitzname"],
                                anzahl=m.stats[m.dran]["n180"] + 1)
         elif punkte == 26:
-            self.effekt = dict(id=time.time(), typ="26", name=sp["name"], darts=[d["label"] for d in m.aufnahme])
+            self.effekt = dict(id=time.time(), typ="26", name=sp.get("werfer") or sp["name"], darts=[d["label"] for d in m.aufnahme])
 
     def _abschliessen(self):
         m = self.match
@@ -468,6 +478,9 @@ class App:
                 profile_db.modus_eintragen(m, getattr(self, "online", None) is not None)
             except Exception as e:
                 print("Profil konnte nicht aktualisiert werden:", e)
+            threading.Thread(target=self._endsong_starten, daemon=True).start()
+        elif typ == "match" and getattr(m, "team", None):
+            self._spielstand_loeschen()            # Doppel: (noch) nicht in Profile/Rekorde
             threading.Thread(target=self._endsong_starten, daemon=True).start()
         elif typ == "match":
             self._spielstand_loeschen()
@@ -529,7 +542,7 @@ class App:
                 self.bildschirm = "ende"
             else:
                 self.bot_pause_bis = time.time() + (8.0 if typ == "leg" else 10.0)
-                naechster = m.spieler[m.dran]["name"]
+                naechster = _ruf(m, m.dran)
                 threading.Timer(4.5 if typ == "leg" else 6.0, lambda: self.ansage.leg_start(naechster)).start()
         elif _x01(m):
             if not voll:
@@ -537,8 +550,9 @@ class App:
             sp = m.spieler[m.dran]
             rest = m.rest[m.dran]
             if m.drin[m.dran] and checkout(rest, 3, sp["out"]):
-                self.einblendung = dict(id=time.time() + 1.6, text=f"{sp['name']}, you require {rest}")
-                threading.Timer(1.6, lambda: self.ansage.require(sp["name"], rest)).start()
+                ruf = _ruf(m, m.dran)
+                self.einblendung = dict(id=time.time() + 1.6, text=f"{ruf}, you require {rest}")
+                threading.Timer(1.6, lambda: self.ansage.require(ruf, rest)).start()
 
     # ---------------------------------------------- Spielstand, Pause, Endsong
     SPIELSTAND = os.path.join(HIER, "spielstand.pkl")
@@ -593,11 +607,11 @@ class App:
     def _hall_of_fame(self, m, ov):
         """Neun-Darter fuer immer festhalten (Menschen und Profis)."""
         try:
-            name = ov.get("name")
+            name = ov.get("team") or ov.get("name")
             sp = next((x for x in m.spieler if x["name"] == name), {})
             gegner = ", ".join(x["name"] for x in m.spieler if x["name"] != name)
             anlass = ("WM · " + self.wm_match["rundenname"]) if self.wm_match else ("Liga" if self.liga_match else (
-                "Karriere" if self.karriere_match else ("Online-Duell" if self.online else "")))
+                "Karriere" if self.karriere_match else ("Online-Duell" if self.online else ("Doppel" if getattr(m, "team", None) else ""))))
             self.rekorde.setdefault("hall_of_fame", []).append(dict(
                 name=name, gegner=gegner, darts=ov.get("neun_darts"), datum=time.strftime("%d.%m.%Y"),
                 leg=m.leg_nr - (0 if m.sieger is not None else 1), anlass=anlass,
@@ -1303,6 +1317,12 @@ class App:
                 self._abschliessen()
                 self.bot_naechster = jetzt + 2.5
             self._geaendert()
+
+
+def _ruf(m, i):
+    """Name fuer Caller/Einblendung: im Doppel der Spieler, der gerade wirft."""
+    sp = m.spieler[i]
+    return sp.get("werfer") or sp["name"]
 
 
 def bot_schleife(app):

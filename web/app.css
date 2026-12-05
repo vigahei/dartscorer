@@ -667,3 +667,21 @@ body.donner .wo2.th-blitz .blitzlicht{animation:aufblitzen .9s ease-out both}
 .sw-tag i{width:8px;background:var(--accent)}
 @keyframes swRein{from{clip-path:inset(0 0 0 100%)}to{clip-path:inset(0 0 0 0)}}
 .co-band:has(.drei){flex-direction:column;align-items:flex-start;gap:4px;padding:10px 22px 10px 30px}.co-weg.drei{font-size:46px}
+
+/* Doppel 2 gegen 2 */
+.team-wer{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0}
+.team-lab{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;letter-spacing:3px;color:var(--accent);text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.sb-zeile:not(.aktiv) .team-lab{color:var(--amber)}
+.team-avg{margin-left:auto;padding-right:16px;letter-spacing:1px;color:var(--muted);font-weight:500}.team-avg b{color:var(--text)}
+.team-sp{display:flex;align-items:center;gap:12px;min-width:0;color:#8A968F}
+.team-sp .tp{width:18px;color:var(--accent);font-size:18px}
+.team-sp .tn{font-family:var(--num);font-weight:800;font-size:48px;line-height:1.02;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.team-sp .ta{font-size:14px;color:var(--muted);white-space:nowrap}
+.team-sp.an{color:var(--text)}
+.team-sp.naechst .tn{color:#B7C2BC}
+.team-reihe{position:absolute;left:56px;right:56px;bottom:66px;display:flex;align-items:center;gap:10px;font-size:17px;color:#C9D3CE}
+.team-reihe .lab{margin-right:8px}.team-reihe b{font-weight:600}.team-reihe b.jetzt{color:var(--accent)}.team-reihe i{font-style:normal;color:var(--muted)}
+.team-kopf{display:flex;align-items:center;gap:14px;margin-top:6px}.team-kopf input{flex:1;min-width:0}
+.team-kopf input{min-height:44px;padding:0 14px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--text);font-family:var(--num);font-weight:700;font-size:22px;letter-spacing:1px;text-transform:uppercase}
+.team-kopf input::placeholder{text-transform:none;font-family:var(--ui, Inter, sans-serif);font-weight:400;font-size:16px;color:var(--dim)}
+.team-kopf .lab{min-width:64px}

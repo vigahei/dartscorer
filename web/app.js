@@ -262,7 +262,9 @@ function setupRendern() {
       <button type="button" class="x" data-weg="${i}" aria-label="${esc(p.name)} entfernen">✕</button>
       <div class="sp-zeile2" style="color:var(--muted);font-size:13px">${p.bot_avg !== p.orig_avg ? `Originalstärke Ø ${p.orig_avg} · ` : ''}Walk-on, MC-Vorstellung und Spielstil kommen automatisch mit.</div>
     </div>`;
-  const spielerHtml = s.spieler.map((p, i) => p.profi ? profiKarte(p, i) : `
+  const team = x01 && s.team;
+  const teamKopf = (i) => team && (i === 0 || i === 2) ? `<div class="team-kopf"><span class="lab" style="color:${i ? 'var(--amber)' : 'var(--accent)'}">Team ${i / 2 + 1}</span><input type="text" data-teamname="${i / 2}" value="${esc((s.teamnamen || [])[i / 2] || '')}" placeholder="Teamname (optional)" maxlength="22" autocomplete="off"></div>` : '';
+  const spielerHtml = s.spieler.map((p, i) => teamKopf(i) + (p.profi ? profiKarte(p, i) : `
     <div class="sp-karte">
       <div class="nr">${i + 1}</div>
       <label>${p.bot ? 'COMPUTER' : 'NAME'}<input type="text" data-name="${i}" value="${esc(p.name)}" placeholder="${p.bot ? 'Computer' : 'Spieler ' + (i + 1)}" maxlength="16" autocomplete="off" ${p.bot ? '' : 'list="profilnamen"'}></label>
@@ -276,7 +278,8 @@ function setupRendern() {
         <label>RAUS<span class="chips eng">${io.map(([w, t]) => chip('out' + i, w, p.out, t)).join('')}</span></label>` : ''}
         ${woZeile(p, i)}
       </div>
-    </div>`).join('');
+    </div>`)).join('');
+  const maxSp = team ? 4 : 8;
   const woInfo = songs === null ? `<div style="font-size:14px;color:var(--muted)">Songs aus ${musikName()} werden geladen …</div>`
     : songFehler ? `<div style="font-size:14px;color:var(--amber)">${esc(songFehler)} Lege in ${musikName()} eine Playlist „Walk-ons“ mit euren Songs an.</div>`
       : `<div class="chips">${chip('walkons', 'an', s.walkons_an === false ? 'aus' : 'an', 'Walk-ons an')}${chip('walkons', 'aus', s.walkons_an === false ? 'aus' : 'an', 'Aus')}</div>`;
@@ -290,6 +293,8 @@ function setupRendern() {
     <div class="zwei" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr))">
       <div class="card block">
         ${modusSetupHtml(s)}
+        ${x01 ? `<div class="gruppe"><div class="lab">Spielart</div><div class="chips">${chip('team', 'einzel', s.team ? 'doppel' : 'einzel', 'Einzel')}${chip('team', 'doppel', s.team ? 'doppel' : 'einzel', 'Doppel · 2 gegen 2')}</div>
+          ${s.team ? '<div style="font-size:14px;color:var(--muted);line-height:1.5">Ein gemeinsamer Rest pro Team. Abwechselnd wirft je ein Spieler eine Aufnahme: Team 1 Spieler 1 → Team 2 Spieler 1 → Team 1 Spieler 2 → Team 2 Spieler 2.</div>' : ''}</div>` : ''}
         ${x01 ? `<div class="gruppe"><div class="lab">Startpunktzahl</div><div class="chips">
           ${[101, 201, 301, 401, 501, 701, 901, 1001].map((d) => chip('start', d, s.start, d, true)).join('')}</div></div>` : ''}
         ${mitLegs ? `<div class="gruppe"><div class="lab">Format</div><div class="chips">
@@ -303,14 +308,14 @@ function setupRendern() {
           ${chip('tiebreak', 'aus', s.tiebreak || 'aus', 'Aus')}${s.einheit === 'sets' ? chip('tiebreak', 'letzter', s.tiebreak || 'aus', 'Im letzten Satz') + chip('tiebreak', 'match', s.tiebreak || 'aus', 'In jedem Satz') : chip('tiebreak', 'match', s.tiebreak || 'aus', 'An')}</div>
           ${s.tiebreak && s.tiebreak !== 'aus' ? `<div class="chips" style="align-items:center"><span style="font-size:14px;color:var(--muted)">Nach 2 Extra-Legs Gleichstand:</span>${chip('tbsd', 'ja', s.tb_sudden === false ? 'nein' : 'ja', 'Nächstes Leg entscheidet')}${chip('tbsd', 'nein', s.tb_sudden === false ? 'nein' : 'ja', 'Weiter bis 2 vorne')}</div>` : ''}
           <div style="font-size:14px;color:var(--muted);line-height:1.5">Wie im World Matchplay: gewonnen ist erst mit zwei Legs Vorsprung.</div></div>` : ''}
-        <div class="gruppe"><div class="lab">Wer beginnt</div><div class="chips">${chip('beginn', 'reihenfolge', s.beginn || 'reihenfolge', 'Reihenfolge')}${chip('beginn', 'ausbullen', s.beginn || 'reihenfolge', 'Ausbullen')}</div></div>
+        ${team ? '' : `<div class="gruppe"><div class="lab">Wer beginnt</div><div class="chips">${chip('beginn', 'reihenfolge', s.beginn || 'reihenfolge', 'Reihenfolge')}${chip('beginn', 'ausbullen', s.beginn || 'reihenfolge', 'Ausbullen')}</div></div>`}
         <div class="gruppe"><div class="lab">Walk-ons</div>${woInfo}</div>
       </div>
       <div class="card block" style="gap:12px">
-        <div style="display:flex;justify-content:space-between;align-items:center"><div class="lab">Spieler</div><div style="font-size:14px;color:var(--muted)">Reihenfolge = Wurfreihenfolge im 1. Leg</div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center"><div class="lab">Spieler</div><div style="font-size:14px;color:var(--muted)">${team ? 'Spieler 1+2 = Team 1, Spieler 3+4 = Team 2' : 'Reihenfolge = Wurfreihenfolge im 1. Leg'}</div></div>
         ${spielerHtml}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button type="button" class="knopf" id="plus" style="border-style:dashed">+ Spieler hinzufügen</button><button type="button" class="knopf" id="plusbot" style="border-style:dashed">+ Computer hinzufügen</button></div>
-        <button type="button" class="knopf" id="plusprofi" style="border-style:dashed;border-color:var(--amber);color:var(--amber)">+ Profi als Gegner (Littler, Wright …)</button>
+        ${s.spieler.length >= maxSp ? '<div style="display:none"><button id="plus"></button><button id="plusbot"></button><button id="plusprofi"></button></div>' : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button type="button" class="knopf" id="plus" style="border-style:dashed">+ Spieler hinzufügen</button><button type="button" class="knopf" id="plusbot" style="border-style:dashed">+ Computer hinzufügen</button></div>
+        <button type="button" class="knopf" id="plusprofi" style="border-style:dashed;border-color:var(--amber);color:var(--amber)">+ Profi als Gegner (Littler, Wright …)</button>`}
       </div>
     </div>
   </div>`;
@@ -320,6 +325,14 @@ function setupRendern() {
     if (g === 'start') { s.start = +w; s.spieler.forEach((p) => delete p.start); } else if (g === 'fmt') s.fmt = w; else if (g === 'einheit') s.einheit = w;
     else if (g === 'walkons') s.walkons_an = w === 'an';
     else if (g === 'beginn') s.beginn = w;
+    else if (g === 'team') {
+      s.team = w === 'doppel';
+      if (s.team) {
+        s.spieler = s.spieler.slice(0, 4);
+        while (s.spieler.length < 4) s.spieler.push({ name: '', spitzname: '', land: 'GER', inn: 'straight', out: 'double' });
+        s.teamnamen = s.teamnamen || ['', ''];
+      }
+    }
     else if (g === 'tiebreak') s.tiebreak = w === 'aus' ? null : w;
     else if (g === 'tbsd') s.tb_sudden = w === 'ja';
     else if (g.startsWith('inn')) s.spieler[+g.slice(3)].inn = w; else if (g.startsWith('out')) s.spieler[+g.slice(3)].out = w;
@@ -330,6 +343,7 @@ function setupRendern() {
     s[k] = Math.max(1, Math.min(max, s[k] + +el.dataset.d)); setupRendern();
   });
   $app.querySelectorAll('[data-name]').forEach((el) => el.oninput = () => { s.spieler[+el.dataset.name].name = el.value; });
+  $app.querySelectorAll('[data-teamname]').forEach((el) => el.oninput = () => { s.teamnamen = s.teamnamen || ['', '']; s.teamnamen[+el.dataset.teamname] = el.value; });
   $app.querySelectorAll('[data-spitz]').forEach((el) => el.oninput = () => { s.spieler[+el.dataset.spitz].spitzname = el.value; });
   $app.querySelectorAll('[data-hc]').forEach((el) => el.onclick = () => {
     const p = s.spieler[+el.dataset.hc];
@@ -344,14 +358,14 @@ function setupRendern() {
   $app.querySelectorAll('[data-level]').forEach((el) => el.onchange = () => { s.spieler[+el.dataset.level].bot = +el.value; });
   $app.querySelectorAll('[data-walk]').forEach((el) => el.onclick = () => pickerOeffnen(setup.spieler[+el.dataset.walk], setupRendern));
   $app.querySelectorAll('[data-weg]').forEach((el) => el.onclick = () => { if (s.spieler.length > 1) { s.spieler.splice(+el.dataset.weg, 1); setupRendern(); } });
-  document.getElementById('plus').onclick = () => { if (s.spieler.length < 8) { s.spieler.push({ name: '', spitzname: '', land: 'GER', inn: 'straight', out: 'double' }); setupRendern(); } };
+  document.getElementById('plus').onclick = () => { if (s.spieler.length < maxSp) { s.spieler.push({ name: '', spitzname: '', land: 'GER', inn: 'straight', out: 'double' }); setupRendern(); } };
   document.getElementById('plusbot').onclick = () => {
-    if (s.spieler.length >= 8) return;
+    if (s.spieler.length >= maxSp) return;
     const n = s.spieler.filter((p) => p.bot).length;
     s.spieler.push({ name: n ? 'Computer ' + (n + 1) : 'Computer', spitzname: '', inn: 'straight', out: 'double', bot: 5 }); setupRendern();
   };
   document.getElementById('plusprofi').onclick = () => {
-    if (s.spieler.length >= 8) return;
+    if (s.spieler.length >= maxSp) return;
     const weiter = () => profiWaehlen(s.spieler.filter((p) => p.profi).map((p) => p.name), 'Profi als Gegner wählen', (n) => {
       const pr = alleProfis().find((x) => x.name === n);
       if (!pr) return;
@@ -365,6 +379,8 @@ function setupRendern() {
   document.getElementById('zummenue').onclick = () => aktion('menue');
   document.getElementById('start').onclick = () => {
     if (!x01 && MODI[mo].min && s.spieler.length < MODI[mo].min) return;
+    if (team && s.spieler.length !== 4) return;
+    if (!x01 || !s.team) delete s.team;
     s.spieler.forEach((p, i) => { p.name = (p.name || '').trim() || (p.bot ? 'Computer' : 'Spieler ' + (i + 1)); p.spitzname = (p.spitzname || '').trim(); });
     aktion('setup', { config: s });
   };
@@ -837,10 +853,10 @@ function tvRendern() {
   const zeilen = g.spieler.map((p, i) => `
     <div class="sb-zeile${i === g.dran ? ' aktiv' : ''}${neuAufbau ? ' rein' : ''}${i === g.dran && dranNeu ? ' wisch' : ''}" style="height:${zeilenH}px;grid-template-columns:${spalten};--i:${i}">
       <div class="mk">${i === g.dran ? PFEIL : ''}</div>
-      <div class="wer">
+      ${g.team ? teamWer(g, i) : `<div class="wer">
         <div style="display:flex;align-items:center;gap:16px;min-width:0">${p.land && zeilenH > 90 ? flagge(p.land) : ''}<div class="nm" style="font-size:${nmGr}px">${esc(p.name)}</div>${i === g.beginner && zeilenH > 100 ? '<span class="beg">BEGINNT LEG</span>' : ''}</div>
         ${zeilenH > 100 ? `<div class="inf">${p.spitzname ? `<span class="spitz">${esc(p.spitzname)}</span>` : ''}<span>Ø <b>${p.avg.toFixed(2)}</b></span><span>180er <b>${p.n180}</b></span>${p.bot ? `<span style="color:var(--accent)">CPU${p.bot_avg ? '' : ' · Level ' + p.bot}</span>` : ''}${p.handicap ? `<b class="hc-tag">HANDICAP −${p.handicap}</b>` : ''}${p.form && p.form !== 'normal' ? `<span style="color:${p.form === 'heiß' ? 'var(--amber)' : '#7FB3E6'}">${p.form === 'heiß' ? '🔥 heiß' : '❄ kalt'}</span>` : ''}${p.nervoes ? '<span style="color:#FF8A80">nervös</span>' : ''}${p.inn !== 'straight' && !p.drin ? `<span style="color:var(--amber)">${p.inn === 'double' ? 'Double' : 'Master'} In</span>` : ''}</div>` : ''}
-      </div>
+      </div>`}
       ${sets ? `<div class="zl"><div class="z" style="font-size:${zGr}px">${p.sets}</div>${dots(p.sets, g.ziel_sets)}</div>` : ''}
       <div class="zl"><div class="z" style="font-size:${zGr}px">${p.legs}</div>${dots(p.legs, g.ziel_legs)}</div>
       ${Z.statwert && Z.statwert.spieler === i && Date.now() < statwertBis && zeilenH > 100 ? `<div class="sw-tag"><div><span>${esc(Z.statwert.label.toUpperCase())}</span><b class="num">${esc(Z.statwert.wert)}</b></div><i></i></div>` : ''}
@@ -876,7 +892,7 @@ function tvRendern() {
       <div class="sb-auf">${kacheln}<div class="sb-summe"><div class="lab" style="font-size:12px">Aufnahme</div><div class="w">${g.summe}</div></div></div>
       ${co}
     </div>
-    ${alt}${einbl}
+    ${alt}${einbl}${g.team ? `<div class="team-reihe"><span class="lab">Wurfreihenfolge</span>${g.team.reihe.map((n, k) => `<b${k === 0 ? ' class="jetzt"' : ''}>${esc(n)}</b>`).join('<i>→</i>')}<i>→ …</i></div>` : ''}
     <div class="ticker"><span class="t">LETZTE AUFNAHMEN</span>${ticker || '<span>Noch keine Aufnahmen</span>'}</div>
     <div class="sb-hinweis">${esc(Z.kamera)} · Handy: ${esc(Z.remote_url)}</div>
   </div></div>`;
@@ -885,6 +901,12 @@ function tvRendern() {
   restAnimieren();
   document.getElementById('sb-pause').onclick = () => aktion('pause', { an: true });
   pauseZeigen();
+}
+
+function teamWer(g, i) {
+  const t = g.team.teams[i], p = g.spieler[i], aktiv = i === g.dran;
+  return `<div class="wer team-wer"><div class="team-lab">${p.land ? flagge(p.land, 24, 16) : ''}<span>TEAM ${i + 1} · ${esc(p.name)}</span><span class="team-avg">Team Ø <b>${p.avg.toFixed(2)}</b></span></div>
+    ${t.mitglieder.map((w, k) => `<div class="team-sp${aktiv && k === t.idx ? ' an' : ''}${!aktiv && k === t.idx ? ' naechst' : ''}"><span class="tp">${aktiv && k === t.idx ? '▶' : ''}</span><span class="tn">${esc(w.name)}</span><span class="ta">Ø ${w.avg.toFixed(1)}${w.bot ? ' · CPU' : ''}</span></div>`).join('')}</div>`;
 }
 
 // ------------------------------------------------------------ Walk-on

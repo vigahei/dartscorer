@@ -131,9 +131,11 @@ def _checkout(rest, darts, out, ohne):
 # ------------------------------------------------------------------ Match
 class Match:
     tiebreak, tb_sudden = None, True          # Standardwerte (auch fuer alte gespeicherte Spielstaende)
+    team = None                               # Doppel: dict(mitglieder=[[..],[..]], idx=[0,0], stats=[[..],[..]])
+    WERFER_FELDER = ("bot", "bot_avg", "profil", "form", "lieblingsdoppel", "spitzname", "land")
 
     def __init__(self, spieler, start=501, fmt="best", einheit="legs", anzahl=5, legs_pro_set=3,
-                 tiebreak=None, tb_sudden=True):
+                 tiebreak=None, tb_sudden=True, teams=None):
         self.spieler = [dict(name=p.get("name") or f"Spieler {i + 1}", inn=p.get("inn", "straight"),
                              out=p.get("out", "double"), bot=int(p["bot"]) if p.get("bot") else None,
                              bot_avg=float(p["bot_avg"]) if p.get("bot_avg") else None,
@@ -159,7 +161,27 @@ class Match:
         self.overlay = None           # dict fuer den Game-Shot-Moment
         self.verlauf = []             # letzte Aufnahmen (Name, Punkte) fuer die Laufleiste
         self.serie = [0] * len(self.spieler)   # verlorene Legs in Folge (macht Profis nervoes)
+        if teams:
+            # Doppel: spieler = die Teams (gemeinsamer Rest), teams = je 2 Mitglieder, die abwechselnd werfen
+            mitgl = [[dict(name=p.get("name") or "Spieler", bot=int(p["bot"]) if p.get("bot") else None,
+                           bot_avg=float(p["bot_avg"]) if p.get("bot_avg") else None, profil=p.get("profil"),
+                           form=p.get("form"), lieblingsdoppel=p.get("lieblingsdoppel"),
+                           spitzname=(p.get("spitzname") or "").strip(), land=p.get("land") or "")
+                      for p in t] for t in teams]
+            self.team = dict(mitglieder=mitgl, idx=[0] * n, stats=[[self._leere_stats() for _ in t] for t in mitgl])
+            for t in range(n):
+                self._werfer_setzen(t)
         self._neues_leg(self.leg_starter)
+
+    def _werfer_setzen(self, t):
+        """Doppel: die Eigenschaften des Mitglieds, das als naechstes fuer Team t wirft, ins Team uebernehmen."""
+        w = self.team["mitglieder"][t][self.team["idx"][t]]
+        for k in self.WERFER_FELDER:
+            self.spieler[t][k] = w.get(k)
+        self.spieler[t]["werfer"] = w["name"]
+
+    def werfer_name(self, i):
+        return self.spieler[i].get("werfer") or self.spieler[i]["name"]
 
     # ---------------------------------------------- Hilfen
     def ziel(self, anzahl):
@@ -274,7 +296,7 @@ class Match:
     def abschliessen(self, _ohne_historie=False):
         eintrag = None
         if not _ohne_historie and self.sieger is None:
-            eintrag = dict(zustand=self._schnappschuss(), spieler=self.dran)
+            eintrag = dict(zustand=self._schnappschuss(), spieler=self.dran, werfer=self.werfer_name(self.dran))
         ergebnis = self._abschliessen()
         if eintrag is not None and ergebnis is None:
             letzte = self.leg_visits[eintrag["spieler"]][-1] if self.leg_visits[eintrag["spieler"]] else None
@@ -310,7 +332,7 @@ class Match:
         return True
 
     def verlauf_leg(self):
-        return [dict(index=k, name=self.spieler[e["spieler"]]["name"], darts=[d["label"] for d in e["darts"]],
+        return [dict(index=k, name=e.get("werfer") or self.spieler[e["spieler"]]["name"], darts=[d["label"] for d in e["darts"]],
                      pos=[d.get("pos") for d in e["darts"]], punkte=e["punkte"], bust=e["bust"], rest=e["rest"]) for k, e in enumerate(self._historie)]
 
     def _abschliessen(self):
@@ -323,6 +345,29 @@ class Match:
             self.ergebnis = self._auswerten()
         e, i = self.ergebnis, self.dran
         self._letzte_aufnahme = [dict(d) for d in self.aufnahme]
+        if self.team:
+            ti = self.team["idx"][i]
+            vorher = {k: v for k, v in self.stats[i].items() if isinstance(v, (int, float)) and v is not None}
+            werfer = self.werfer_name(i)
+            ergebnis = self._aufnahme_buchen(e, i)
+            mst = self.team["stats"][i][ti]
+            for k, v in vorher.items():
+                if isinstance(self.stats[i].get(k), (int, float)) and k not in ("hoechste", "hoechstes_finish", "bestes_leg"):
+                    mst[k] += self.stats[i][k] - v
+            mst["hoechste"] = max(mst["hoechste"], e["punkte"])
+            if e["gewonnen"]:
+                mst["hoechstes_finish"] = max(mst["hoechstes_finish"], e["punkte"])
+            if self.verlauf and not ergebnis:
+                self.verlauf[-1]["name"] = werfer
+            elif ergebnis and self.overlay:
+                self.overlay["name"], self.overlay["team"] = werfer, self.spieler[i]["name"]
+            self.team["idx"][i] = (ti + 1) % len(self.team["mitglieder"][i])
+            for t in range(len(self.spieler)):
+                self._werfer_setzen(t)
+            return ergebnis
+        return self._aufnahme_buchen(e, i)
+
+    def _aufnahme_buchen(self, e, i):
         st = self.stats[i]
         nd = len(self.aufnahme)
         st["darts"] += nd
@@ -348,7 +393,7 @@ class Match:
             key = "%s:%s" % (d["seg"], d["ring"])
             st["heat"][key] = st["heat"].get(key, 0) + 1
         self.leg_visits[i].append(dict(punkte=e["punkte"], darts=nd, bust=e["bust"]))
-        self.verlauf.append(dict(name=self.spieler[i]["name"], punkte=e["punkte"], bust=e["bust"]))
+        self.verlauf.append(dict(name=self.werfer_name(i), punkte=e["punkte"], bust=e["bust"]))
         self.verlauf = self.verlauf[-12:]
         self.leg_darts[i] += nd
         self.rest[i] = e["rest"]
@@ -452,7 +497,10 @@ class Match:
         return t
 
     def kennzahlen(self, i):
-        st = self.stats[i]
+        return self._kennzahlen(self.stats[i])
+
+    @staticmethod
+    def _kennzahlen(st):
         avg = 3 * st["punkte"] / st["darts"] if st["darts"] else 0.0
         f9 = 3 * st["f9_punkte"] / st["f9_darts"] if st["f9_darts"] else 0.0
         quote = 100 * st["checkouts"] / st["darts_auf_doppel"] if st["darts_auf_doppel"] else 0.0
@@ -524,9 +572,31 @@ class Match:
                     sieger=self.sieger, stand=self.stand_text(), beginner=self.beginner,
                     ziel_legs=self.lps if self.einheit == "sets" else self.ziel(self.anzahl),
                     ziel_sets=self.ziel(self.anzahl) if self.einheit == "sets" else None,
-                    verlauf=self.verlauf[-8:], leg_verlauf=self.verlauf_leg(), tiebreak=self.tiebreak_info())
+                    verlauf=self.verlauf[-8:], leg_verlauf=self.verlauf_leg(), tiebreak=self.tiebreak_info(),
+                    team=self.team_info())
+
+    def team_info(self):
+        if not self.team:
+            return None
+        aus = []
+        for t, mitgl in enumerate(self.team["mitglieder"]):
+            aus.append(dict(idx=self.team["idx"][t], mitglieder=[
+                dict(name=w["name"], bot=bool(w["bot"] or w["bot_avg"]), **self._kennzahlen(self.team["stats"][t][k]))
+                for k, w in enumerate(mitgl)]))
+        # Wurfreihenfolge ab jetzt: Team dran, anderes Team, ... (je mit dem naechsten Mitglied)
+        reihe, idx, dran = [], list(self.team["idx"]), self.dran
+        for _ in range(4):
+            reihe.append(self.team["mitglieder"][dran][idx[dran]]["name"])
+            idx[dran] = (idx[dran] + 1) % len(self.team["mitglieder"][dran])
+            dran = (dran + 1) % len(self.spieler)
+        return dict(teams=aus, reihe=reihe)
 
     def statistik(self):
-        return [dict(name=sp["name"], heat=self.stats[i]["heat"], doppel=self.stats[i]["doppel"],
-                     legs=self.legs_gesamt[i], sets=self.sets[i], **self.kennzahlen(i))
-                for i, sp in enumerate(self.spieler)]
+        aus = [dict(name=sp["name"], heat=self.stats[i]["heat"], doppel=self.stats[i]["doppel"],
+                    legs=self.legs_gesamt[i], sets=self.sets[i], **self.kennzahlen(i))
+               for i, sp in enumerate(self.spieler)]
+        if self.team:
+            for i, a in enumerate(aus):
+                a["mitglieder"] = [dict(name=w["name"], **self._kennzahlen(self.team["stats"][i][k]))
+                                   for k, w in enumerate(self.team["mitglieder"][i])]
+        return aus
