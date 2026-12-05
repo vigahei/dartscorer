@@ -1,6 +1,6 @@
 // Statistik-Seite: Kennzahlen, Average-Verlauf, Doubles, andere Modi, letzte Matches, Vergleich.
 'use strict';
-let statName = null, statGegner = null, statTage = 30, statDaten = null, statVergleichWahl = false;
+let statName = null, statGegner = null, statTage = 30, statDaten = null, statVergleichWahl = false, statReiter = 'uebersicht', statProfil = null;
 const zahlDe = (v, d = 1) => (v === null || v === undefined) ? '–' : Number(v).toFixed(d).replace('.', ',');
 
 async function statistikLaden() {
@@ -8,10 +8,12 @@ async function statistikLaden() {
   if (statTage) q.set('tage', statTage);
   if (statGegner) q.set('gegen', statGegner);
   try { statDaten = await (await fetch('/api/statistik?' + q, { cache: 'no-store' })).json(); } catch (e) { statDaten = null; }
-  if (Z && Z.bildschirm === 'statistik') statistikZeichnen();
+  try { statProfil = statName ? await (await fetch('/api/profil/' + encodeURIComponent(statName), { cache: 'no-store' })).json() : null; } catch (e) { statProfil = null; }
+  if (Z && (Z.bildschirm === 'statistik' || Z.bildschirm === 'profile')) statistikZeichnen();
 }
 async function statistikRendern() {
-  if (!profilListe.length) await profileLaden();
+  await profileLaden();
+  if (typeof profilAuswahl !== 'undefined' && profilAuswahl) { statName = profilAuswahl; profilAuswahl = null; }
   if (!statName || !profilListe.find((p) => p.name === statName)) statName = profilListe[0] ? profilListe[0].name : null;
   statDaten = null;
   statistikZeichnen();
@@ -36,12 +38,17 @@ function verlaufSvg(a, b) {
 }
 function statistikZeichnen() {
   const d = statDaten, a = d && d.a, b = d && d.b;
-  const kopfChips = profilListe.slice(0, 8).map((p) => `<button type="button" class="chip${p.name === statName ? ' an' : ''}" data-sn="${esc(p.name)}">${esc(p.name)}</button>`).join('')
-    + (profilListe.length > 1 ? `<button type="button" class="chip${statGegner || statVergleichWahl ? ' an' : ''}" id="st-vgl" style="${statGegner ? 'border-color:var(--amber);color:var(--amber);background:#2A2213' : ''}">${statGegner ? 'vs ' + esc(statGegner) : 'Vergleich'}</button>` : '');
-  const vglWahl = statVergleichWahl ? `<div class="chips" style="align-items:center"><span style="font-size:14px;color:var(--muted)">Vergleichen mit:</span>${profilListe.filter((p) => p.name !== statName).map((p) => `<button type="button" class="chip${p.name === statGegner ? ' an' : ''}" data-sg="${esc(p.name)}">${esc(p.name)}</button>`).join('')}<button type="button" class="chip" data-sg="">Keiner</button></div>` : '';
+  const P = statProfil && statProfil.name === statName ? statProfil : null;
+  const spieler = profilListe.slice(0, 10).map((p) => `<button type="button" class="sp-wahl${p.name === statName ? ' an' : ''}" data-sn="${esc(p.name)}" aria-label="${esc(p.name)}"><span class="num">${esc((p.name || '?').slice(0, 1).toUpperCase())}</span><small>${esc(p.name)}</small></button>`).join('');
+  const reiter = [['uebersicht', 'Übersicht'], ['erfolge', 'Erfolge & Rekorde'], ['vergleich', 'Duell-Vergleich']]
+    .map(([k, t]) => `<button type="button" class="chip${statReiter === k ? ' an' : ''}" data-sr="${k}">${t}</button>`).join('');
+  if (statReiter !== 'vergleich' && statGegner) { statGegner = null; }
+  const vglWahl = statReiter === 'vergleich' && profilListe.length > 1 ? `<div class="chips" style="align-items:center"><span style="font-size:14px;color:var(--muted)">Vergleichen mit:</span>${profilListe.filter((p) => p.name !== statName).map((p) => `<button type="button" class="chip${p.name === statGegner ? ' an' : ''}" data-sg="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>` : '';
   let inhalt;
   if (!profilListe.length) inhalt = '<div class="card" style="padding:40px;color:var(--muted);font-size:17px;line-height:1.6">Noch keine Statistiken. Sie entstehen automatisch nach jedem Match, in dem ein Spieler mit Namen mitspielt.</div>';
   else if (!a) inhalt = '<div style="color:var(--muted)">Lädt …</div>';
+  else if (statReiter === 'erfolge') inhalt = P ? erfolgeHtml(P) : '<div style="color:var(--muted)">Lädt …</div>';
+  else if (statReiter === 'vergleich' && !statGegner) inhalt = `<div class="card" style="padding:32px;color:var(--muted);font-size:17px;line-height:1.6">${profilListe.length > 1 ? 'Wähle oben, mit wem du ' + esc(statName) + ' vergleichen willst. Dann siehst du beide Averages übereinander und die Bilanz gegeneinander.' : 'Für einen Vergleich braucht es mindestens zwei Spieler mit Profil.'}</div>`;
   else {
     const k = a.kennzahlen, kb = b ? b.kennzahlen : null, v = a.vergleich || {};
     const delta = (f, txt = ' zum Zeitraum davor') => v[f] !== undefined ? `<span class="kd" style="color:${v[f] >= 0 ? 'var(--accent)' : '#FF8A80'}">${v[f] >= 0 ? '▲' : '▼'} ${zahlDe(Math.abs(v[f]))}${txt}</span>` : '';
@@ -75,13 +82,29 @@ function statistikZeichnen() {
         <div class="card" style="padding:18px 22px;display:flex;flex-direction:column"><span class="kl" style="padding-bottom:10px">Letzte Matches</span>${letzte}</div>
       </div>`;
   }
+  const titel = P && P.titel && P.titel.length ? ' · ' + P.titel.map((t) => t.art === 'weltmeister' ? '🏆 Weltmeister' : '🏅 Ligameister').join(' · ') : '';
   $app.innerHTML = `<div class="seite">
-    <div class="seitenkopf"><div style="display:flex;flex-direction:column;gap:12px"><div class="titel">Statistiken</div><div class="chips">${kopfChips}</div>${vglWahl}</div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="chips">${chip('sttage', 30, statTage || 0, '30 Tage')}${chip('sttage', 365, statTage || 0, '12 Monate')}${chip('sttage', 0, statTage || 0, 'Gesamt')}</div><button type="button" class="knopf" id="st-menue">← Menü</button></div></div>
+    <div class="seitenkopf"><div style="display:flex;align-items:center;gap:18px">${P ? flagge(P.land, 54, 36) : ''}<div style="display:flex;flex-direction:column;gap:4px">
+        ${P && P.spitzname ? `<div class="lab" style="color:var(--amber)">„${esc(P.spitzname)}“</div>` : '<div class="lab">Spieler &amp; Statistik</div>'}<div class="titel">${esc(statName || 'Noch keine Spieler')}</div>
+        ${P ? `<div style="font-size:14px;color:var(--muted)">${P.matches} Matches${P.walkon ? ' · Walk-on: ' + esc(P.walkon.titel) : ''}${titel}</div>` : ''}</div></div>
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div class="sp-leiste">${spieler}</div>${P ? '<button type="button" class="knopf" id="st-bearb">Bearbeiten</button>' : ''}<button type="button" class="knopf" id="st-menue">← Menü</button></div></div>
+    ${profilListe.length ? `<div class="sp-reiter"><div class="chips">${reiter}</div>${statReiter === 'erfolge' ? '' : `<div class="chips" style="align-items:center"><span style="font-size:13px;color:var(--muted)">Zeitraum</span>${chip('sttage', 30, statTage || 0, '30 Tage')}${chip('sttage', 365, statTage || 0, '12 Monate')}${chip('sttage', 0, statTage || 0, 'Gesamt')}</div>`}</div>${vglWahl}` : ''}
     ${inhalt}</div>`;
+  $app.querySelectorAll('[data-sr]').forEach((el) => el.onclick = () => { statReiter = el.dataset.sr; if (statReiter !== 'vergleich' && statGegner) { statGegner = null; statistikLaden(); } statistikZeichnen(); });
+  const bb = document.getElementById('st-bearb'); if (bb) bb.onclick = () => profilBearbeiten(P, () => { profileLaden().then(statistikLaden); });
   document.getElementById('st-menue').onclick = () => aktion('menue');
   $app.querySelectorAll('[data-sn]').forEach((el) => el.onclick = () => { statName = el.dataset.sn; if (statGegner === statName) statGegner = null; statDaten = null; statistikZeichnen(); statistikLaden(); });
   $app.querySelectorAll('[data-sg]').forEach((el) => el.onclick = () => { statGegner = el.dataset.sg || null; statVergleichWahl = false; statistikLaden(); });
   $app.querySelectorAll('[data-g="sttage"]').forEach((el) => el.onclick = () => { statTage = +el.dataset.w || null; statistikLaden(); });
-  const vg = document.getElementById('st-vgl'); if (vg) vg.onclick = () => { statVergleichWahl = !statVergleichWahl; statistikZeichnen(); };
+}
+
+// Erfolge und Rekorde aus dem Spielerprofil
+function erfolgeHtml(d) {
+  const erreicht = d.erfolge.filter((e) => e.erreicht).length;
+  const kpi = (lab, wert, sub, farbe) => `<div class="kpi"><span class="kl">${lab}</span><span class="kv"${farbe ? ` style="color:${farbe}"` : ''}>${wert}</span><span class="kd">${sub || ''}</span></div>`;
+  return `<div class="st-kpis">${kpi('Karriere-Ø', d.avg.toFixed(2).replace('.', ','), 'alle Matches', 'var(--accent)')}${kpi('Siegquote', d.matches ? Math.round(100 * d.siege / d.matches) + ' %' : '–', d.siege + ' von ' + d.matches)}
+      ${kpi('Bestes Match-Ø', d.bestes_match ? d.bestes_match.avg.toFixed(2).replace('.', ',') : '–', d.bestes_match ? 'gegen ' + esc(d.bestes_match.gegner) : 'ab 30 Darts')}
+      ${kpi('Höchstes Finish', d.finish ? d.finish.wert : '–', d.finish ? d.finish.weg.map(esc).join(' · ') : '', 'var(--amber)')}${kpi('Bestes Leg', d.bestes_leg || '–', d.bestes_leg ? 'Darts (501)' : 'noch keins')}${kpi('180er gesamt', d.n180, '')}</div>
+    <div class="card" style="padding:20px 24px;display:flex;flex-direction:column;gap:12px"><span class="kl">Erfolge · ${erreicht} von ${d.erfolge.length}</span>
+      <div class="pf-erfolge">${d.erfolge.map((e) => `<span class="pf-erfolg${e.erreicht ? ' an' : ''}">${e.erreicht ? '★' : '☆'} ${esc(e.name)}</span>`).join('')}</div></div>`;
 }

@@ -24,13 +24,13 @@ const SPIELERFARBE = ['var(--accent)', 'var(--amber)', '#7FB3E6', '#B98CFF', '#F
 function modusSetupHtml(s) {
   const m = s.modus || 'x01';
   const chips = MODUS_REIHE.map((k) => chip('modus', k, m, MODI[k].titel)).join('');
-  if (m === 'x01') return `<div class="gruppe"><div class="lab">Spielmodus</div><div class="chips">${chips}</div></div>`;
+  if (m === 'x01') return `<div class="gruppe"><div class="lab">Spielmodus</div><div class="chips">${chips}<button type="button" class="chip anl-hilfe" data-anleitung="${m}" aria-label="Spielanleitung">? So geht&#39;s</button></div></div>`;
   const info = MODI[m], o = MODUS_OPTIONEN[m];
   s.optionen = s.optionen || {};
   if (o && s.optionen[o[0]] === undefined) s.optionen[o[0]] = o[3];
   const opt = o ? `<div class="gruppe" style="gap:8px"><div class="lab">${o[1]}</div><div class="chips">${o[2].map(([w, t]) => chip('mopt', w, s.optionen[o[0]], t)).join('')}</div></div>` : '';
   const zuWenig = info.min && s.spieler.length < info.min;
-  return `<div class="gruppe"><div class="lab">Spielmodus</div><div class="chips">${chips}</div></div>
+  return `<div class="gruppe"><div class="lab">Spielmodus</div><div class="chips">${chips}<button type="button" class="chip anl-hilfe" data-anleitung="${m}" aria-label="Spielanleitung">? So geht&#39;s</button></div></div>
     <div class="modus-info"><div class="num modus-t">${esc(info.titel)}</div><div class="modus-x">${esc(info.text)}</div>
       <div class="chips" style="gap:8px">${info.tags.map((t) => `<span class="modus-tag">${esc(t)}</span>`).join('')}</div>${opt}
       ${zuWenig ? `<div style="color:var(--amber);font-size:14px">${esc(info.titel)} braucht mindestens ${info.min} Spieler.</div>` : ''}</div>`;

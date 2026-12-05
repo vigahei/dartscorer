@@ -38,7 +38,11 @@ def _liste_aktualisieren():
         if int(v) <= stand:
             continue
         for p in eigen["spieler"] + eigen.get("reserve", []):
-            p.update(aenderungen.get(p["name"], {}))
+            for k, v in aenderungen.get(p["name"], {}).items():
+                if v is None:
+                    p.pop(k, None)          # z. B. Refrain-Zeit eines alten Songs entfernen
+                else:
+                    p[k] = v
     eigen["version"] = ziel
     with open(SPIELERLISTE, "w", encoding="utf-8") as f:
         json.dump(eigen, f, ensure_ascii=False, indent=2)

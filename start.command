@@ -12,4 +12,12 @@ echo
 # Neue Pakete (z. B. fuers Online-Duell) nachinstallieren – dauert nur beim ersten Mal etwas
 python3.13 -m pip install -q -r requirements.txt >/dev/null 2>&1 || true
 
+# Einmalig: das Dart-Scorer-Icon auf diese Startdatei setzen
+if [ ! -f .icon_gesetzt ] && [ -f web/icon/icon.icns ]; then
+  osascript -e 'use framework "AppKit"' \
+    -e "set bild to current application's NSImage's alloc()'s initWithContentsOfFile:\"$PWD/web/icon/icon.icns\"" \
+    -e "current application's NSWorkspace's sharedWorkspace()'s setIcon:bild forFile:\"$PWD/start.command\" options:0" \
+    >/dev/null 2>&1 && touch .icon_gesetzt
+fi
+
 python3.13 app.py "$@"

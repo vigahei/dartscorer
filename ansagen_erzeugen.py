@@ -9,6 +9,7 @@ Danach:
     python3.13 ansagen_erzeugen.py --stimmen                        # Stimmen anzeigen
     python3.13 ansagen_erzeugen.py --stimme "Caller" --probe          # Probe anhoeren
     python3.13 ansagen_erzeugen.py --stimme "Caller" --namen Vincent Max   # alles erzeugen
+    python3.13 ansagen_erzeugen.py --tutorial                          # Johns Tutorial-Saetze (MC-Stimme)
     python3.13 ansagen_erzeugen.py --probe 180                         # 180-Varianten zum Probehoeren
     python3.13 ansagen_erzeugen.py --nimm-180 2 5                      # gute Varianten fuers Spiel uebernehmen
     python3.13 ansagen_erzeugen.py --stimme "Caller" --neu 180        # nur die 180 neu erzeugen
@@ -248,6 +249,40 @@ EFFEKTE = {   # kurze Soundeffekte zwischen Teilen einer MC-Ansage (ElevenLabs S
 }
 
 
+# Tutorial: John fuehrt beim ersten Start durch die App (MC-Stimme, auf Deutsch)
+TUTORIAL = [
+    "Moin! Ich bin John, dein MC. Ich zeig dir in einer Minute, wo hier alles ist. Du kannst mich jederzeit wegklicken und später in den Einstellungen wieder holen.",
+    "Dein Handy ist die Fernbedienung. Hier drücken, QR-Code scannen, fertig. Damit korrigierst du Würfe und steuerst alles vom Oche aus.",
+    "Grün heißt: sofort los mit fünfhunderteins. Unter Spiel einrichten wählst du Cricket, Killer, Shanghai und Co. Weißt du nicht, wie ein Spiel geht? Drück aufs Fragezeichen.",
+    "Ganz wichtig: Vor jedem Spiel die Kameras kalibrieren. Licht an, alle Darts raus aus dem Board, dann Kameras kalibrieren. Dauert zehn Sekunden. Wackelt mal was, geht das auch mitten im Spiel über die Pause.",
+    "Wirf einfach. Die Kameras zählen mit. Hat sich einer verzählt, tippst du auf dem Handy auf den Dart und korrigierst ihn. Leertaste heißt Pause.",
+    "Jeder Spieler kriegt seinen eigenen Walk-on-Song. Den suchst du im Profil aus, den Refrain stellst du in den Einstellungen ein. Ich sag euch dann an wie im Ally Pally.",
+    "Darts-WM mit vierundsechzig Spielern, deine eigene Karriere oder ein Duell übers Internet. Alles da. So, genug geredet. Game on!",
+]
+TUTORIAL_REGIE = "[warm, cheeky darts master of ceremonies, speaking German, lively but clear] "
+
+
+def tutorial_erzeugen():
+    """Die 7 Tutorial-Saetze mit der MC-Stimme erzeugen (sounds/mc/tutorial/s1.mp3 ...)."""
+    vid = gespeicherte_stimme(MC_STIMMDATEI)
+    if not vid:
+        sys.exit("Noch keine MC-Stimme eingerichtet (python3.13 ansagen_erzeugen.py --mc \"MC\").")
+    ordner = os.path.join(MC, "tutorial")
+    os.makedirs(ordner, exist_ok=True)
+    kosten = 0
+    for i, t in enumerate(TUTORIAL, 1):
+        datei = os.path.join(ordner, f"s{i}.mp3")
+        if os.path.exists(datei) and "--neu" not in sys.argv:
+            continue
+        k = sprechen(vid, TUTORIAL_REGIE + t, datei, 0.5)
+        try:
+            kosten += int(k or 0)
+        except (TypeError, ValueError):
+            pass
+        print(f"[{i}/{len(TUTORIAL)}] {t[:50]} ...")
+    print(f"Tutorial fertig ({kosten} Credits). Starten: Einstellungen > Tutorial mit John.")
+
+
 def effekt_datei(name):
     return os.path.join(SOUNDS, "effekte", name + ".mp3")
 
@@ -469,6 +504,9 @@ def ausfuehren(args):
     if "--stimmen" in args:
         for v in stimmen():
             print("-", v.get("name"))
+        return
+    if "--tutorial" in args:
+        tutorial_erzeugen()
         return
     if "--mc" in args:
         mc_name = args[args.index("--mc") + 1]

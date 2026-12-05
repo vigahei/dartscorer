@@ -82,6 +82,7 @@ class App:
         self._aufnahme_nr = 0
         self.version = 0
         self.kalibrieren_angefordert = False
+        self.kam_aus_spiel = False       # Kameras wurden aus der Pause heraus geoeffnet
         self.system = None          # MehrkameraSystem, wenn Kameras laufen
         self.remote_url = ""
         self.bot_pause_bis = 0.0     # Bot wartet z. B. waehrend Vorstellung/Game Shot
@@ -115,7 +116,7 @@ class App:
     def zustand(self):
         with self.lock:
             z = dict(version=self.version, bildschirm=self.bildschirm, config=self.config, banner=self.banner,
-                     walkon=self.walkon, walkon_test=self.walkon_test, musik_quelle=musik.quelle(), effekt=self.effekt, einblendung=self.einblendung,
+                     walkon=self.walkon, walkon_test=self.walkon_test, kam_aus_spiel=self.kam_aus_spiel, musik_quelle=musik.quelle(), effekt=self.effekt, einblendung=self.einblendung,
                      wm=wm.uebersicht(self.wm) if self.wm else None, wm_match=self.wm_match,
                      liga=liga.uebersicht(self.liga) if self.liga else None, liga_match=self.liga_match,
                      karriere=karriere.uebersicht(self.karriere) if self.karriere else None,
@@ -148,7 +149,7 @@ class App:
                 p.setdefault("spitzname", pr.get("spitzname", ""))
                 p.setdefault("land", pr.get("land", ""))
                 p.pop("bot", None)
-                if cfg.get("walkons_an", True) and not p.get("walkon"):
+                if cfg.get("walkons_an", True):        # immer frisch (Revanche hatte sonst alte Einstellungen)
                     p["walkon"] = self._wm_walkon(dict(name=pr["name"], mensch=False, song=pr.get("song"),
                                                        artist=pr.get("artist", "")))
         modus = cfg.get("modus") or "x01"
@@ -245,6 +246,10 @@ class App:
             mit_intro = bool(lied) or modus == "schleife" or (refrain - intro_ab) >= 8
             if lied:
                 ok = musik.abspielen(w["intro_id"], intro_ab)
+                if not ok:      # Intro-Lied will nicht: dann direkt der Walk-on-Song ab dem Refrain
+                    print("Intro-Lied startet nicht, nehme direkt den Walk-on-Song:", name)
+                    lied, mit_intro = False, False
+                    ok = musik.abspielen(w.get("id"), refrain)
             else:
                 ok = musik.abspielen(w.get("id"), intro_ab if mit_intro else refrain)
             if not ok:
@@ -907,6 +912,18 @@ class App:
                 self.bildschirm = "kameras" if self.bildschirm != "spiel" else self.bildschirm
             elif typ == "kameras_oeffnen":
                 self.bildschirm = "kameras"
+            elif typ == "tutorial_sprechen":
+                from ansage import MC as _MC
+                datei = os.path.join(_MC, "tutorial", f"s{int(a.get('schritt', 1))}.mp3")
+                if os.path.exists(datei):
+                    self.ansage._spiele([datei], None)
+                else:
+                    self.ansage.stopp()
+            elif typ == "tutorial_stopp":
+                self.ansage.stopp()
+            elif typ == "kameras_aus_spiel" and self.bildschirm == "spiel" and self.match:
+                # aus der Pause kalibrieren: Spiel bleibt stehen, danach geht es genau dort weiter
+                self.pause, self.kam_aus_spiel, self.bildschirm = True, True, "kameras"
             elif typ == "kamera_kalibrieren" and self.system:
                 sys_, idx, vorne = self.system, int(a.get("index", -1)), a.get("vorne")
 
@@ -921,7 +938,10 @@ class App:
                 threading.Thread(target=kal, daemon=True).start()
             elif typ == "walkon_skip":
                 self.walkon_abbruch = True
+            elif typ == "menue" and self.bildschirm == "kameras" and self.kam_aus_spiel and self.match:
+                self.bildschirm, self.kam_aus_spiel = "spiel", False      # zurueck ins pausierte Spiel
             elif typ == "menue":
+                self.kam_aus_spiel = False
                 if self.bildschirm != "spiel" and self.online:
                     self._online_beenden()
                 if self.bildschirm != "spiel":
@@ -1327,7 +1347,8 @@ def server_starten(app):
             if not datei.startswith(WEB) or not os.path.isfile(datei):
                 return self._senden(404, b"Nicht gefunden", "text/plain")
             art = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
-                   "css": "text/css; charset=utf-8"}.get(datei.rsplit(".", 1)[-1], "application/octet-stream")
+                   "css": "text/css; charset=utf-8", "svg": "image/svg+xml", "png": "image/png",
+                   "ico": "image/x-icon", "mp3": "audio/mpeg"}.get(datei.rsplit(".", 1)[-1], "application/octet-stream")
             with open(datei, "rb") as f:
                 self._senden(200, f.read(), art)
 

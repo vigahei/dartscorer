@@ -152,7 +152,13 @@ const BEWEGUNG_AUS = window.matchMedia && window.matchMedia('(prefers-reduced-mo
 function rendern() {
   if (!Z) return;
   const b = Z.bildschirm;
-  if (b === 'menue') { menueRendern(); }
+  if (b === 'menue') {
+    menueRendern();
+    if (!REMOTE) {
+      if (tutSchritt >= 0) tutorialNachRendern();
+      else if (!tutorialGesehen()) setTimeout(() => { if (Z && Z.bildschirm === 'menue' && tutSchritt < 0 && !tutorialGesehen()) tutorialStart(); }, 900);
+    }
+  } else if (tutSchritt >= 0) tutorialEnde();
   else if (b === 'setup') { if (gezeigt !== 'setup') { setupStart(); setupRendern(); } }
   else if (b === 'spiel') { REMOTE ? remoteRendern() : tvRendern(); }
   else if (b === 'ende') { endeRendern(); }
@@ -160,7 +166,7 @@ function rendern() {
   else if (b === 'wm') { REMOTE ? wmRemoteRendern() : wmRendern(); }
   else if (b === 'liga_setup') { if (gezeigt !== 'liga_setup') { ligaSetupStart(); ligaSetupRendern(); } }
   else if (b === 'liga') { ligaRendern(); }
-  else if (b === 'profile') { if (gezeigt !== 'profile') profileRendern(); }
+  else if (b === 'profile') { if (gezeigt !== 'profile') statistikRendern(); }
   else if (b === 'statistik') { if (gezeigt !== 'statistik') statistikRendern(); }
   else if (b === 'karriere_setup') { if (gezeigt !== 'karriere_setup') { karriereSetupStart(); karriereSetupRendern(); } }
   else if (b === 'karriere') { if ($modal.hidden) karriereRendern(); }
@@ -675,9 +681,10 @@ function pauseZeigen() {
     <div class="pause-stand">${seite(a, false)}<div class="num" style="font-weight:800;font-size:56px;line-height:1">${esc(g.stand)}</div>${seite(b, true)}</div>
     ${Z.wm_match ? '' : '<div style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--accent)"><span style="width:8px;height:8px;border-radius:50%;background:var(--accent)"></span>Spielstand wird nach jeder Aufnahme automatisch gespeichert</div>'}
     <div class="pause-knoepfe"><button type="button" class="knopf" id="p-weiter" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">▶ Weiterspielen</button>
-      ${Z.wm_match ? '' : '<button type="button" class="knopf" id="p-speichern">Speichern &amp; später</button>'}<button type="button" class="knopf" id="p-menue">Zum Menü</button></div>
+      <button type="button" class="knopf" id="p-kal">Kameras kalibrieren</button>${Z.wm_match ? '' : '<button type="button" class="knopf" id="p-speichern">Speichern &amp; später</button>'}<button type="button" class="knopf" id="p-menue">Zum Menü</button></div>
     <div style="font-size:13px;color:var(--dim)">P = Pause · Leertaste = weiter · Esc = Menü</div></div>`;
   el.querySelector('#p-weiter').onclick = () => aktion('pause', { an: false });
+  el.querySelector('#p-kal').onclick = () => aktion('kameras_aus_spiel');
   const sp = el.querySelector('#p-speichern'); if (sp) sp.onclick = () => aktion('speichern_verlassen');
   el.querySelector('#p-menue').onclick = verlassenDialog;
 }
@@ -1366,12 +1373,11 @@ function menueRendern() {
       ${kachel('m-cpu', 'cpu', 'Gegen Computer', '10 Level von Anfänger bis Weltklasse – Stärke frei wählbar.')}
       ${kachel('m-wm2', 'wm', 'Darts-WM', w ? 'Turnierbaum, nächstes Match, neue WM anlegen.' : '64 Spieler mit echten Profis, Turnierbaum und Siegerehrung.')}
       ${kachel('m-liga', 'stats', 'Liga', Z.liga ? esc(Z.liga.name) + (Z.liga.phase === 'fertig' ? ' · beendet' : Z.liga.naechst ? ' · ' + esc(Z.liga.naechst.titel) : '') : 'Saison mit Tabelle, Spieltagen und Playoffs.')}
-      ${kachel('m-profil', 'profil', 'Spielerprofile', 'Spitzname, Walk-on, Average-Verlauf, Rekorde und Erfolge.')}
+      ${kachel('m-profil', 'profil', 'Spieler &amp; Statistik', 'Profile, Average-Verlauf, Checkout-Quote, Rekorde, Erfolge und Vergleich.')}
       ${kachel('m-online', 'online', 'Online-Duell', Z.online ? 'Duell DART-' + esc(Z.online.code) + ' · ' + (Z.online.gegner ? 'mit ' + esc(Z.online.gegner.name) : 'wartet') : 'Gegeneinander übers Internet – jeder an seinem eigenen Board.')}
       ${kachel('m-kar', 'kar', 'Karriere', Z.karriere ? `Saison ${Z.karriere.saison} · Platz ${Z.karriere.rang} der Order of Merit` : 'Von ganz unten auf die Tour: Turniere, Preisgeld, Order of Merit.')}
-      ${kachel('m-stat', 'stats', 'Statistiken', 'Average-Verlauf, Checkout-Quote, 180er, Doubles und Vergleich.')}
       ${kachel('m-train', 'train', 'Training', "Bob's 27, 121, Around the Clock – auch allein.")}
-      ${kachel('m-einst', 'einst', 'Einstellungen', 'Kameras einrichten, Ansagen an/aus, Walk-on-Playlist.')}
+      ${kachel('m-einst', 'einst', 'Einstellungen', 'Kameras kalibrieren, Ansagen an/aus, Walk-on-Playlist.')}
     </div>
     <div class="statusleiste">${punkt(kamOk, esc(Z.kamera || ''))}${punkt(Z.status && Z.status.caller, Z.status && Z.status.caller ? 'Caller bereit' : 'Caller-Paket fehlt')}${punkt(Z.status && Z.status.mc, Z.status && Z.status.mc ? 'MC bereit' : 'MC fehlt')}${punkt(songs && songs.length, songs ? (songs.length ? musikName() + ': ' + songs.length + ' Walk-ons' : 'Keine Walk-on-Playlist') : musikName() + ' …')}${punkt(true, 'Handy: ' + esc((Z.remote_url || '').replace('http://', '')))}</div>
   </div>`;
@@ -1409,13 +1415,15 @@ function menueRendern() {
     modalSetzen(`<div class="card box"><div class="lab">Einstellungen</div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Caller, MC & Effekt-Sounds</span><div class="chips"><button type="button" class="chip${Z.ansagen ? ' an' : ''}" id="e-an">An</button><button type="button" class="chip${Z.ansagen ? '' : ' an'}" id="e-aus">Aus</button></div></div>
       ${musikBox}
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Kamera <span style="color:var(--muted);font-size:14px">(${esc(Z.kamera || '')})</span></span><button type="button" class="knopf klein" id="e-kal">Kameras einrichten</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Kamera <span style="color:var(--muted);font-size:14px">(${esc(Z.kamera || '')})</span></span><button type="button" class="knopf klein" id="e-kal">Kameras kalibrieren</button></div>
       <div style="display:flex;flex-direction:column;gap:8px"><span>Farbthema für normale Spiele</span><div class="chips">${Object.entries(THEMEN).map(([k, n]) => `<button type="button" class="chip${(Z.einstellungen || {}).thema === k ? ' an' : ''}" data-thema="${k}">${n}</button>`).join('')}</div>
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)"><input type="checkbox" id="e-auto" ${(Z.einstellungen || {}).auto_thema !== false ? 'checked' : ''}> WM in Gold und Liga in Lila (automatisch je Wettbewerb)</label></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Walk-ons <span style="color:var(--muted);font-size:14px">(eigene Spieler und Profis anhören und einstellen)</span></span><button type="button" class="knopf klein" id="e-profi">Öffnen</button></div>
       <div style="font-size:14px;color:var(--muted);line-height:1.5">Walk-on-Songs kommen aus der Playlist „Walk-ons“ in ${musikName()}. Neue Songs dort hinzufügen, sie erscheinen dann automatisch.</div>
+      ${REMOTE ? '' : '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Tutorial <span style="color:var(--muted);font-size:14px">(John zeigt dir in einer Minute, wo alles ist)</span></span><button type="button" class="knopf klein" id="e-tut">Starten</button></div>'}
       <button type="button" class="knopf klein" id="e-zu">Schließen</button></div>`);
     $modal.hidden = false;
+    const et = document.getElementById('e-tut'); if (et) et.onclick = () => { $modal.hidden = true; tutorialStart(); };
     document.getElementById('e-an').onclick = () => { aktion('ansagen', { an: true }); $modal.hidden = true; };
     document.getElementById('e-aus').onclick = () => { aktion('ansagen', { an: false }); $modal.hidden = true; };
     document.getElementById('e-kal').onclick = () => { aktion('kalibrieren'); $modal.hidden = true; };
@@ -1675,7 +1683,9 @@ async function profileRendern() {
       </div></div></div>`;
   document.getElementById('pf-zurueck').onclick = () => { profilAuswahl = null; aktion('menue'); };
   document.getElementById('pf-wahl').onchange = (e) => { profilAuswahl = e.target.value; profileRendern(); };
-  document.getElementById('pf-bearb').onclick = () => {
+  document.getElementById('pf-bearb').onclick = () => profilBearbeiten(d, profileRendern);
+}
+function profilBearbeiten(d, nachher) {
     const p = { name: d.name, spitzname: d.spitzname, land: d.land, walkon: d.walkon };
     const zeichnen = () => {
       $modal.innerHTML = `<div class="card box" style="width:min(560px,94vw)"><div class="lab">Profil bearbeiten · ${esc(p.name)}</div>
@@ -1687,12 +1697,11 @@ async function profileRendern() {
       document.getElementById('pb-land').onclick = () => landWaehlen(p, zeichnen);
       const wb = document.getElementById('pb-walk'); if (wb) wb.onclick = () => pickerOeffnen(p, zeichnen);
       document.getElementById('pb-ab').onclick = () => { $modal.hidden = true; };
-      document.getElementById('pb-ok').onclick = async () => { await aktion('profil_aendern', { name: p.name, felder: { spitzname: p.spitzname.trim(), land: p.land, walkon: p.walkon } }); $modal.hidden = true; profileRendern(); };
-      document.getElementById('pb-del').onclick = async () => { if (confirm(`Profil von ${p.name} mit allen Statistiken löschen?`)) { await aktion('profil_loeschen', { name: p.name }); $modal.hidden = true; profilAuswahl = null; profileRendern(); } };
+      document.getElementById('pb-ok').onclick = async () => { await aktion('profil_aendern', { name: p.name, felder: { spitzname: p.spitzname.trim(), land: p.land, walkon: p.walkon } }); $modal.hidden = true; nachher && nachher(); };
+      document.getElementById('pb-del').onclick = async () => { if (confirm(`Profil von ${p.name} mit allen Statistiken löschen?`)) { await aktion('profil_loeschen', { name: p.name }); $modal.hidden = true; statName = null; nachher && nachher(); } };
     };
     if (songs === null) songsLaden();
     zeichnen();
-  };
 }
 
 // Setup: Profile vorschlagen und übernehmen
@@ -1715,7 +1724,7 @@ function kamerasRendern(neu) {
   const zahlen = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
   if (neu) kamWahl = {};
   if (!ks) {
-    $app.innerHTML = `<div class="seite"><div class="seitenkopf"><div><div class="lab">Kameras</div><div class="titel">Keine Kameras</div></div><button type="button" class="knopf" id="k-zurueck">← Menü</button></div>
+    $app.innerHTML = `<div class="seite"><div class="seitenkopf"><div><div class="lab">Kameras</div><div class="titel">Keine Kameras</div></div><button type="button" class="knopf" id="k-zurueck">${Z.kam_aus_spiel ? '← Zurück zum Spiel' : '← Menü'}</button></div>
       <div class="card block"><div style="font-size:16px;color:#C9D3CE;line-height:1.6">Die App wurde ohne Kameras gestartet. Beenden (Ctrl + C) und ohne <b>--ohne-kamera</b> neu starten.</div></div></div>`;
     document.getElementById('k-zurueck').onclick = () => aktion('menue');
     return;
@@ -1738,7 +1747,7 @@ function kamerasRendern(neu) {
   };
   $app.innerHTML = `<div class="seite">
     <div class="seitenkopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab">Einstellungen</div><div class="titel">Kameras einrichten</div></div>
-      <button type="button" class="knopf" id="k-zurueck">← Menü</button></div>
+      <button type="button" class="knopf" id="k-zurueck">${Z.kam_aus_spiel ? '← Zurück zum Spiel' : '← Menü'}</button></div>
     <div class="card block" style="gap:8px"><div style="font-size:15px;color:#C9D3CE;line-height:1.6">
       <b>So geht's:</b> Board leer machen, LED-Ring an. Bei jeder Kamera die Zahl wählen, die <b>vorne</b> liegt (am nächsten zur Kamera, unten im Bild), dann „Kalibrieren“. Passt die Kalibrierung, liegen die pinken Linien genau auf den Drähten und die grünen Zahlen neben den echten.
       Eine Kamera, die nicht aufs Board schaut (z. B. die eingebaute des MacBooks), auf „nicht benutzen“ stellen.</div>

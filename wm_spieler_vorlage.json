@@ -260,7 +260,7 @@
     },
     {
       "name": "Justin Hood",
-      "spitzname": "Pocket Rocket",
+      "spitzname": "Happy Feet",
       "avg": 92,
       "song": "All the Small Things",
       "artist": "blink-182",
@@ -270,8 +270,8 @@
       "name": "Sebastian Białecki",
       "spitzname": "The Bolt",
       "avg": 92,
-      "song": "Freaks",
-      "artist": "Timmy Trumpet",
+      "song": "Fight to Survive",
+      "artist": "Stan Bush",
       "land": "POL"
     },
     {
@@ -358,8 +358,8 @@
       "name": "Bradley Brooks",
       "spitzname": "Bam Bam",
       "avg": 89,
-      "song": "Booyah",
-      "artist": "Showtek",
+      "song": "Life Is a Highway",
+      "artist": "Rascal Flatts",
       "land": "ENG"
     },
     {
@@ -419,7 +419,7 @@
       "land": "JPN"
     }
   ],
-  "version": 2,
+  "version": 3,
   "korrekturen": {
     "2": {
       "Michael van Gerwen": {
@@ -427,6 +427,33 @@
       },
       "Ricky Evans": {
         "spitzname": "Rapid"
+      }
+    },
+    "3": {
+      "Justin Hood": {
+        "spitzname": "Happy Feet"
+      },
+      "Sebastian Białecki": {
+        "song": "Fight to Survive",
+        "artist": "Stan Bush",
+        "refrain": null,
+        "intro_modus": null,
+        "intro_start": null,
+        "intro_song": null,
+        "intro_artist": null,
+        "schleife": null,
+        "walkon_dauer": null
+      },
+      "Bradley Brooks": {
+        "song": "Life Is a Highway",
+        "artist": "Rascal Flatts",
+        "refrain": null,
+        "intro_modus": null,
+        "intro_start": null,
+        "intro_song": null,
+        "intro_artist": null,
+        "schleife": null,
+        "walkon_dauer": null
       }
     }
   }

@@ -8,11 +8,11 @@ import time
 PLAYLIST = "Walk-ons"
 
 
-def _osa(skript):
+def _osa(skript, timeout=15):
     if sys.platform != "darwin":
         return "", 1, "Nur auf dem Mac verfuegbar"
     try:
-        r = subprocess.run(["osascript", "-e", skript], capture_output=True, text=True, timeout=15)
+        r = subprocess.run(["osascript", "-e", skript], capture_output=True, text=True, timeout=timeout)
         return r.stdout.strip(), r.returncode, r.stderr.strip()
     except Exception as e:
         return "", 1, str(e)
@@ -43,54 +43,81 @@ end tell'''
     return songs, None
 
 
-def _an_stelle(song_id, s, versuche=160):
-    """AppleScript-Teil: wartet, bis wirklich DIESER Song laeuft (nicht noch der vorherige), setzt ihn
-    auf Sekunde s und prueft, dass er dort steht. Streaming-Songs brauchen manchmal ein paar Sekunden."""
-    return f'''
-  repeat {versuche} times
-    try
-      if (persistent ID of current track) is "{song_id}" and player state is playing then
-        set p to player position
-        if p >= ({s} - 0.5) and p <= ({s} + 4) then exit repeat
-        set player position to {s}
-      end if
-    end try
-    delay 0.05
-  end repeat'''
+def _zustand():
+    """(persistent ID des laufenden Songs, spielt?, Position) - in einem kurzen Aufruf."""
+    out, code, _ = _osa('tell application "Music" to return (persistent ID of current track) & "|" & '
+                        '(player state as text) & "|" & (player position as text)', timeout=4)
+    try:
+        sid, st, pos = out.split("|")
+        return sid.strip(), st.strip() == "playing", float(pos.strip().replace(",", "."))
+    except Exception:
+        return "", False, 0.0
 
 
-def abspielen(song_id, start=0, lautstaerke=80):
-    if not re.fullmatch(r"[0-9A-F]+", str(song_id)):
-        return False
-    start = max(0, int(start or 0))
-    skript = f'''
-tell application "Music"
+def _starten(song_id):
+    return _osa(f'''tell application "Music"
   try
     set shuffle enabled to false
     set song repeat to off
   end try
   set t to (first track of playlist "{PLAYLIST}" whose persistent ID is "{song_id}")
-  set sound volume to 0
   try
     play t
   on error
     delay 1.5
     play t
   end try
-{_an_stelle(song_id, start)}
-  set sound volume to {int(lautstaerke)}
-end tell'''
-    _, code, fehler = _osa(skript)
-    if code != 0:
-        _osa(f'tell application "Music" to set sound volume to {int(lautstaerke)}')
-        print("Musik-App meldet:", fehler or "unbekannter Fehler")
-        if "-28" in (fehler or ""):
-            print("-> Die Musik-App kann diesen Song gerade nicht abspielen. In der Playlist 'Walk-ons' pruefen, ob er "
-                  "ausgegraut ist oder nur in der Cloud liegt (dann laden), sonst eine andere Version hinzufuegen.")
-        if "-1743" in (fehler or ""):
-            print("-> macOS blockiert die Steuerung. Systemeinstellungen > Datenschutz & Sicherheit > "
-                  "Automation > Terminal: 'Musik' einschalten.")
-    return code == 0
+end tell''', timeout=20)
+
+
+def _an_stelle_bringen(song_id, s, hoechstens=20.0):
+    """Wartet, bis wirklich DIESER Song laeuft (Cloud-Songs laden manchmal ein paar Sekunden), und setzt
+    ihn so lange auf Sekunde s, bis er dort steht. True, wenn der Song an der richtigen Stelle laeuft."""
+    beginn = time.time()
+    ende = beginn + hoechstens
+    gesetzt, nochmal = 0.0, False
+    while time.time() < ende:
+        sid, spielt, pos = _zustand()
+        if sid == song_id and spielt:
+            if s - 0.6 <= pos <= s + 4:
+                return True
+            if time.time() - gesetzt > 0.4:
+                _osa(f'tell application "Music" to set player position to {s}', timeout=4)
+                gesetzt = time.time()
+        elif sid != song_id and not nochmal and time.time() > beginn + 6:
+            nochmal = True
+            _starten(song_id)          # nach 6 s laeuft immer noch etwas anderes: nochmal anstossen
+        time.sleep(0.1)
+    return False
+
+
+def _lautstaerke(v):
+    _osa(f'tell application "Music" to set sound volume to {int(v)}', timeout=4)
+
+
+def abspielen(song_id, start=0, lautstaerke=80):
+    if not re.fullmatch(r"[0-9A-F]+", str(song_id)):
+        return False
+    start = max(0, int(start or 0))
+    _lautstaerke(0)
+    try:
+        _, code, fehler = _starten(song_id)
+        if code != 0:
+            print("Musik-App meldet:", fehler or "unbekannter Fehler")
+            if "-28" in (fehler or ""):
+                print("-> Die Musik-App kann diesen Song gerade nicht abspielen. In der Playlist 'Walk-ons' pruefen, ob er "
+                      "ausgegraut ist oder nur in der Cloud liegt (dann laden), sonst eine andere Version hinzufuegen.")
+            if "-1743" in (fehler or ""):
+                print("-> macOS blockiert die Steuerung. Systemeinstellungen > Datenschutz & Sicherheit > "
+                      "Automation > Terminal: 'Musik' einschalten.")
+            return False
+        ok = _an_stelle_bringen(song_id, start)
+        if not ok:
+            print("Musik-App: Song startet nicht richtig (liegt er nur in der Cloud? In der Playlist laden).")
+        sid, spielt, _ = _zustand()
+        return sid == song_id and spielt
+    finally:
+        _lautstaerke(lautstaerke)       # nie stumm haengen bleiben
 
 
 def ausblenden(dauer=2.5, lautstaerke=80):
@@ -208,7 +235,7 @@ def springen_weich(sekunde, aus=0.35, ein=0.25):
     delay {ein / 4:.3f}
   end repeat
   set sound volume to v
-end tell''')
+end tell''', timeout=12)
 
 
 def position():
@@ -219,28 +246,19 @@ def position():
         return 0.0
 
 
-def wechseln_weich(song_id, sekunde, aus=0.35, ein=0.25):
+def wechseln_weich(song_id, sekunde, aus=0.35, ein=0.25, lautstaerke=80):
     """Vom Intro-Lied zum Walk-on-Song wechseln: kurz ausblenden, Song starten, erst wenn wirklich der
-    Walk-on-Song an der richtigen Stelle laeuft wieder einblenden. (Songs, die nur in der Cloud liegen,
-    brauchen laenger: in der Musik-App laden = schnellerer Wechsel.)"""
+    Walk-on-Song an der richtigen Stelle laeuft wieder einblenden. Die Lautstaerke kommt immer zurueck."""
     s = max(0, int(sekunde))
-    _osa(f'''tell application "Music"
-  set v to sound volume
-  repeat with i from 1 to 5
-    set sound volume to (v * (5 - i) / 5)
-    delay {aus / 5:.3f}
-  end repeat
-  set t to (first track of playlist "{PLAYLIST}" whose persistent ID is "{song_id}")
-  try
-    play t
-  on error
-    delay 0.5
-    play t
-  end try
-{_an_stelle(song_id, s)}
-  repeat with i from 1 to 4
-    set sound volume to (v * i / 4)
-    delay {ein / 4:.3f}
-  end repeat
-  set sound volume to v
-end tell''')
+    for i in range(4, -1, -1):
+        _lautstaerke(lautstaerke * i / 5)
+        time.sleep(aus / 5)
+    try:
+        _starten(song_id)
+        if not _an_stelle_bringen(song_id, s):
+            print("Musik-App: Walk-on-Song kam nicht an der Refrain-Stelle an.")
+    finally:
+        for i in range(1, 5):
+            _lautstaerke(lautstaerke * i / 4)
+            time.sleep(ein / 4)
+        _lautstaerke(lautstaerke)
