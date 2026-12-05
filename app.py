@@ -113,6 +113,7 @@ class App:
         self.einblendung = None      # Caller-Text unten auf dem Scoreboard
         self.karriere_match = None   # {titel, rundenname, beendet} wenn gerade ein Karriere-Match laeuft
         self.karriere = karriere.laden()
+        self.mc_vorspann = {}        # Name -> Karriere-Erfolge fuer die MC-Ansage beim Walk-on
         self.online = None           # online.Duell, wenn ein Online-Duell laeuft
         self.pairs = pairs.laden()   # laufende Pairs-WM oder None
         self.pairs_match = None      # {runde, index, teil, rundenname, art} waehrend eines Pairs-WM-Matches
@@ -147,6 +148,8 @@ class App:
 
     # ---------------------------------------------- Spielablauf
     def neues_spiel(self, cfg):
+        if not self.karriere_match:
+            self.mc_vorspann = {}
         spieler = [p for p in cfg.get("spieler", []) if isinstance(p, dict)] or [{}]
         profis = {p["name"]: p for p in wm.profis(True)}
         for p in spieler:
@@ -263,7 +266,11 @@ class App:
             if zeigen:
                 with self.lock:
                     self.walkon = dict(name=name, spitzname=spitz, titel=w.get("titel", ""), artist=w.get("artist", ""),
-                                       ansage=self._ansage_text(name, spitz), thema=WALKON_THEMEN.get(name),
+                                       erfolg=" · ".join(t.replace("the ", "", 1) if t.startswith("the ") else t
+                                                         for t in self.mc_vorspann.get(name, [])).upper(),
+                                       ansage=((" … and ".join(self.mc_vorspann[name]) + " … ").capitalize()
+                                               if self.mc_vorspann.get(name) else "") + self._ansage_text(name, spitz),
+                                       thema=WALKON_THEMEN.get(name),
                                        nr=random.randint(1, 10**9))
                     self._geaendert()
             refrain = float(w.get("start") or 0)
@@ -287,7 +294,12 @@ class App:
             phase(name, "intro")
             time.sleep(1.2)
             if not self.walkon_abbruch:
-                self.ansage.mc_vorstellung(name, spitz, self._intros.get(name))
+                vs = self.mc_vorspann.get(name)
+                vs_datei = None
+                if vs:
+                    import ansagen_erzeugen as _gen
+                    vs_datei = _gen.mc_titel_datei(vs, not self._intros.get(name))
+                self.ansage.mc_vorstellung(name, spitz, self._intros.get(name), vs_datei)
                 if zeigen and self.walkon and getattr(self.ansage, "mc_effekte", None):
                     with self.lock:
                         self.walkon = dict(self.walkon, blitze=list(self.ansage.mc_effekte))
@@ -935,14 +947,26 @@ class App:
                 ich["walkon"] = pr["walkon"]
         except Exception:
             pass
-        profi = next((p for p in wm.profis(True) if p["name"] == nm["gegner"]), {})
-        gegner = dict(name=nm["gegner"], spitzname=profi.get("spitzname", ""), land=profi.get("land", ""),
-                      inn="straight", out="double", profi=True, bot_avg=nm["staerke"])
+        inf = karriere.info(k, nm["gegner"])
+        gegner = dict(name=nm["gegner"], spitzname=inf.get("spitzname", ""), land=inf.get("land", ""),
+                      inn="straight", out="double", bot_avg=nm["staerke"])
+        if inf.get("profi"):
+            gegner["profi"] = True
+        if nm.get("double_in"):
+            ich["inn"] = gegner["inn"] = "double"
         cfg = dict(modus="x01", start=501, fmt="first", einheit="legs", anzahl=nm["ziel"], lps=3, walkons_an=True,
                    beginn="ausbullen", spieler=[ich, gegner])
+        # Karriere-Erfolge fuer den MC ("the world number one ...")
+        pl_abend = nm.get("art") in ("pl", "plo")
+        self.mc_vorspann = {n: t for n in (k["name"], nm["gegner"]) if (t := karriere.mc_titel(k, n, pl_abend))}
+        if self.mc_vorspann:
+            import ansagen_erzeugen as _gen
+            intros = {n: _gen.mc_intro(n) for n in self.mc_vorspann}
+            threading.Thread(target=lambda: [_gen.mc_titel_sicherstellen(t, not intros.get(n))
+                                             for n, t in self.mc_vorspann.items()], daemon=True).start()
         self.wm_match = self.liga_match = self.pairs_match = None
         self.karriere_match = dict(titel=f"{nm['turnier']} · {nm['rundenname']}", rundenname=nm["rundenname"],
-                                   turnier=nm["turnier"], beendet=False)
+                                   turnier=nm["turnier"], beendet=False, art=nm.get("art"))
         self.neues_spiel(cfg)
 
     def liga_match_starten(self):
@@ -1221,6 +1245,7 @@ class App:
                     karriere.weiter(self.karriere)
                     karriere.speichern(self.karriere)
                 elif not t:
+                    self.karriere["meldungen"] = []
                     karriere.turnier_starten(self.karriere)
             elif typ == "karriere_spielen" and self.karriere:
                 self._karriere_match_starten()

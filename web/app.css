@@ -703,3 +703,8 @@ body.donner .wo2.th-blitz .blitzlicht{animation:aufblitzen .9s ease-out both}
 .pw-t b{font-family:var(--num);font-weight:800;font-size:24px;color:var(--muted)}.pw-t.sieg b{color:var(--accent)}
 .pw-t.leer{min-height:30px}
 .pw-teile{display:flex;gap:6px;padding:2px 8px 4px;font-size:12px;color:var(--muted)}.pw-teile span{padding:1px 6px;border-radius:4px;background:var(--bg)}.pw-teile span.offen{opacity:.5}
+.kar-k{display:grid;grid-template-columns:6px 150px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:34px;padding-right:12px;border-radius:7px;background:var(--panel2);font-size:14px;overflow:hidden}
+.kar-k i{align-self:stretch}.kar-k.fertig{opacity:.6}.kar-k.offen{color:#C9D3CE}.kar-k.info{opacity:.75}
+.kar-k.jetzt{background:#1F1A10;box-shadow:inset 0 0 0 2px var(--amber)}
+.kar-k > span:nth-child(3){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wo-erfolg{padding:8px 24px;border:2px solid #F2C14E;border-radius:6px;font-family:var(--num);font-weight:800;font-size:26px;letter-spacing:6px;color:#F2C14E;animation:hoch .5s .1s ease-out both}

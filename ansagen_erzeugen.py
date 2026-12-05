@@ -344,6 +344,40 @@ def mc_satz_sicherstellen(key):
     return ok
 
 
+def mc_titel_text(titel, mit_lg=True):
+    """Vorspann mit Karriere-Erfolgen, z. B. "Ladies and gentlemen... the world number one... and the reigning
+    world champion..." (ohne "Ladies and gentlemen", wenn danach eine eigene Profi-Vorstellung kommt)."""
+    teile = "... and ".join(titel)
+    return ("[booming arena announcer, slow and dramatic, building huge hype] "
+            + ("Ladies and gentlemen... " if mit_lg else "") + teile[0].upper() + teile[1:] + "...")
+
+
+def mc_titel_datei(titel, mit_lg=True):
+    import hashlib
+    schluessel = ("lg__" if mit_lg else "") + " + ".join(titel)
+    return os.path.join(MC, "titel", hashlib.md5(schluessel.encode("utf-8")).hexdigest()[:10] + ".mp3")
+
+
+def mc_titel_sicherstellen(titel, mit_lg=True):
+    """Erzeugt den Erfolgs-Vorspann, falls er fehlt. Gibt die Datei zurueck (oder None)."""
+    if not titel:
+        return None
+    datei = mc_titel_datei(titel, mit_lg)
+    if os.path.exists(datei):
+        return datei
+    mc = gespeicherte_stimme(MC_STIMMDATEI)
+    if not mc:
+        return None
+    try:
+        os.makedirs(os.path.dirname(datei), exist_ok=True)
+        sprechen(mc, mc_titel_text(titel, mit_lg), datei, 0.0)
+        print("MC-Vorspann erzeugt:", " + ".join(titel))
+        return datei
+    except Exception as e:
+        print("MC-Vorspann konnte nicht erzeugt werden:", e)
+        return None
+
+
 def mc_intro(name):
     """Vorstellungstext fuer einen Profi aus mc_intros.json (oder None)."""
     try:

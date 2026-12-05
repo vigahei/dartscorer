@@ -164,7 +164,7 @@ class Ansage:
         laengen = [self.dauer(t) for t in teile]
         return round(sum(laengen) + 0.15 * len(laengen), 1) if laengen and all(laengen) else None
 
-    def mc_vorstellung(self, name, spitzname="", intro=None):
+    def mc_vorstellung(self, name, spitzname="", intro=None, vorspann=None):
         """Master of Ceremonies stellt einen Spieler vor (laeuft ueber der Walk-on-Musik).
         Profis mit Vorstellungstext: eine durchgehende Ansage wie im TV, sonst "Welcome" + Name."""
         if not self.an:
@@ -172,6 +172,8 @@ class Ansage:
             return
         import ansagen_erzeugen as gen
         teile = self.mc_teile(name, spitzname, intro)
+        if teile and vorspann and os.path.exists(vorspann):
+            teile = [vorspann] + teile          # Karriere-Erfolge: "the world number one ..."
         if spitzname and not intro and not gen.mc_vorhanden(name, spitzname):
             print(f"Hinweis: Keine MC-Ansage mit Spitzname fuer {name} ('{spitzname}'). "
                   "Ist die MC-Stimme eingerichtet? -> python3.13 ansagen_erzeugen.py --mc \"MC\" --probe")
