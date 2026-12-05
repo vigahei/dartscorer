@@ -6,217 +6,761 @@
       "spitzname": "The Nuke",
       "avg": 103,
       "song": "Greenlight",
-      "artist": "Pitbull"
+      "artist": "Pitbull",
+      "land": "ENG",
+      "scoring": 10,
+      "doppel": 8,
+      "nerven": 9,
+      "konstanz": 8,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Scoring-Maschine",
+        "Liebt die große Bühne"
+      ],
+      "refrain": 32,
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain_song": "Greenlight"
     },
     {
       "name": "Luke Humphries",
       "spitzname": "Cool Hand Luke",
       "avg": 99,
       "song": "I Predict a Riot",
-      "artist": "Kaiser Chiefs"
+      "artist": "Kaiser Chiefs",
+      "land": "ENG",
+      "scoring": 9,
+      "doppel": 9,
+      "nerven": 9,
+      "konstanz": 9,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Komplettspieler",
+        "Eiskalt im Finish"
+      ],
+      "refrain": 65
     },
     {
       "name": "Gian van Veen",
       "spitzname": "The Giant",
       "avg": 98,
       "song": "Astronomia",
-      "artist": "Vicetone"
+      "artist": "Vicetone",
+      "land": "NED",
+      "scoring": 9,
+      "doppel": 8,
+      "nerven": 7,
+      "konstanz": 7,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Junges Ausnahmetalent"
+      ],
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 19,
+      "refrain_song": "Astronomia"
     },
     {
       "name": "Gerwyn Price",
       "spitzname": "The Iceman",
       "avg": 97,
       "song": "Ice Ice Baby",
-      "artist": "Vanilla Ice"
+      "artist": "Vanilla Ice",
+      "land": "WAL",
+      "scoring": 9,
+      "doppel": 7,
+      "nerven": 6,
+      "konstanz": 5,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Emotional",
+        "Kann explodieren"
+      ],
+      "refrain": 55,
+      "intro_modus": "lied",
+      "intro_song": "Baba O'Riley",
+      "intro_artist": "The Who",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain_song": "Ice Ice Baby"
     },
     {
       "name": "Jonny Clayton",
       "spitzname": "The Ferret",
       "avg": 96,
       "song": "Johnny B. Goode",
-      "artist": "Chuck Berry"
+      "artist": "Chuck Berry",
+      "land": "WAL",
+      "scoring": 8,
+      "doppel": 8,
+      "nerven": 8,
+      "konstanz": 7,
+      "lieblingsdoppel": "D10",
+      "eigenschaften": [
+        "Ruhig und gefährlich"
+      ],
+      "refrain": 34,
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain_song": "Johnny B. Goode"
     },
     {
       "name": "James Wade",
       "spitzname": "The Machine",
       "avg": 94,
       "song": "The Boys Are Back in Town",
-      "artist": "Thin Lizzy"
+      "artist": "Thin Lizzy",
+      "land": "ENG",
+      "scoring": 7,
+      "doppel": 8,
+      "nerven": 9,
+      "konstanz": 8,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Taktiker",
+        "Erfahrung pur"
+      ],
+      "intro_modus": "laufen",
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "refrain": 49,
+      "refrain_song": "The Boys Are Back in Town"
     },
     {
       "name": "Michael van Gerwen",
       "spitzname": "Mighty",
       "avg": 96,
       "song": "Seven Nation Army",
-      "artist": "The White Stripes"
+      "artist": "The White Stripes",
+      "land": "NED",
+      "scoring": 9,
+      "doppel": 8,
+      "nerven": 8,
+      "konstanz": 6,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Wenn er läuft, ist er kaum zu stoppen"
+      ],
+      "refrain": 47,
+      "intro_modus": "lied",
+      "intro_song": "Shine On You Crazy Diamond, Pts. 1-5",
+      "intro_artist": "Pink Floyd",
+      "intro_start": 259,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain_song": "Seven Nation Army"
     },
     {
       "name": "Daryl Gurney",
       "spitzname": "Superchin",
       "avg": 92,
       "song": "Sweet Caroline",
-      "artist": "Neil Diamond"
+      "artist": "Neil Diamond",
+      "land": "NIR",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 6,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Publikumsliebling"
+      ],
+      "refrain": 55
     },
     {
       "name": "Stephen Bunting",
       "spitzname": "The Bullet",
       "avg": 96,
       "song": "Titanium",
-      "artist": "David Guetta"
+      "artist": "David Guetta",
+      "land": "ENG",
+      "scoring": 8,
+      "doppel": 8,
+      "nerven": 8,
+      "konstanz": 8,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Starker Finisher"
+      ],
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 46,
+      "refrain_song": "Titanium"
     },
     {
       "name": "Danny Noppert",
       "spitzname": "The Freeze",
       "avg": 94,
       "song": "High Hopes",
-      "artist": "Panic! At The Disco"
+      "artist": "Panic! At The Disco",
+      "land": "NED",
+      "scoring": 7,
+      "doppel": 8,
+      "nerven": 8,
+      "konstanz": 9,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Bleibt cool",
+        "Selten Ausreißer"
+      ],
+      "refrain": 69,
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain_song": "High Hopes"
     },
     {
       "name": "Gary Anderson",
       "spitzname": "The Flying Scotsman",
       "avg": 96,
       "song": "Jump Around",
-      "artist": "House of Pain"
+      "artist": "House of Pain",
+      "land": "SCO",
+      "scoring": 9,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 6,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Pures Scoring",
+        "Legendärer Rhythmus"
+      ],
+      "refrain": 55,
+      "refrain_song": "Jump Around",
+      "intro_modus": "lied",
+      "intro_song": "Won't Get Fooled Again",
+      "intro_artist": "The Who",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ]
     },
     {
       "name": "Ryan Searle",
       "spitzname": "Heavy Metal",
       "avg": 95,
       "song": "Breathe",
-      "artist": "The Prodigy"
+      "artist": "The Prodigy",
+      "land": "ENG",
+      "scoring": 9,
+      "doppel": 6,
+      "nerven": 6,
+      "konstanz": 6,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Wuchtiges Scoring"
+      ],
+      "refrain": 35,
+      "refrain_song": "Paranoid"
     },
     {
       "name": "Wessel Nijman",
       "spitzname": "",
       "avg": 97,
       "song": "Summer of '69",
-      "artist": "Bryan Adams"
+      "artist": "Bryan Adams",
+      "land": "NED",
+      "scoring": 9,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 7,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Kommt mit Wucht"
+      ],
+      "refrain": 30
     },
     {
       "name": "Chris Dobey",
       "spitzname": "Hollywood",
       "avg": 94,
       "song": "Let's Get Ready to Rhumble",
-      "artist": "PJ & Duncan"
+      "artist": "PJ & Duncan",
+      "land": "ENG",
+      "scoring": 8,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 6,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Showman"
+      ],
+      "refrain": 30
     },
     {
       "name": "Ross Smith",
       "spitzname": "Smudger",
       "avg": 95,
       "song": "Red Light Spells Danger",
-      "artist": "Billy Ocean"
+      "artist": "Billy Ocean",
+      "land": "ENG",
+      "scoring": 8,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 7,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Gefährlicher Scorer"
+      ],
+      "refrain": 80
     },
     {
       "name": "Nathan Aspinall",
       "spitzname": "The Asp",
       "avg": 94,
       "song": "Mr. Brightside",
-      "artist": "The Killers"
+      "artist": "The Killers",
+      "land": "ENG",
+      "scoring": 7,
+      "doppel": 8,
+      "nerven": 8,
+      "konstanz": 7,
+      "lieblingsdoppel": "D18",
+      "eigenschaften": [
+        "Kämpfer"
+      ],
+      "refrain": 57,
+      "intro_start": 32,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "intro_modus": "lied",
+      "intro_song": "Lose Yourself",
+      "intro_artist": "Eminem",
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "refrain_song": "Mr. Brightside"
     },
     {
       "name": "Jermaine Wattimena",
       "spitzname": "The Machine Gun",
       "avg": 93,
       "song": "Bella Ciao",
-      "artist": "Gunz for Hire"
+      "artist": "Gunz for Hire",
+      "land": "NED",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 6,
+      "konstanz": 6,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Schnellfeuer-Rhythmus"
+      ],
+      "refrain": 85
     },
     {
       "name": "Luke Woodhouse",
       "spitzname": "",
       "avg": 93,
       "song": "Country House",
-      "artist": "Blur"
+      "artist": "Blur",
+      "land": "ENG",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 7,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Solider Profi"
+      ],
+      "refrain": 85
     },
     {
       "name": "Martin Schindler",
       "spitzname": "The Wall",
       "avg": 94,
       "song": "In the End",
-      "artist": "Linkin Park"
+      "artist": "Linkin Park",
+      "land": "GER",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 8,
+      "konstanz": 8,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Bleibt cool",
+        "Selten Ausreißer"
+      ],
+      "refrain": 55
     },
     {
       "name": "Damon Heta",
       "spitzname": "The Heat",
       "avg": 94,
       "song": "Things Can Only Get Better",
-      "artist": "D:Ream"
+      "artist": "D:Ream",
+      "land": "AUS",
+      "scoring": 8,
+      "doppel": 6,
+      "nerven": 7,
+      "konstanz": 6,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Unbekümmert"
+      ]
     },
     {
       "name": "Krzysztof Ratajski",
       "spitzname": "The Polish Eagle",
       "avg": 93,
       "song": "We Like to Party",
-      "artist": "Vengaboys"
+      "artist": "Vengaboys",
+      "land": "POL",
+      "scoring": 7,
+      "doppel": 8,
+      "nerven": 7,
+      "konstanz": 8,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Präzise"
+      ],
+      "refrain": 70,
+      "refrain_song": "Whatever You Want"
     },
     {
       "name": "Dirk van Duijvenbode",
       "spitzname": "The Titan",
       "avg": 94,
       "song": "Just Like You",
-      "artist": "Radical Redemption"
+      "artist": "Radical Redemption",
+      "land": "NED",
+      "scoring": 8,
+      "doppel": 7,
+      "nerven": 6,
+      "konstanz": 5,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Unberechenbar"
+      ],
+      "refrain": 75,
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 3,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain_song": "Just Like You"
     },
     {
       "name": "Mike De Decker",
       "spitzname": "The Real Deal",
       "avg": 93,
       "song": "Best Day of My Life",
-      "artist": "American Authors"
+      "artist": "American Authors",
+      "land": "BEL",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 8,
+      "konstanz": 7,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Überraschungsmann"
+      ],
+      "refrain": 35
     },
     {
       "name": "Rob Cross",
       "spitzname": "Voltage",
       "avg": 93,
       "song": "I Don't Wanna Wait",
-      "artist": "David Guetta"
+      "artist": "David Guetta",
+      "land": "ENG",
+      "scoring": 8,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 6,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Kann jeden schlagen"
+      ],
+      "refrain": 60
     },
     {
       "name": "Ryan Joyce",
       "spitzname": "Relentless",
       "avg": 92,
       "song": "Another Night",
-      "artist": "Real McCoy"
+      "artist": "Real McCoy",
+      "land": "ENG",
+      "scoring": 6,
+      "doppel": 8,
+      "nerven": 8,
+      "konstanz": 8,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Gibt nie auf"
+      ],
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 75,
+      "refrain_song": "Tetris"
     },
     {
       "name": "Cameron Menzies",
       "spitzname": "",
       "avg": 93,
       "song": "One",
-      "artist": "Swedish House Mafia"
+      "artist": "Swedish House Mafia",
+      "land": "SCO",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 6,
+      "konstanz": 6,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Leidenschaftlich"
+      ]
     },
     {
       "name": "Andrew Gilding",
       "spitzname": "Goldfinger",
       "avg": 91,
       "song": "Goldfinger",
-      "artist": "Shirley Bassey"
+      "artist": "Shirley Bassey",
+      "land": "ENG",
+      "scoring": 6,
+      "doppel": 8,
+      "nerven": 7,
+      "konstanz": 7,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Gefährlicher Außenseiter"
+      ],
+      "refrain": 50
     },
     {
       "name": "Dave Chisnall",
       "spitzname": "Chizzy",
       "avg": 93,
       "song": "Dizzy",
-      "artist": "Vic Reeves"
+      "artist": "Vic Reeves",
+      "land": "ENG",
+      "scoring": 9,
+      "doppel": 6,
+      "nerven": 6,
+      "konstanz": 6,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Pures Scoring",
+        "Doppel sind die Schwäche"
+      ],
+      "refrain": 59,
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain_song": "Dizzy"
     },
     {
       "name": "Joe Cullen",
       "spitzname": "The Rockstar",
       "avg": 92,
       "song": "Don't Look Back in Anger",
-      "artist": "Oasis"
+      "artist": "Oasis",
+      "land": "ENG",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 6,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Rockstar-Auftritt"
+      ],
+      "refrain": 70
     },
     {
       "name": "Peter Wright",
       "spitzname": "Snakebite",
       "avg": 92,
       "song": "Don't Stop the Party",
-      "artist": "Pitbull"
+      "artist": "Pitbull",
+      "land": "SCO",
+      "scoring": 7,
+      "doppel": 8,
+      "nerven": 7,
+      "konstanz": 5,
+      "lieblingsdoppel": "D10",
+      "eigenschaften": [
+        "Unberechenbar",
+        "Kann jeden schlagen"
+      ],
+      "refrain": 70,
+      "intro_modus": "lied",
+      "intro_song": "The Greatest Show",
+      "intro_artist": "Hugh Jackman",
+      "intro_start": 3,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain_song": "Don't Stop the Party"
     },
     {
       "name": "Ricky Evans",
       "spitzname": "Rapid",
       "avg": 91,
       "song": "Like a Prayer",
-      "artist": "Madonna"
+      "artist": "Madonna",
+      "land": "ENG",
+      "scoring": 7,
+      "doppel": 6,
+      "nerven": 6,
+      "konstanz": 5,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Wirft in Rekordtempo"
+      ],
+      "refrain": 35,
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 7,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain_song": "Like a Prayer"
     },
     {
       "name": "Phil Taylor",
@@ -224,7 +768,23 @@
       "avg": 95,
       "song": "The Power",
       "artist": "Snap!",
-      "land": "ENG"
+      "land": "ENG",
+      "intro_modus": "lied",
+      "intro_song": "Fanfare For the Common Man (Live At Palast der Republik, Berlin / 1987)",
+      "intro_artist": "James Last",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 30,
+      "refrain_song": "The Power"
     },
     {
       "name": "Michael Smith",
@@ -232,7 +792,23 @@
       "avg": 92,
       "song": "Shut Up and Dance",
       "artist": "Walk the Moon",
-      "land": "ENG"
+      "land": "ENG",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 48,
+      "refrain_song": "Shut Up and Dance"
     },
     {
       "name": "Niko Springer",
@@ -240,7 +816,23 @@
       "avg": 93,
       "song": "Legendary",
       "artist": "Welshly Arms",
-      "land": "GER"
+      "land": "GER",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 52,
+      "refrain_song": "Legendary"
     },
     {
       "name": "Niels Zonneveld",
@@ -248,7 +840,23 @@
       "avg": 93,
       "song": "The Nights",
       "artist": "Avicii",
-      "land": "NED"
+      "land": "NED",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 32,
+      "refrain_song": "The Nights"
     },
     {
       "name": "William O'Connor",
@@ -256,7 +864,23 @@
       "avg": 92,
       "song": "Zombie",
       "artist": "The Cranberries",
-      "land": "IRL"
+      "land": "IRL",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 83,
+      "refrain_song": "Zombie"
     },
     {
       "name": "Justin Hood",
@@ -264,7 +888,23 @@
       "avg": 92,
       "song": "All the Small Things",
       "artist": "blink-182",
-      "land": "ENG"
+      "land": "ENG",
+      "refrain": 39,
+      "refrain_song": "All the Small Things",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ]
     },
     {
       "name": "Sebastian Białecki",
@@ -272,7 +912,23 @@
       "avg": 92,
       "song": "Fight to Survive",
       "artist": "Stan Bush",
-      "land": "POL"
+      "land": "POL",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 40,
+      "refrain_song": "Fight to Survive"
     },
     {
       "name": "Karel Sedláček",
@@ -280,7 +936,23 @@
       "avg": 91,
       "song": "The Final Countdown",
       "artist": "Europe",
-      "land": "CZE"
+      "land": "CZE",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 118,
+      "refrain_song": "The Final Countdown"
     },
     {
       "name": "Jeffrey de Graaf",
@@ -288,7 +960,23 @@
       "avg": 91,
       "song": "Hooked on a Feeling",
       "artist": "Blue Swede",
-      "land": "SWE"
+      "land": "SWE",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 15,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 34,
+      "refrain_song": "Hooked on a Feeling"
     },
     {
       "name": "Callan Rydz",
@@ -296,7 +984,23 @@
       "avg": 91,
       "song": "Hypersonic Missiles",
       "artist": "Sam Fender",
-      "land": "ENG"
+      "land": "ENG",
+      "refrain": 55,
+      "refrain_song": "Hypersonic Missiles",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ]
     },
     {
       "name": "Kim Huybrechts",
@@ -304,7 +1008,23 @@
       "avg": 90,
       "song": "Rock You Like a Hurricane",
       "artist": "Scorpions",
-      "land": "BEL"
+      "land": "BEL",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 66,
+      "refrain_song": "Rock You Like a Hurricane"
     },
     {
       "name": "James Hurrell",
@@ -312,7 +1032,23 @@
       "avg": 90,
       "song": "Hillbilly Rock Hillbilly Roll",
       "artist": "The Woolpackers",
-      "land": "ENG"
+      "land": "ENG",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 46,
+      "refrain_song": "Hillbilly Rock Hillbilly Roll"
     },
     {
       "name": "Madars Razma",
@@ -320,7 +1056,23 @@
       "avg": 90,
       "song": "Livin' on a Prayer",
       "artist": "Bon Jovi",
-      "land": "LAT"
+      "land": "LAT",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 93,
+      "refrain_song": "Livin' on a Prayer"
     },
     {
       "name": "Scott Williams",
@@ -328,7 +1080,23 @@
       "avg": 90,
       "song": "Golden",
       "artist": "HUNTR/X",
-      "land": "ENG"
+      "land": "ENG",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 56,
+      "refrain_song": "Golden"
     },
     {
       "name": "Keane Barry",
@@ -336,7 +1104,23 @@
       "avg": 90,
       "song": "T.N.T.",
       "artist": "AC/DC",
-      "land": "IRL"
+      "land": "IRL",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 55,
+      "refrain_song": "T.N.T."
     },
     {
       "name": "Richard Veenstra",
@@ -344,7 +1128,23 @@
       "avg": 90,
       "song": "Maria (I Like It Loud)",
       "artist": "Scooter",
-      "land": "NED"
+      "land": "NED",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 67,
+      "refrain_song": "Maria (I Like It Loud)"
     },
     {
       "name": "Mickey Mansell",
@@ -352,7 +1152,23 @@
       "avg": 89,
       "song": "Maniac 99",
       "artist": "4 Rhythm",
-      "land": "NIR"
+      "land": "NIR",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 118,
+      "refrain_song": "Maniac 99"
     },
     {
       "name": "Bradley Brooks",
@@ -360,7 +1176,23 @@
       "avg": 89,
       "song": "Life Is a Highway",
       "artist": "Rascal Flatts",
-      "land": "ENG"
+      "land": "ENG",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 58,
+      "refrain_song": "Life Is a Highway"
     },
     {
       "name": "Connor Scutt",
@@ -368,7 +1200,23 @@
       "avg": 89,
       "song": "Proud Mary",
       "artist": "Ike & Tina Turner",
-      "land": "ENG"
+      "land": "ENG",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 102,
+      "refrain_song": "Proud Mary"
     },
     {
       "name": "Alan Soutar",
@@ -376,7 +1224,23 @@
       "avg": 89,
       "song": "Freed from Desire",
       "artist": "Gala",
-      "land": "SCO"
+      "land": "SCO",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 44,
+      "refrain_song": "Freed from Desire"
     },
     {
       "name": "Ian White",
@@ -384,7 +1248,23 @@
       "avg": 89,
       "song": "Play That Funky Music",
       "artist": "Wild Cherry",
-      "land": "ENG"
+      "land": "ENG",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 52,
+      "refrain_song": "Play That Funky Music"
     },
     {
       "name": "Max Hopp",
@@ -392,7 +1272,23 @@
       "avg": 88,
       "song": "Hey Baby (Uhh, Ahh)",
       "artist": "DJ Ötzi",
-      "land": "GER"
+      "land": "GER",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 5,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 19,
+      "refrain_song": "Hey Baby (Uhh, Ahh)"
     },
     {
       "name": "Florian Hempel",
@@ -400,7 +1296,23 @@
       "avg": 88,
       "song": "Kölsche Jung",
       "artist": "Brings",
-      "land": "GER"
+      "land": "GER",
+      "refrain": 58,
+      "refrain_song": "Kölsche Jung",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ]
     },
     {
       "name": "Arno Merk",
@@ -408,7 +1320,23 @@
       "avg": 88,
       "song": "Sarà perché ti amo",
       "artist": "Ricchi E Poveri",
-      "land": "GER"
+      "land": "GER",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 47,
+      "refrain_song": "Sarà perché ti amo"
     },
     {
       "name": "Mitsuhiko Tatsunami",
@@ -416,7 +1344,23 @@
       "avg": 86,
       "song": "That's the Way (I Like It)",
       "artist": "KC and the Sunshine Band",
-      "land": "JPN"
+      "land": "JPN",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ],
+      "refrain": 53,
+      "refrain_song": "That's the Way (I Like It)"
     }
   ],
   "version": 3,
@@ -456,5 +1400,221 @@
         "walkon_dauer": null
       }
     }
-  }
+  },
+  "reserve": [
+    {
+      "name": "Josh Rock",
+      "spitzname": "Rocky",
+      "avg": 97,
+      "song": "Welcome to the Party",
+      "artist": "DJ Krissy",
+      "land": "NIR",
+      "scoring": 9,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 6,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Explosives Scoring"
+      ],
+      "refrain": 115
+    },
+    {
+      "name": "Raymond van Barneveld",
+      "spitzname": "Barney",
+      "avg": 89,
+      "song": "Eye of the Tiger",
+      "artist": "Survivor",
+      "land": "NED",
+      "scoring": 6,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 5,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Legende",
+        "Publikumsliebling"
+      ],
+      "refrain": 85
+    },
+    {
+      "name": "Dimitri Van den Bergh",
+      "spitzname": "The DreamMaker",
+      "avg": 91,
+      "song": "Happy",
+      "artist": "Pharrell Williams",
+      "land": "BEL",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 6,
+      "konstanz": 6,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Tänzer beim Walk-on"
+      ],
+      "refrain": 25,
+      "refrain_song": "Happy",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ]
+    },
+    {
+      "name": "Brendan Dolan",
+      "spitzname": "The History Maker",
+      "avg": 88,
+      "song": "I'm Shipping Up to Boston",
+      "artist": "Dropkick Murphys",
+      "land": "NIR",
+      "scoring": 6,
+      "doppel": 8,
+      "nerven": 7,
+      "konstanz": 7,
+      "lieblingsdoppel": "D10",
+      "eigenschaften": [
+        "Doppel-Spezialist"
+      ],
+      "refrain": 70
+    },
+    {
+      "name": "Gabriel Clemens",
+      "spitzname": "The German Giant",
+      "avg": 90,
+      "song": "",
+      "artist": "",
+      "land": "GER",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 7,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Ruhig und konstant"
+      ],
+      "refrain": 85,
+      "refrain_song": "Wonderwall"
+    },
+    {
+      "name": "Ricardo Pietreczko",
+      "spitzname": "Pikachu",
+      "avg": 90,
+      "song": "",
+      "artist": "",
+      "land": "GER",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 6,
+      "konstanz": 6,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Unbekümmert"
+      ]
+    },
+    {
+      "name": "Mensur Suljović",
+      "spitzname": "The Gentle",
+      "avg": 88,
+      "song": "",
+      "artist": "",
+      "land": "AUT",
+      "scoring": 6,
+      "doppel": 7,
+      "nerven": 8,
+      "konstanz": 7,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Ungewöhnlicher Wurfstil"
+      ],
+      "refrain": 62,
+      "refrain_song": "The Best",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ]
+    },
+    {
+      "name": "Ritchie Edhouse",
+      "spitzname": "",
+      "avg": 90,
+      "song": "",
+      "artist": "",
+      "land": "ENG",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 7,
+      "konstanz": 7,
+      "lieblingsdoppel": "D20",
+      "eigenschaften": [
+        "Solider Profi"
+      ],
+      "refrain": 44,
+      "refrain_song": "Our House",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 4,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ]
+    },
+    {
+      "name": "Kevin Doets",
+      "spitzname": "",
+      "avg": 90,
+      "song": "",
+      "artist": "",
+      "land": "NED",
+      "scoring": 7,
+      "doppel": 7,
+      "nerven": 6,
+      "konstanz": 6,
+      "lieblingsdoppel": "D16",
+      "eigenschaften": [
+        "Aufsteiger"
+      ],
+      "refrain": 62,
+      "refrain_song": "You Give Love a Bad Name",
+      "intro_modus": "laufen",
+      "intro_song": "",
+      "intro_artist": "",
+      "intro_start": 0,
+      "schleife": 8,
+      "walkon_dauer": 24,
+      "_eigen": [
+        "intro_artist",
+        "intro_modus",
+        "intro_song",
+        "intro_start",
+        "schleife",
+        "walkon_dauer"
+      ]
+    }
+  ]
 }
