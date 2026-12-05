@@ -600,3 +600,17 @@ body.donner .wo2.th-blitz .blitzlicht{animation:aufblitzen .9s ease-out both}
 .sp-wahl small{font-size:12px;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-wahl.an .num{border:3px solid var(--accent);background:var(--panel2)}.sp-wahl.an small{color:var(--text)}
 .sp-reiter{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line)}
+
+/* Trefferbild */
+.tr-raster{display:grid;grid-template-columns:560px minmax(0,1fr);gap:40px;align-items:start}
+.tr-b{display:grid;grid-template-columns:120px minmax(0,1fr) 54px;gap:10px;align-items:center;font-size:14px}
+.tr-b div{height:8px;border-radius:4px;background:var(--panel2);overflow:hidden}.tr-b i{display:block;height:8px;border-radius:4px}
+.tr-b b{text-align:right;font-weight:600}
+@media (max-width:1100px){.tr-raster{grid-template-columns:1fr}}
+
+/* Online-Duell mit Live-Trefferbild */
+.on-raster2{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:22px;flex:1 1 auto;min-height:0;padding-bottom:20px}
+.on-k{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 20px;border:1px solid var(--line)}
+.on-k.an{border:3px solid var(--f)}
+.on-brett{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:18px;position:relative;background:#070B09}
+.on-brett-kopf{align-self:stretch;display:flex;flex-direction:column;gap:4px}

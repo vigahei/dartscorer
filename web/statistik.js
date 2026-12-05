@@ -1,6 +1,6 @@
 // Statistik-Seite: Kennzahlen, Average-Verlauf, Doubles, andere Modi, letzte Matches, Vergleich.
 'use strict';
-let statName = null, statGegner = null, statTage = 30, statDaten = null, statVergleichWahl = false, statReiter = 'uebersicht', statProfil = null;
+let statName = null, statGegner = null, statTage = 30, statDaten = null, statVergleichWahl = false, statReiter = 'uebersicht', statProfil = null, statTreffer = null, statTrFilter = 'alle';
 const zahlDe = (v, d = 1) => (v === null || v === undefined) ? '–' : Number(v).toFixed(d).replace('.', ',');
 
 async function statistikLaden() {
@@ -8,6 +8,7 @@ async function statistikLaden() {
   if (statTage) q.set('tage', statTage);
   if (statGegner) q.set('gegen', statGegner);
   try { statDaten = await (await fetch('/api/statistik?' + q, { cache: 'no-store' })).json(); } catch (e) { statDaten = null; }
+  try { const tq = new URLSearchParams({ name: statName || '', filter: statTrFilter }); if (statTage) tq.set('tage', statTage); statTreffer = await (await fetch('/api/treffer?' + tq, { cache: 'no-store' })).json(); } catch (e) { statTreffer = null; }
   try { statProfil = statName ? await (await fetch('/api/profil/' + encodeURIComponent(statName), { cache: 'no-store' })).json() : null; } catch (e) { statProfil = null; }
   if (Z && (Z.bildschirm === 'statistik' || Z.bildschirm === 'profile')) statistikZeichnen();
 }
@@ -40,13 +41,14 @@ function statistikZeichnen() {
   const d = statDaten, a = d && d.a, b = d && d.b;
   const P = statProfil && statProfil.name === statName ? statProfil : null;
   const spieler = profilListe.slice(0, 10).map((p) => `<button type="button" class="sp-wahl${p.name === statName ? ' an' : ''}" data-sn="${esc(p.name)}" aria-label="${esc(p.name)}"><span class="num">${esc((p.name || '?').slice(0, 1).toUpperCase())}</span><small>${esc(p.name)}</small></button>`).join('');
-  const reiter = [['uebersicht', 'Übersicht'], ['erfolge', 'Erfolge & Rekorde'], ['vergleich', 'Duell-Vergleich']]
+  const reiter = [['uebersicht', 'Übersicht'], ['treffer', 'Trefferbild'], ['erfolge', 'Erfolge & Rekorde'], ['vergleich', 'Duell-Vergleich']]
     .map(([k, t]) => `<button type="button" class="chip${statReiter === k ? ' an' : ''}" data-sr="${k}">${t}</button>`).join('');
   if (statReiter !== 'vergleich' && statGegner) { statGegner = null; }
   const vglWahl = statReiter === 'vergleich' && profilListe.length > 1 ? `<div class="chips" style="align-items:center"><span style="font-size:14px;color:var(--muted)">Vergleichen mit:</span>${profilListe.filter((p) => p.name !== statName).map((p) => `<button type="button" class="chip${p.name === statGegner ? ' an' : ''}" data-sg="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>` : '';
   let inhalt;
   if (!profilListe.length) inhalt = '<div class="card" style="padding:40px;color:var(--muted);font-size:17px;line-height:1.6">Noch keine Statistiken. Sie entstehen automatisch nach jedem Match, in dem ein Spieler mit Namen mitspielt.</div>';
   else if (!a) inhalt = '<div style="color:var(--muted)">Lädt …</div>';
+  else if (statReiter === 'treffer') inhalt = trefferHtml(statTreffer);
   else if (statReiter === 'erfolge') inhalt = P ? erfolgeHtml(P) : '<div style="color:var(--muted)">Lädt …</div>';
   else if (statReiter === 'vergleich' && !statGegner) inhalt = `<div class="card" style="padding:32px;color:var(--muted);font-size:17px;line-height:1.6">${profilListe.length > 1 ? 'Wähle oben, mit wem du ' + esc(statName) + ' vergleichen willst. Dann siehst du beide Averages übereinander und die Bilanz gegeneinander.' : 'Für einen Vergleich braucht es mindestens zwei Spieler mit Profil.'}</div>`;
   else {
@@ -91,6 +93,7 @@ function statistikZeichnen() {
     ${profilListe.length ? `<div class="sp-reiter"><div class="chips">${reiter}</div>${statReiter === 'erfolge' ? '' : `<div class="chips" style="align-items:center"><span style="font-size:13px;color:var(--muted)">Zeitraum</span>${chip('sttage', 30, statTage || 0, '30 Tage')}${chip('sttage', 365, statTage || 0, '12 Monate')}${chip('sttage', 0, statTage || 0, 'Gesamt')}</div>`}</div>${vglWahl}` : ''}
     ${inhalt}</div>`;
   $app.querySelectorAll('[data-sr]').forEach((el) => el.onclick = () => { statReiter = el.dataset.sr; if (statReiter !== 'vergleich' && statGegner) { statGegner = null; statistikLaden(); } statistikZeichnen(); });
+  $app.querySelectorAll('[data-trf]').forEach((el) => el.onclick = () => { statTrFilter = el.dataset.trf; statistikLaden(); });
   const bb = document.getElementById('st-bearb'); if (bb) bb.onclick = () => profilBearbeiten(P, () => { profileLaden().then(statistikLaden); });
   document.getElementById('st-menue').onclick = () => aktion('menue');
   $app.querySelectorAll('[data-sn]').forEach((el) => el.onclick = () => { statName = el.dataset.sn; if (statGegner === statName) statGegner = null; statDaten = null; statistikZeichnen(); statistikLaden(); });
@@ -107,4 +110,27 @@ function erfolgeHtml(d) {
       ${kpi('Höchstes Finish', d.finish ? d.finish.wert : '–', d.finish ? d.finish.weg.map(esc).join(' · ') : '', 'var(--amber)')}${kpi('Bestes Leg', d.bestes_leg || '–', d.bestes_leg ? 'Darts (501)' : 'noch keins')}${kpi('180er gesamt', d.n180, '')}</div>
     <div class="card" style="padding:20px 24px;display:flex;flex-direction:column;gap:12px"><span class="kl">Erfolge · ${erreicht} von ${d.erfolge.length}</span>
       <div class="pf-erfolge">${d.erfolge.map((e) => `<span class="pf-erfolg${e.erreicht ? ' an' : ''}">${e.erreicht ? '★' : '☆'} ${esc(e.name)}</span>`).join('')}</div></div>`;
+}
+
+// Trefferbild: wo die Darts landen (aus der Kamera-Erkennung)
+function trefferHtml(t) {
+  if (!t) return '<div style="color:var(--muted)">Lädt …</div>';
+  const fchip = (k, txt) => `<button type="button" class="chip${statTrFilter === k ? ' an' : ''}" data-trf="${k}">${txt}</button>`;
+  const leer = !t.punkte.length;
+  const balken = (txt, p, f) => `<div class="tr-b"><span>${txt}</span><div><i style="width:${p}%;background:${f || 'var(--accent)'}"></i></div><b>${p} %</b></div>`;
+  const t20 = t.t20;
+  const rechts = !t20 ? `<div class="card" style="padding:20px 22px;color:var(--muted);font-size:15px;line-height:1.6">${t.gesamt
+      ? 'Für die Auswertung auf die T20 braucht es mindestens 15 Würfe beim Punkten (X01, Rest über 100).'
+      : 'Noch keine Treffer gespeichert. Das Trefferbild zählt jeden Dart, den die Kameras erkennen – ab dem ersten Spiel mit Kamera füllt es sich.'}</div>`
+    : `<div class="card" style="padding:20px 22px;display:flex;flex-direction:column;gap:12px"><span class="kl">Wenn du auf T20 zielst, landet der Dart …</span>
+        ${balken('in der T20', t20.anteile.T20)}${balken('in der 20', t20.anteile['20'])}${balken('links (5, 12)', t20.anteile['5'], 'var(--amber)')}${balken('rechts (1, 18)', t20.anteile['1'], 'var(--amber)')}${balken('woanders', t20.anteile.rest, '#5E6E66')}
+        <div style="font-size:13px;color:var(--dim)">aus ${t20.anzahl} Würfen beim Punkten</div></div>
+      <div class="card" style="padding:20px 22px;display:flex;flex-direction:column;gap:8px"><span class="kl">Streuung</span><div style="font-size:16px;line-height:1.5">${t20.richtung.length
+        ? 'Deine Darts streuen eher ' + t20.richtung.map((r) => `<b style="color:var(--amber)">${r}</b>`).join(' und ') + '.' : 'Deine Darts liegen schön mittig um die T20.'} Im Schnitt ${t20.abstand} mm neben der T20-Mitte.</div></div>`;
+  return `<div class="tr-raster"><div style="display:flex;flex-direction:column;align-items:center;gap:12px">
+      ${leer ? `<div style="opacity:.5">${heatmapSvg(520, [])}</div>` : heatmapSvg(520, t.punkte)}
+      <div class="chips">${fchip('alle', 'Alle Würfe')}${fchip('t20', 'Beim Punkten (T20)')}${fchip('doppel', 'Aufs Doppel')}</div>
+      <div style="font-size:13px;color:var(--muted)">${t.anzahl} ${t.anzahl === 1 ? 'Dart' : 'Darts'} im Bild</div></div>
+    <div style="display:flex;flex-direction:column;gap:16px">${rechts}
+      <div style="font-size:13px;line-height:1.5;color:var(--muted)">Zählt jeden Dart, den die Kameras erkennen. Würfe per Hand-Eingabe und ältere Spiele haben keine genaue Position. „Beim Punkten“ heißt: X01 mit mehr als 100 Rest, „Aufs Doppel“: gerader Rest bis 40.</div></div></div>`;
 }

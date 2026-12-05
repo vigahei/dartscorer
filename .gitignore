@@ -22,3 +22,6 @@ __pycache__/
 *.pyc
 .DS_Store
 .icon_gesetzt
+
+# Automatische Sicherungen bleiben auf dem Rechner
+sicherungen/

@@ -87,40 +87,47 @@ function onlineRendern() {
   const letzte = (name) => { const v = (g.leg_verlauf || []).filter((x) => x.name === name); return v.length ? v[v.length - 1] : null; };
   const kachel = (w, aktiv, farbe) => `<div class="on-d" style="${w ? `background:${farbe === 'amber' ? '#2A2213' : 'var(--panel2)'};color:${farbe === 'amber' ? 'var(--amber)' : 'var(--text)'}` : aktiv ? 'border:1px dashed #5E6E66;color:#5E6E66;font-family:var(--sans);font-size:22px;font-weight:500' : 'border:1px dashed var(--line)'}">${w ? esc(w) : aktiv ? '…' : ''}</div>`;
   const fc = (t) => `<div class="fc ${t[0] === 'T' ? 't' : (t[0] === 'D' || t === 'BULL' ? 'd' : '')}">${esc(t)}</div>`;
+  const mini = (l, w) => `<div style="display:flex;flex-direction:column;gap:2px"><span class="lab" style="font-size:11px">${l}</span><span class="num" style="font-weight:800;font-size:26px;line-height:1">${w}</span></div>`;
   const karte = (i) => {
     const p = g.spieler[i], dran = g.dran === i, lokal = i === ich, farbe = lokal ? 'var(--accent)' : 'var(--amber)';
-    const lv = letzte(p.name);
-    const darts = dran ? g.aufnahme : (lv ? lv.darts : []);
-    const tiles = [0, 1, 2].map((k) => kachel(darts[k], dran && k === g.aufnahme.length, lokal ? 'gruen' : 'amber')).join('');
-    let unten;
-    if (dran && g.bust) unten = `<div class="sb-co bust" style="padding:12px 18px"><div class="num" style="font-weight:800;font-size:30px;color:#FF8A80">No Score</div></div>`;
-    else if (dran && g.checkout) unten = `<div class="on-co"><span class="lab" style="color:var(--amber);font-size:12px">Checkout</span><div class="fchips">${g.checkout.map(fc).join('')}</div></div>`;
-    else if (dran) unten = `<div class="on-hin">${lokal ? 'Du bist dran' : esc(p.name) + ' wirft gerade …'}</div>`;
-    else unten = `<div class="on-hin">${lokal ? 'Warte auf ' + esc(g.spieler[du].name) + ' · Darts ziehen und durchatmen' : esc(p.name) + ' ist gleich wieder dran'}</div>`;
-    const mini = (l, w) => `<div style="display:flex;flex-direction:column;gap:2px"><span class="lab" style="font-size:11px">${l}</span><span class="num" style="font-weight:800;font-size:32px;line-height:1">${w}</span></div>`;
-    const werte = g.modus === 'cricket' ? mini('MPR', zahlDe(p.mpr, 2)) + mini('Marks', p.marks) : mini('180er', p.n180) + mini('140+', p.n140) + mini('Checkout', p.darts_auf_doppel ? Math.round(p.checkout_quote) + ' %' : '–') + mini('Bestes Leg', p.bestes_leg || '–');
-    return `<div class="card on-sk${dran ? ' an' : ''}" style="--f:${farbe}">
-      <div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;flex-direction:column"><span style="font-size:26px;font-weight:700;color:${dran ? farbe : 'var(--text)'}">${dran ? '▸ ' : ''}${esc(p.name)}</span><span class="lab" style="font-size:12px">${lokal ? 'Bei dir' : 'Online' + (dran ? ' · wirft gerade' : '')}</span></div><span style="font-size:15px;color:var(--muted)">Ø ${zahlDe(p.avg, 1)}</span></div>
-      <div class="num" style="font-weight:800;font-size:${g.modus === 'cricket' ? 150 : 190}px;line-height:.9;text-align:center;color:${dran ? farbe : 'var(--text)'}">${p.rest}</div>
-      <div style="display:flex;flex-direction:column;gap:8px"><span class="lab" style="font-size:11px">${dran ? 'Live' : 'Letzte Aufnahme'}</span><div style="display:flex;gap:10px">${tiles}</div></div>
-      <div style="display:flex;justify-content:space-between;gap:12px;padding:14px 4px 0;border-top:1px solid var(--line)">${werte}</div>
-      <div style="margin-top:auto">${unten}</div></div>`;
+    const werte = g.modus === 'cricket' ? mini('MPR', zahlDe(p.mpr, 2)) + mini('Marks', p.marks) : mini('Ø', zahlDe(p.avg, 1)) + mini('180er', p.n180) + mini('Checkout', p.darts_auf_doppel ? Math.round(p.checkout_quote) + ' %' : '–');
+    return `<div class="card on-k${dran ? ' an' : ''}" style="--f:${farbe}">
+      <div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="lab" style="font-size:12px;color:${farbe}">${lokal ? 'Bei dir' : 'Online'}${dran ? ' · wirft gerade' : ''}</span>
+        <span class="num" style="font-weight:800;font-size:40px;line-height:1;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</span><div style="display:flex;gap:20px">${werte}</div></div>
+      <div class="num" style="font-weight:800;font-size:${g.modus === 'cricket' ? 76 : 104}px;line-height:.9;color:${dran ? farbe : 'var(--text)'}">${p.rest}</div></div>`;
   };
+  // aktuelle Aufnahme des Werfenden
+  const werfer = g.dran, wl = werfer === ich, wfarbe = wl ? 'gruen' : 'amber';
+  const tiles = [0, 1, 2].map((k) => kachel(g.aufnahme[k], k === g.aufnahme.length, wfarbe)).join('');
+  let unten = '';
+  if (g.bust) unten = `<div class="num" style="font-weight:800;font-size:28px;color:#FF8A80">No Score</div>`;
+  else if (g.checkout) unten = `<div class="on-co"><span class="lab" style="color:var(--amber);font-size:12px">Checkout</span><div class="fchips">${g.checkout.map(fc).join('')}</div></div>`;
+  const aufnahme = `<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="lab" style="font-size:12px">Aufnahme ${esc(g.spieler[werfer].name)}</span><span class="num" style="font-weight:800;font-size:30px">${g.summe || 0}</span></div><div style="display:flex;gap:10px">${tiles}</div>${unten}</div>`;
   const verlauf = [];
   const vA = (g.leg_verlauf || []).filter((x) => x.name === g.spieler[ich].name), vB = (g.leg_verlauf || []).filter((x) => x.name === g.spieler[du].name);
-  for (let k = Math.max(0, Math.max(vA.length, vB.length) - 7); k < Math.max(vA.length, vB.length); k++) verlauf.push(`<span>${vA[k] ? (vA[k].bust ? 'Bust' : vA[k].punkte) : ''}</span><span style="color:var(--amber)">${vB[k] ? (vB[k].bust ? 'Bust' : vB[k].punkte) : ''}</span>`);
+  for (let k = Math.max(0, Math.max(vA.length, vB.length) - 6); k < Math.max(vA.length, vB.length); k++) verlauf.push(`<span>${vA[k] ? (vA[k].bust ? 'Bust' : vA[k].punkte) : ''}</span><span style="color:var(--amber)">${vB[k] ? (vB[k].bust ? 'Bust' : vB[k].punkte) : ''}</span>`);
+  // Live-Trefferbild: die Scheibe des Gegners mit seinen Darts
+  const gegnerDran = g.dran === du;
+  const live = gegnerDran ? g.aufnahme.map((l, k) => [l, (g.aufnahme_pos || [])[k]]) : (vB.length ? vB[vB.length - 1].darts.map((l, k) => [l, (vB[vB.length - 1].pos || [])[k]]) : []);
+  const frueher = (gegnerDran ? vB : vB.slice(0, -1)).flatMap((v) => v.darts.map((l, k) => [l, (v.pos || [])[k]]));
+  const gross = Math.max(360, Math.min(640, window.innerHeight * 0.62));
+  const b = brettSvg(gross);
+  const punkt = ([l, pos]) => { const q = pos || feldPunkt(l); return q ? b.xy(q[0], q[1]) : null; };
+  const alt = frueher.map(punkt).filter(Boolean).map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#FFB547" fill-opacity=".35"/>`).join('');
+  const neuD = live.map((d, k) => { const q = punkt(d); if (!q) return ''; const [x, y] = q;
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="14" fill="#FFB547" fill-opacity=".25"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7.5" fill="#FFB547" stroke="#06110B" stroke-width="2"/><text x="${(x + 13).toFixed(1)}" y="${(y - 10).toFixed(1)}" font-family="Inter, sans-serif" font-weight="700" font-size="15" fill="#F2F5F3">${k + 1}</text>`; }).join('');
+  const ungenau = live.some((d) => !d[1] && d[0] !== '0');
+  const brettKarte = `<div class="card on-brett"><div class="on-brett-kopf"><span class="lab" style="font-size:12px;color:var(--amber)">${esc(/[sxzß]$/i.test(g.spieler[du].name) ? g.spieler[du].name + '’' : g.spieler[du].name + 's')} Scheibe · live</span><span style="font-size:13px;color:var(--muted)">große Punkte = ${gegnerDran ? 'aktuelle' : 'letzte'} Aufnahme · kleine = vorher in diesem Leg${ungenau ? ' · ohne Kamera: Feldmitte' : ''}</span></div>
+      <svg role="img" aria-label="Treffer von ${esc(g.spieler[du].name)}" width="${gross}" height="${gross}" viewBox="0 0 ${gross} ${gross}">${b.svg}${alt}${neuD}</svg>
+      <div class="chips" style="gap:8px;justify-content:center">${REAKTIONEN.map((r) => `<button type="button" class="chip" data-re="${esc(r)}" style="min-height:40px;padding:0 14px;font-size:14px">${esc(r)}</button>`).join('')}</div></div>`;
   $app.innerHTML = `<div class="buehne-rahmen"><div class="sb" style="gap:16px">
     <div class="sb-kopf" style="grid-template-columns:1fr auto"><div style="display:flex;align-items:center;gap:16px"><span class="pill" style="border-color:var(--accent);color:var(--accent);font-weight:700;font-size:13px;letter-spacing:2px">● ONLINE</span><span class="num" style="font-weight:800;font-size:30px;letter-spacing:1px;text-transform:uppercase">${esc(g.spieler[ich].name)} vs ${esc(g.spieler[du].name)} <span style="color:var(--dim)">· ${esc(g.format)}</span></span></div>
-      <div style="display:flex;align-items:center;gap:12px"><span style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)"><span style="width:10px;height:10px;border-radius:50%;background:${verb[0]}"></span>${verb[1]}</span><button type="button" class="knopf klein" id="sb-pause" style="min-height:36px;padding:0 14px;font-size:14px" aria-label="Pause">❚❚</button><button type="button" class="knopf klein" id="sb-menue" style="min-height:36px;padding:0 14px;font-size:14px">Menü</button></div></div>
-    <div style="display:flex;justify-content:center;align-items:center;gap:28px;margin:-6px 0"><span class="num" style="font-weight:800;font-size:52px;color:var(--accent)">${legs[ich]}</span><span class="lab">Legs</span><span class="num" style="font-weight:800;font-size:52px;color:var(--amber)">${legs[du]}</span></div>
-    <div style="display:flex;gap:22px;flex:1 1 auto;min-height:0;padding-bottom:20px">
-      ${karte(ich)}${karte(du)}
-      <div style="flex:0 0 290px;display:flex;flex-direction:column;gap:14px">
-        <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:10px"><span class="lab" style="font-size:12px">Verlauf dieses Leg</span><div class="on-verlauf">${verlauf.join('') || '<span style="color:var(--dim);grid-column:1 / -1;font-family:var(--sans);font-size:14px;font-weight:400">noch nichts</span>'}</div></div>
-        <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:10px"><span class="lab" style="font-size:12px">Reaktion schicken</span><div class="chips" style="gap:8px">${REAKTIONEN.map((r) => `<button type="button" class="chip" data-re="${esc(r)}" style="min-height:38px;padding:0 12px;font-size:14px">${esc(r)}</button>`).join('')}</div><span style="font-size:13px;color:var(--dim)">Erscheint kurz bei ${esc(g.spieler[du].name)} auf dem Bildschirm</span></div>
-        ${Z.banner ? `<div class="banner"><b>${esc(Z.banner.text)}</b></div>` : ''}
-        <div class="card" style="margin-top:auto;padding:14px 16px;background:var(--bg);font-size:13px;color:var(--muted);line-height:1.5">Korrigiert einer einen Wurf (Handy oder E), sieht der andere die Änderung sofort.</div>
-      </div></div></div></div>`;
+      <div style="display:flex;align-items:center;gap:12px"><span style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)"><span style="width:10px;height:10px;border-radius:50%;background:${verb[0]}"></span>${verb[1]}</span><span class="num" style="font-weight:800;font-size:30px"><span style="color:var(--accent)">${legs[ich]}</span> <span style="color:var(--dim);font-size:16px">LEGS</span> <span style="color:var(--amber)">${legs[du]}</span></span><button type="button" class="knopf klein" id="sb-pause" style="min-height:36px;padding:0 14px;font-size:14px" aria-label="Pause">❚❚</button><button type="button" class="knopf klein" id="sb-menue" style="min-height:36px;padding:0 14px;font-size:14px">Menü</button></div></div>
+    <div class="on-raster2">
+      <div style="display:flex;flex-direction:column;gap:14px;min-width:0">${karte(ich)}${karte(du)}${aufnahme}
+        <div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px"><span class="lab" style="font-size:12px">Verlauf dieses Leg</span><div class="on-verlauf">${verlauf.join('') || '<span style="color:var(--dim);grid-column:1 / -1;font-family:var(--sans);font-size:14px;font-weight:400">noch nichts</span>'}</div></div>
+        ${Z.banner ? `<div class="banner"><b>${esc(Z.banner.text)}</b></div>` : ''}</div>
+      ${brettKarte}</div></div></div>`;
   skalieren();
   document.getElementById('sb-menue').onclick = verlassenDialog;
   document.getElementById('sb-pause').onclick = () => aktion('pause', { an: true });
@@ -138,4 +145,17 @@ function reaktionZeigen() {
   el.innerHTML = `<b>${esc(r.name)}</b> ${esc(r.text)}`;
   el.className = 'zeigen';
   clearTimeout(el._t); el._t = setTimeout(() => { el.className = ''; }, 4000);
+}
+
+// Feldmitte fuer Darts ohne Kameraposition (Hand-Eingabe)
+function feldPunkt(label) {
+  const t = String(label || '').toUpperCase();
+  if (!t || t === '0') return null;
+  if (t === 'BULL') return [0, 0];
+  if (t === '25') return [0, -11];
+  let r = 134, z = t;
+  if (t[0] === 'T') { r = 103; z = t.slice(1); } else if (t[0] === 'D') { r = 166; z = t.slice(1); }
+  const i = BRETT_ORDER.indexOf(+z); if (i < 0) return null;
+  const a = i * 18 * Math.PI / 180;
+  return [r * Math.sin(a), -r * Math.cos(a)];
 }

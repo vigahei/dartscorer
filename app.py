@@ -27,6 +27,8 @@ import musik
 import wm
 import liga
 import modi
+import treffer
+import sicherung
 import karriere
 import online
 import spielerprofile as profile_db
@@ -418,6 +420,7 @@ class App:
                     "Karriere" if self.karriere_match else ("Online" if self.online else "Spiel")))
                 finale = bool(self.wm_match and self.wm_match.get("rundenname") == "Finale")
                 profile_db.match_eintragen(m, modus, {p["name"] for p in wm.profis(True)}, wm_finale=finale)
+                threading.Thread(target=sicherung.automatisch, args=("match",), daemon=True).start()
                 if finale and m.spieler[m.sieger]["bot"] is None and not m.spieler[m.sieger]["bot_avg"]:
                     profile_db.titel_eintragen(m.spieler[m.sieger]["name"], "weltmeister")
             except Exception as e:
@@ -856,7 +859,11 @@ class App:
             vorher = self.match.aufnahme_fertig()
             if self.online:
                 self.online.zug(dict(typ="dart", wert=d["label"], pos=d.get("pos")))
+            werfer = self.match.spieler[self.match.dran]["name"]
+            rest_vorher = self.match.aktueller_rest() if _x01(self.match) else None
             if self.match.wurf(d):
+                if d.get("pos"):
+                    treffer.eintragen(werfer, d["pos"], rest_vorher)     # fuers Trefferbild
                 self.banner = None
                 self._nach_aenderung(vorher)
                 self._geaendert()
@@ -919,6 +926,11 @@ class App:
                     self.ansage._spiele([datei], None)
                 else:
                     self.ansage.stopp()
+            elif typ == "sicherung_jetzt":
+                sicherung.automatisch("hand", 0)
+            elif typ == "sicherung_wiederherstellen":
+                sicherung.wiederherstellen(a.get("name", ""))
+                treffer._daten = None
             elif typ == "tutorial_stopp":
                 self.ansage.stopp()
             elif typ == "kameras_aus_spiel" and self.bildschirm == "spiel" and self.match:
@@ -1008,6 +1020,7 @@ class App:
                 profile_db.aendern(a.get("name", ""), a.get("felder") or {})
             elif typ == "profil_loeschen":
                 profile_db.loeschen(a.get("name", ""))
+                treffer.loeschen(a.get("name", ""))
             elif typ == "profi_intro":
                 wm.intro_setzen(a.get("name", ""), a.get("felder") or {})
             elif typ == "profi_refrain":
@@ -1295,6 +1308,27 @@ def server_starten(app):
                 ok, jpg = cv2.imencode(".jpg", cv2.resize(bild, (960, int(960 * bild.shape[0] / bild.shape[1]))),
                                        [cv2.IMWRITE_JPEG_QUALITY, 80])
                 return self._senden(200, jpg.tobytes(), "image/jpeg")
+            if pfad == "/api/sicherungen":
+                return self._senden(200, json.dumps(sicherung.liste()).encode(), "application/json")
+            if pfad == "/api/export":
+                daten = sicherung.exportieren()
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Disposition",
+                                     f'attachment; filename="dartscorer-sicherung-{time.strftime("%Y-%m-%d")}.zip"')
+                    self.send_header("Content-Length", str(len(daten)))
+                    self.end_headers()
+                    self.wfile.write(daten)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+            if pfad.startswith("/api/treffer"):
+                from urllib.parse import urlparse, parse_qs
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                tage = int(q["tage"]) if q.get("tage", "").isdigit() else None
+                daten = treffer.auswertung(q.get("name", ""), tage, q.get("filter", "alle"))
+                return self._senden(200, json.dumps(daten).encode(), "application/json")
             if pfad.startswith("/api/statistik"):
                 from urllib.parse import urlparse, parse_qs
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
@@ -1348,11 +1382,19 @@ def server_starten(app):
                 return self._senden(404, b"Nicht gefunden", "text/plain")
             art = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
                    "css": "text/css; charset=utf-8", "svg": "image/svg+xml", "png": "image/png",
-                   "ico": "image/x-icon", "mp3": "audio/mpeg"}.get(datei.rsplit(".", 1)[-1], "application/octet-stream")
+                   "ico": "image/x-icon", "mp3": "audio/mpeg", "woff2": "font/woff2", "txt": "text/plain; charset=utf-8"}.get(datei.rsplit(".", 1)[-1], "application/octet-stream")
             with open(datei, "rb") as f:
                 self._senden(200, f.read(), art)
 
         def do_POST(self):
+            if self.path == "/api/import":
+                laenge = int(self.headers.get("Content-Length", 0))
+                try:
+                    n = sicherung.importieren(self.rfile.read(laenge))
+                    treffer._daten = None
+                    return self._senden(200, json.dumps({"ok": True, "dateien": n}).encode(), "application/json")
+                except Exception as e:
+                    return self._senden(400, json.dumps({"fehler": str(e)}).encode(), "application/json")
             if self.path != "/api/aktion":
                 return self._senden(404, b"", "text/plain")
             laenge = int(self.headers.get("Content-Length", 0))
@@ -1468,6 +1510,7 @@ def main():
     threading.Thread(target=bot_schleife, args=(app,), daemon=True).start()
     ip = lokale_ip()
     app.remote_url = f"http://{ip}:{PORT}/remote"
+    threading.Thread(target=sicherung.automatisch, args=("start",), daemon=True).start()
     print("\nDart-Scorer laeuft!")
     print(f"  Fernseher/Laptop:  http://localhost:{PORT}")
     print(f"  Handy-Fernbedienung (gleiches WLAN):  {app.remote_url}\n")

@@ -265,7 +265,7 @@ class Modusspiel:
 
     def verlauf_leg(self):
         return [dict(index=k, name=self.spieler[e["spieler"]]["name"], darts=[d["label"] for d in e["darts"]],
-                     punkte=e["punkte"], bust=e["bust"], rest=e["rest"]) for k, e in enumerate(self._historie)]
+                     pos=[d.get("pos") for d in e["darts"]], punkte=e["punkte"], bust=e["bust"], rest=e["rest"]) for k, e in enumerate(self._historie)]
 
     def _verlauf_text(self, i, e):
         return str(e["punkte"])

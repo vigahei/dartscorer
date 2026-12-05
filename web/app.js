@@ -420,6 +420,45 @@ const PHASE_TEXT = { laden: 'MC-Ansage wird vorbereitet …', intro: 'Intro · M
 // o: { name, spitz, profi, w: {id,titel,artist,start,dauer,intro_modus,intro_start,schleife,intro_id,intro_titel,intro_artist},
 //      songLaenge, introSongs, kannSong, onOk(w), onKein, onZu }
 
+// Sicherung: exportieren, importieren, automatische Sicherungen zurueckholen
+async function sicherungDialog() {
+  let liste = [];
+  try { liste = await (await fetch('/api/sicherungen', { cache: 'no-store' })).json(); } catch (e) { liste = []; }
+  let frage = null, meldung = '';
+  const datum = (t) => new Date(t * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const anlass = (n) => /_match\.zip$/.test(n) ? 'nach einem Match' : /_start\.zip$/.test(n) ? 'beim Start' : /_hand\.zip$/.test(n) ? 'von Hand' : /_vor_wiederherstellen/.test(n) ? 'vor dem Zurückholen' : '';
+  const zeichnen = () => {
+    modalSetzen(`<div class="card box" style="width:min(680px,94vw);max-height:88vh;overflow:auto"><div class="lab">Sicherung</div>
+      <div style="font-size:15px;color:#C9D3CE;line-height:1.5">Profile, Statistiken, Trefferbild, WM, Liga, Karriere, Einstellungen und Kalibrierung. Die App sichert automatisch beim Start und nach jedem Match (die letzten 20 bleiben). Zum Mitnehmen auf einen anderen Rechner oder als Schutz, falls der PC kaputtgeht: exportieren und die Datei z. B. in die Cloud legen.</div>
+      ${meldung ? `<div style="padding:10px 14px;border-radius:8px;background:var(--tint);color:var(--accent);font-size:15px">${meldung}</div>` : ''}
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="knopf klein" href="/api/export" download style="text-decoration:none;background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Exportieren (ZIP)</a>
+        <label class="knopf klein" style="cursor:pointer">Importieren …<input type="file" id="si-datei" accept=".zip" hidden></label>
+        <button type="button" class="knopf klein" id="si-jetzt">Jetzt sichern</button></div>
+      <div class="lab" style="margin-top:6px">Automatische Sicherungen</div>
+      ${liste.length ? liste.map((x) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)"><span>${datum(x.zeit)} <span style="color:var(--muted);font-size:14px">${anlass(x.name)}</span></span>
+        ${frage === x.name ? `<span style="display:flex;gap:8px"><button type="button" class="knopf klein" data-nein="1">Abbrechen</button><button type="button" class="knopf klein" data-ja="${esc(x.name)}" style="background:#E0474C;border-color:#E0474C;color:#fff">Ja, zurückholen</button></span>`
+          : `<button type="button" class="knopf klein" data-hol="${esc(x.name)}">Zurückholen</button>`}</div>`).join('') : '<div style="color:var(--muted);font-size:14px">Noch keine Sicherung vorhanden.</div>'}
+      <div style="font-size:13px;color:var(--muted)">Beim Zurückholen wird der jetzige Stand vorher selbst noch gesichert. Danach die App einmal neu starten.</div>
+      <button type="button" class="knopf klein" id="si-zu">Schließen</button></div>`);
+    $modal.hidden = false;
+    document.getElementById('si-zu').onclick = () => { $modal.hidden = true; };
+    document.getElementById('si-jetzt').onclick = async () => { await aktion('sicherung_jetzt'); liste = await (await fetch('/api/sicherungen', { cache: 'no-store' })).json(); meldung = 'Gesichert.'; zeichnen(); };
+    document.getElementById('si-datei').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const r = await fetch('/api/import', { method: 'POST', body: await f.arrayBuffer(), headers: { 'Content-Type': 'application/zip' } });
+        const d = await r.json();
+        meldung = d.ok ? `Importiert (${d.dateien} Dateien). Bitte die App jetzt einmal neu starten.` : 'Import fehlgeschlagen: ' + esc(d.fehler || '');
+      } catch (err) { meldung = 'Import fehlgeschlagen.'; }
+      zeichnen();
+    };
+    $modal.querySelectorAll('[data-hol]').forEach((el) => el.onclick = () => { frage = el.dataset.hol; zeichnen(); });
+    $modal.querySelectorAll('[data-nein]').forEach((el) => el.onclick = () => { frage = null; zeichnen(); });
+    $modal.querySelectorAll('[data-ja]').forEach((el) => el.onclick = async () => { await aktion('sicherung_wiederherstellen', { name: el.dataset.ja }); frage = null; meldung = 'Zurückgeholt. Bitte die App jetzt einmal neu starten.'; zeichnen(); });
+  };
+  zeichnen();
+}
+
 // Modal neu zeichnen, ohne dass die Ansicht nach oben springt (z. B. im Walk-on-Editor)
 function modalSetzen(html) {
   const pfad = (el) => { const p = []; while (el && el !== $modal) { p.unshift([...el.parentNode.children].indexOf(el)); el = el.parentNode; } return p; };
@@ -1420,9 +1459,11 @@ function menueRendern() {
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)"><input type="checkbox" id="e-auto" ${(Z.einstellungen || {}).auto_thema !== false ? 'checked' : ''}> WM in Gold und Liga in Lila (automatisch je Wettbewerb)</label></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Walk-ons <span style="color:var(--muted);font-size:14px">(eigene Spieler und Profis anhören und einstellen)</span></span><button type="button" class="knopf klein" id="e-profi">Öffnen</button></div>
       <div style="font-size:14px;color:var(--muted);line-height:1.5">Walk-on-Songs kommen aus der Playlist „Walk-ons“ in ${musikName()}. Neue Songs dort hinzufügen, sie erscheinen dann automatisch.</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Sicherung <span style="color:var(--muted);font-size:14px">(Profile, Statistiken, WM, Karriere … – automatisch nach jedem Match)</span></span><button type="button" class="knopf klein" id="e-sich">Öffnen</button></div>
       ${REMOTE ? '' : '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Tutorial <span style="color:var(--muted);font-size:14px">(John zeigt dir in einer Minute, wo alles ist)</span></span><button type="button" class="knopf klein" id="e-tut">Starten</button></div>'}
       <button type="button" class="knopf klein" id="e-zu">Schließen</button></div>`);
     $modal.hidden = false;
+    document.getElementById('e-sich').onclick = sicherungDialog;
     const et = document.getElementById('e-tut'); if (et) et.onclick = () => { $modal.hidden = true; tutorialStart(); };
     document.getElementById('e-an').onclick = () => { aktion('ansagen', { an: true }); $modal.hidden = true; };
     document.getElementById('e-aus').onclick = () => { aktion('ansagen', { an: false }); $modal.hidden = true; };
