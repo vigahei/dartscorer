@@ -1880,3 +1880,30 @@ function kamerasRendern(neu) {
     $app.querySelectorAll('[data-kbild]').forEach((img) => { img.src = `/api/kamera/${img.dataset.kbild}.jpg?t=${Date.now()}`; });
   }, 1500);
 }
+
+// ============================================================ Bildschirm anlassen (Handy + Laptop)
+// Wake Lock gibt es nur über https; das Handy öffnet die App über http. Deshalb zusätzlich ein
+// unsichtbares, stummes Mini-Video in Schleife – solange ein Video läuft, geht der Bildschirm nicht aus.
+(function wachHalten() {
+  let sperre = null, video = null;
+  async function an() {
+    try {
+      if ('wakeLock' in navigator && window.isSecureContext) {
+        if (!sperre) { sperre = await navigator.wakeLock.request('screen'); sperre.addEventListener('release', () => { sperre = null; }); }
+        return;
+      }
+    } catch (e) { /* weiter mit dem Video */ }
+    if (!video) {
+      video = document.createElement('video');
+      video.src = '/lib/wach.mp4';
+      video.muted = true; video.loop = true; video.playsInline = true;
+      video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
+      video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:0;bottom:0';
+      document.body.appendChild(video);
+    }
+    if (video.paused) video.play().catch(() => {});
+  }
+  // Browser erlauben das erst nach einer Berührung/einem Klick
+  ['click', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, an, { passive: true }));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') an(); });
+})();

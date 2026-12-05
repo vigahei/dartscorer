@@ -15,6 +15,7 @@ import os
 import pickle
 import random
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -458,7 +459,7 @@ class App:
         elif punkte == 180:
             self.effekt = dict(id=time.time(), typ="180", name=sp.get("werfer") or sp["name"], spitzname=sp["spitzname"],
                                anzahl=m.stats[m.dran]["n180"] + 1)
-        elif punkte == 26:
+        elif punkte == 26 and sorted((d.get("seg"), d.get("mult")) for d in m.aufnahme) == [(1, 1), (5, 1), (20, 1)]:
             self.effekt = dict(id=time.time(), typ="26", name=sp.get("werfer") or sp["name"], darts=[d["label"] for d in m.aufnahme])
 
     def _abschliessen(self):
@@ -1547,7 +1548,7 @@ def server_starten(app):
                 return self._senden(404, b"Nicht gefunden", "text/plain")
             art = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
                    "css": "text/css; charset=utf-8", "svg": "image/svg+xml", "png": "image/png",
-                   "ico": "image/x-icon", "mp3": "audio/mpeg", "woff2": "font/woff2", "txt": "text/plain; charset=utf-8"}.get(datei.rsplit(".", 1)[-1], "application/octet-stream")
+                   "ico": "image/x-icon", "mp3": "audio/mpeg", "mp4": "video/mp4", "woff2": "font/woff2", "txt": "text/plain; charset=utf-8"}.get(datei.rsplit(".", 1)[-1], "application/octet-stream")
             with open(datei, "rb") as f:
                 self._senden(200, f.read(), art)
 
@@ -1653,7 +1654,22 @@ def walkon_wunschliste():
     return ergebnis
 
 
+def wach_halten():
+    """Solange die App laeuft, gehen Rechner und Bildschirm nicht in den Ruhezustand."""
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["caffeinate", "-dims", "-w", str(os.getpid())],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif sys.platform == "win32":
+            import ctypes
+            # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED (gilt bis die App beendet wird)
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001 | 0x00000002)
+    except Exception as e:
+        print("Ruhezustand-Sperre nicht moeglich:", e)
+
+
 def main():
+    wach_halten()
     # Windows-Konsolen koennen nicht jedes Zeichen darstellen: lieber ersetzen als abstuerzen
     for strom in (sys.stdout, sys.stderr):
         try:

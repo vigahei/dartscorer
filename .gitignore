@@ -25,3 +25,6 @@ __pycache__/
 
 # Automatische Sicherungen bleiben auf dem Rechner
 sicherungen/
+
+# Gespeicherte Spiele
+*.pkl
