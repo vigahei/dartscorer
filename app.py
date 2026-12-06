@@ -1693,6 +1693,28 @@ def walkon_wunschliste():
     return ergebnis
 
 
+_strg_c = None
+
+
+def strg_c_einrichten():
+    """Windows: Strg + C beendet die App sofort, auch wenn gerade eine Kamera ein Bild liest
+    (sonst kommt das Signal erst an, wenn der Hauptthread wieder Python ausfuehrt)."""
+    global _strg_c
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
+        def handler(art):
+            print("\nDart-Scorer wird beendet ...", flush=True)
+            os._exit(0)
+        _strg_c = handler        # Referenz halten, sonst raeumt Python den Callback weg
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(_strg_c, True)
+    except Exception as e:
+        print("Strg + C-Handler nicht moeglich:", e)
+
+
 def wach_halten():
     """Solange die App laeuft, gehen Rechner und Bildschirm nicht in den Ruhezustand."""
     try:
@@ -1709,6 +1731,7 @@ def wach_halten():
 
 def main():
     wach_halten()
+    strg_c_einrichten()
     # Windows-Konsolen koennen nicht jedes Zeichen darstellen: lieber ersetzen als abstuerzen
     for strom in (sys.stdout, sys.stderr):
         try:
@@ -1747,6 +1770,8 @@ def main():
             kamera_schleife(app, kams)
         except KeyboardInterrupt:
             pass
+    print("Dart-Scorer wird beendet ...")
+    os._exit(0)          # auch laufende Hintergrund-Threads (Server, Kameras, Musik) sofort beenden
 
 
 if __name__ == "__main__":
