@@ -30,6 +30,10 @@ if %errorlevel% neq 0 (
   pause
   exit /b
 )
+if exist ".git" (
+  echo Hole die neueste Version ...
+  git pull --ff-only
+)
 rem Als ZIP heruntergeladen? Dann den Ordner mit GitHub verbinden, damit Updates ankommen.
 if not exist ".git" (
   echo Verbinde den Ordner mit GitHub fuer automatische Updates ...
@@ -47,7 +51,8 @@ if not exist ".git" (
 echo.
 echo Installiere die Python-Pakete (Kameras, Erkennung, Ton, Online-Duell) ...
 py -3 -m pip install --upgrade pip
-py -3 -m pip install -r requirements.txt
+rem Pakete einzeln installieren, damit ein Problem nicht alle anderen blockiert
+for /f "usebackq delims=" %%p in ("requirements.txt") do py -3 -m pip install "%%p"
 rem pygame hat fuer ganz neue Python-Versionen manchmal noch kein Paket - dann die kompatible Variante
 py -3 -c "import pygame" >nul 2>nul || py -3 -m pip install pygame-ce
 py -3 -c "import cv2, numpy, scipy, pygame, paho.mqtt" || (

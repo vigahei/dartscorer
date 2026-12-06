@@ -1,6 +1,7 @@
 opencv-python
 numpy
 scipy
-pygame
+pygame; sys_platform != 'win32' or platform_machine != 'ARM64'
+pygame-ce; sys_platform == 'win32' and platform_machine == 'ARM64'
 paho-mqtt>=2.0
 certifi
