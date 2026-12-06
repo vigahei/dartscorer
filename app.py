@@ -1633,9 +1633,12 @@ def kamera_schleife(app, indizes=None):
     from spiel import dart
     if not indizes:
         k = mk.kalib_laden()["kameras"]
-        indizes = sorted(int(i) for i in k) or mk.kameras_finden()
-        if not k:
-            print("Gefundene Kameras:", indizes or "keine")
+        # Immer neu suchen: so taucht auch eine Kamera auf, die beim ersten Kalibrieren noch fehlte
+        print("Suche Kameras ...")
+        gefunden = mk.kameras_finden(6)
+        indizes = sorted(set(int(i) for i in k) | set(gefunden))
+        print("Gefundene Kameras:", gefunden or "keine",
+              "| kalibriert:", sorted(int(i) for i in k) or "keine")
     system = mk.MehrkameraSystem(indizes)
     app.system = system
     with app.lock:
