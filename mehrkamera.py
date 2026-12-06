@@ -19,13 +19,14 @@ from scipy.optimize import least_squares
 from erkennung import ORDER, feld, feld_mit_alternative
 
 
-def kamera_oeffnen(i):
+def kamera_oeffnen(i, versuch=0):
     """USB-Kamera oeffnen mit dem passenden Treiber: Mac AVFoundation, Windows DirectShow
-    (oeffnet schneller und kann MJPG mit mehreren Kameras gleichzeitig), sonst Standard."""
+    (oeffnet schneller und kann MJPG mit mehreren Kameras gleichzeitig), sonst Standard.
+    Windows: liefert DirectShow kein Bild, wird abwechselnd Media Foundation probiert."""
     if sys.platform == "darwin":
         return cv2.VideoCapture(i, cv2.CAP_AVFOUNDATION)
     if sys.platform.startswith("win"):
-        return cv2.VideoCapture(i, cv2.CAP_DSHOW)
+        return cv2.VideoCapture(i, cv2.CAP_MSMF if versuch % 2 else cv2.CAP_DSHOW)
     return cv2.VideoCapture(i)
 
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -289,7 +290,8 @@ class Kamera:
         threading.Thread(target=self._schleife, daemon=True).start()
 
     def _oeffnen(self):
-        cap = kamera_oeffnen(self.index)
+        self.versuch = getattr(self, "versuch", -1) + 1
+        cap = kamera_oeffnen(self.index, self.versuch)
         if not cap.isOpened():
             return None
         cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
@@ -306,6 +308,8 @@ class Kamera:
                 if self.cap is None:
                     time.sleep(2)
                     continue
+                if self.versuch:
+                    print(f"Kamera {self.index}: neuer Versuch ({'Media Foundation' if self.versuch % 2 else 'DirectShow'})")
             ok, f = self.cap.read()
             if ok and f is not None:
                 with self.lock:
