@@ -2,6 +2,14 @@
 rem Einmalige Einrichtung auf einem Windows-PC. Doppelklick auf diese Datei im Ordner "dartscorer".
 cd /d "%~dp0"
 title Dart-Scorer einrichten
+echo "%~dp0" | findstr /i /c:"\Temp\" >nul && (
+  echo.
+  echo  Bitte die ZIP-Datei zuerst entpacken: Rechtsklick - "Alle extrahieren", z.B. nach Dokumente.
+  echo  Dann im entpackten Ordner installieren.bat doppelklicken.
+  echo.
+  pause
+  exit /b
+)
 echo === Dart-Scorer einrichten ===
 echo.
 where py >nul 2>nul
@@ -40,6 +48,13 @@ echo.
 echo Installiere die Python-Pakete (Kameras, Erkennung, Ton, Online-Duell) ...
 py -3 -m pip install --upgrade pip
 py -3 -m pip install -r requirements.txt
+rem pygame hat fuer ganz neue Python-Versionen manchmal noch kein Paket - dann die kompatible Variante
+py -3 -c "import pygame" >nul 2>nul || py -3 -m pip install pygame-ce
+py -3 -c "import cv2, numpy, scipy, pygame, paho.mqtt" || (
+  echo.
+  echo  ACHTUNG: Nicht alle Pakete konnten installiert werden. Bitte ein Foto von diesem Fenster an Vincent schicken.
+  pause
+)
 echo.
 if not exist ".elevenlabs_key" (
   echo Optional: ElevenLabs-Key fuer neue Spielernamen. Ohne Key einfach Enter druecken.
