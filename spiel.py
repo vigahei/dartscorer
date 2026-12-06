@@ -131,6 +131,7 @@ def _checkout(rest, darts, out, ohne):
 # ------------------------------------------------------------------ Match
 class Match:
     tiebreak, tb_sudden = None, True          # Standardwerte (auch fuer alte gespeicherte Spielstaende)
+    _letztes_leg = None                       # das zuletzt beendete Leg (zum Korrigieren nach Leg-/Matchende)
     team = None                               # Doppel: dict(mitglieder=[[..],[..]], idx=[0,0], stats=[[..],[..]])
     WERFER_FELDER = ("bot", "bot_avg", "profil", "form", "lieblingsdoppel", "spitzname", "land")
 
@@ -287,17 +288,25 @@ class Match:
         return False
 
     def _schnappschuss(self):
-        h = self._historie
-        self._historie = None
+        h, ll = self._historie, self._letztes_leg
+        self._historie = self._letztes_leg = None
         kopie = copy.deepcopy(self.__dict__)
-        self._historie = h
+        self._historie, self._letztes_leg = h, ll
         return kopie
 
     def abschliessen(self, _ohne_historie=False):
         eintrag = None
         if not _ohne_historie and self.sieger is None:
             eintrag = dict(zustand=self._schnappschuss(), spieler=self.dran, werfer=self.werfer_name(self.dran))
+        h_vorher = self._historie
         ergebnis = self._abschliessen()
+        if eintrag is not None and ergebnis is not None:
+            # Leg (oder Match) gewonnen: das ganze Leg merken, damit es sich nachtraeglich korrigieren laesst
+            darts = [dict(d) for d in self._letzte_aufnahme]
+            eintrag.update(darts=darts, punkte=sum(d["wert"] for d in darts), bust=False, rest=0)
+            self._letztes_leg = dict(historie=list(h_vorher or []) + [eintrag], leg_nr=eintrag["zustand"]["leg_nr"],
+                                     set_nr=eintrag["zustand"].get("set_nr", 1),
+                                     sieger=eintrag.get("werfer") or self.spieler[eintrag["spieler"]]["name"])
         if eintrag is not None and ergebnis is None:
             letzte = self.leg_visits[eintrag["spieler"]][-1] if self.leg_visits[eintrag["spieler"]] else None
             eintrag.update(darts=[dict(d) for d in self._letzte_aufnahme], punkte=letzte["punkte"] if letzte else 0,
@@ -330,6 +339,37 @@ class Match:
                 if not self.aufnahme_fertig():
                     self.wurf(d)
         return True
+
+    def vorleg_korrigieren(self, k, neue):
+        """Aufnahme k des zuletzt beendeten Legs ersetzen: das Leg wird wieder geoeffnet und neu
+        durchgespielt, alles danach (das angefangene neue Leg) verworfen. Gibt True zurueck, wenn es geklappt hat."""
+        L = self._letztes_leg
+        if not L or not 0 <= k < len(L["historie"]) or not neue:
+            return False
+        eintraege = L["historie"]
+        self.__dict__.update(copy.deepcopy(eintraege[k]["zustand"]))
+        self._historie = eintraege[:k]
+        self._letztes_leg = None
+        self.aufnahme = []
+        self.ergebnis = self._auswerten()
+        for j, e in enumerate(eintraege[k:]):
+            if self.sieger is not None or self.dran != e["spieler"]:
+                break
+            for d in (neue if j == 0 else e["darts"]):
+                if not self.aufnahme_fertig():
+                    self.wurf(dict(d))
+            if self.abschliessen() is not None:
+                break
+        return True
+
+    def vorleg_info(self):
+        L = self._letztes_leg
+        if not L:
+            return None
+        return dict(leg_nr=L["leg_nr"], set_nr=L["set_nr"], sieger=L["sieger"], verlauf=[
+            dict(index=k, name=e.get("werfer") or self.spieler[e["spieler"]]["name"], darts=[d["label"] for d in e["darts"]],
+                 punkte=e["punkte"], bust=e["bust"], rest=e["rest"],
+                 rest_vorher=e["zustand"]["rest"][e["spieler"]]) for k, e in enumerate(L["historie"])])
 
     def verlauf_leg(self):
         return [dict(index=k, name=e.get("werfer") or self.spieler[e["spieler"]]["name"], darts=[d["label"] for d in e["darts"]],
@@ -572,7 +612,7 @@ class Match:
                     sieger=self.sieger, stand=self.stand_text(), beginner=self.beginner,
                     ziel_legs=self.lps if self.einheit == "sets" else self.ziel(self.anzahl),
                     ziel_sets=self.ziel(self.anzahl) if self.einheit == "sets" else None,
-                    verlauf=self.verlauf[-8:], leg_verlauf=self.verlauf_leg(), tiebreak=self.tiebreak_info(),
+                    verlauf=self.verlauf[-8:], leg_verlauf=self.verlauf_leg(), tiebreak=self.tiebreak_info(), vorleg=self.vorleg_info(),
                     team=self.team_info())
 
     def team_info(self):

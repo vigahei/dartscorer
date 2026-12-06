@@ -10,6 +10,7 @@ Danach im Browser oeffnen:
   Handy (gleiches WLAN): die Adresse, die beim Start angezeigt wird (…/remote)
 
 """
+import copy
 import json
 import os
 import pickle
@@ -131,6 +132,7 @@ class App:
                      karriere=karriere.uebersicht(self.karriere) if self.karriere else None,
                      karriere_match=self.karriere_match,
                      pairs=pairs.uebersicht(self.pairs) if self.pairs else None, pairs_match=self.pairs_match,
+                     ende_korrigierbar=bool(self.bildschirm == "ende" and self.match and getattr(self, "_vor_ende", None)),
                      online=self.online.zustand() if self.online else None,
                      ausbullen=self._ausbullen_zustand(), pause=self.pause, gespeichert=self._spielstand_info(),
                      einstellungen=self.einstellungen, rekorde=self.rekorde,
@@ -150,6 +152,7 @@ class App:
     def neues_spiel(self, cfg):
         if not self.karriere_match:
             self.mc_vorspann = {}
+        self._vor_ende = None
         spieler = [p for p in cfg.get("spieler", []) if isinstance(p, dict)] or [{}]
         profis = {p["name"]: p for p in wm.profis(True)}
         for p in spieler:
@@ -491,30 +494,8 @@ class App:
                 self._statwert_pruefen(m, werfer)
             elif typ == "set" or (typ == "leg" and m.einheit == "legs" and m.leg_nr > 1 and (m.leg_nr - 1) % 3 == 0):
                 self._tv_statistik(m, "Satz %d" % (m.set_nr - 1) if typ == "set" else "Leg %d" % (m.leg_nr - 1))
-        if typ == "match" and not _x01(m):
-            self._spielstand_loeschen()
-            try:
-                profile_db.modus_eintragen(m, getattr(self, "online", None) is not None)
-            except Exception as e:
-                print("Profil konnte nicht aktualisiert werden:", e)
-            threading.Thread(target=self._endsong_starten, daemon=True).start()
-        elif typ == "match" and getattr(m, "team", None):
-            self._spielstand_loeschen()            # Doppel: (noch) nicht in Profile/Rekorde
-            threading.Thread(target=self._endsong_starten, daemon=True).start()
-        elif typ == "match":
-            self._spielstand_loeschen()
-            self._rekorde_aktualisieren(m)
-            try:
-                modus = "WM" if self.wm_match else "Pairs-WM" if self.pairs_match else ("Liga" if self.liga_match else (
-                    "Karriere" if self.karriere_match else ("Online" if self.online else "Spiel")))
-                finale = bool(self.wm_match and self.wm_match.get("rundenname") == "Finale")
-                profile_db.match_eintragen(m, modus, {p["name"] for p in wm.profis(True)}, wm_finale=finale)
-                threading.Thread(target=sicherung.automatisch, args=("match",), daemon=True).start()
-                if finale and m.spieler[m.sieger]["bot"] is None and not m.spieler[m.sieger]["bot_avg"]:
-                    profile_db.titel_eintragen(m.spieler[m.sieger]["name"], "weltmeister")
-            except Exception as e:
-                print("Profil konnte nicht aktualisiert werden:", e)
-            threading.Thread(target=self._endsong_starten, daemon=True).start()
+        if typ == "match":
+            self._match_buchen(m)
         elif not self.wm_match and not self.liga_match and not self.karriere_match and not self.online and not self.pairs_match:
             self._spielstand_speichern()
         self.banner = None
@@ -531,17 +512,6 @@ class App:
             elif ov.get("neun_darts"):
                 self.effekt.update(neun=ov["neun_darts"], spitzname=m.spieler[m.sieger if m.sieger is not None else 0].get("spitzname", ""))
                 self._hall_of_fame(m, ov)
-            if typ == "match" and self.wm_match and self.wm:
-                self._wm_ergebnis()
-            if typ == "match" and self.pairs_match and self.pairs and not self.pairs_match.get("beendet"):
-                self._pairs_ergebnis()
-            if typ == "match" and self.karriere_match and self.karriere and not self.karriere_match.get("beendet"):
-                karriere.eintragen(self.karriere, m.sieger == 0, [m.legs_gesamt[0], m.legs_gesamt[1]])
-                self.karriere_match["beendet"] = True
-            if typ == "match" and self.liga_match and self.liga:
-                stand, stats = wm.ergebnis_aus_match(m)
-                liga.eintragen(self.liga, self.liga_match["index"], self.liga_match["ids"][m.sieger], stand, stats)
-                self.liga_match["beendet"] = True
             if typ == "match":
                 i = m.sieger
                 k = m.kennzahlen(i)
@@ -729,6 +699,68 @@ class App:
             self._geaendert()
 
     # ---------------------------------------------- Darts-WM
+    def _match_buchen(self, m):
+        """Ergebnis eines beendeten Matches eintragen: Profile, Rekorde, WM, Pairs, Karriere, Liga.
+        Vorher wird alles gemerkt, damit sich die Siegeraufnahme auf dem Endbildschirm noch korrigieren laesst."""
+        self._vor_ende = self._daten_merken()
+        self._spielstand_loeschen()
+        if not _x01(m):
+            try:
+                profile_db.modus_eintragen(m, getattr(self, "online", None) is not None)
+            except Exception as e:
+                print("Profil konnte nicht aktualisiert werden:", e)
+        elif not getattr(m, "team", None):            # Doppel: (noch) nicht in Profile/Rekorde
+            self._rekorde_aktualisieren(m)
+            try:
+                modus = "WM" if self.wm_match else "Pairs-WM" if self.pairs_match else ("Liga" if self.liga_match else (
+                    "Karriere" if self.karriere_match else ("Online" if self.online else "Spiel")))
+                finale = bool(self.wm_match and self.wm_match.get("rundenname") == "Finale")
+                profile_db.match_eintragen(m, modus, {p["name"] for p in wm.profis(True)}, wm_finale=finale)
+                threading.Thread(target=sicherung.automatisch, args=("match",), daemon=True).start()
+                if finale and m.spieler[m.sieger]["bot"] is None and not m.spieler[m.sieger]["bot_avg"]:
+                    profile_db.titel_eintragen(m.spieler[m.sieger]["name"], "weltmeister")
+            except Exception as e:
+                print("Profil konnte nicht aktualisiert werden:", e)
+        threading.Thread(target=self._endsong_starten, daemon=True).start()
+        if self.wm_match and self.wm and not self.wm_match.get("beendet"):
+            self._wm_ergebnis()
+        if self.pairs_match and self.pairs and not self.pairs_match.get("beendet"):
+            self._pairs_ergebnis()
+        if self.karriere_match and self.karriere and not self.karriere_match.get("beendet"):
+            karriere.eintragen(self.karriere, m.sieger == 0, [m.legs_gesamt[0], m.legs_gesamt[1]])
+            self.karriere_match["beendet"] = True
+        if self.liga_match and self.liga and not self.liga_match.get("beendet"):
+            stand, stats = wm.ergebnis_aus_match(m)
+            liga.eintragen(self.liga, self.liga_match["index"], self.liga_match["ids"][m.sieger], stand, stats)
+            self.liga_match["beendet"] = True
+
+    _MERK_OBJEKTE = ("wm", "pairs", "karriere", "liga", "rekorde", "wm_match", "pairs_match", "karriere_match", "liga_match")
+
+    def _daten_merken(self):
+        dateien = {}
+        for n in sicherung.DATEIEN:
+            p = os.path.join(HIER, n)
+            try:
+                dateien[n] = open(p, "rb").read() if os.path.exists(p) else None
+            except Exception:
+                pass
+        return dict(dateien=dateien, objekte={k: copy.deepcopy(getattr(self, k, None)) for k in self._MERK_OBJEKTE})
+
+    def _daten_zurueck(self, d):
+        for n, inhalt in d["dateien"].items():
+            p = os.path.join(HIER, n)
+            try:
+                if inhalt is None:
+                    if os.path.exists(p):
+                        os.remove(p)
+                else:
+                    with open(p, "wb") as f:
+                        f.write(inhalt)
+            except Exception as e:
+                print("Konnte nicht zurücksetzen:", n, e)
+        for k, v in d["objekte"].items():
+            setattr(self, k, v)
+
     def _wm_ergebnis(self):
         m, info = self.match, self.wm_match
         stand, stats = wm.ergebnis_aus_match(m)
@@ -1133,9 +1165,29 @@ class App:
                         and not self.online and not self.karriere_match:
                     self._spielstand_speichern()
                 if self.match.sieger is not None:
-                    self._wm_ergebnis() if self.wm_match else None
-                    self._pairs_ergebnis() if self.pairs_match else None
+                    self._match_buchen(self.match)
                     self.bildschirm = "ende"
+            elif typ == "vorleg_korrigieren" and self.match and isinstance(self.match, Match) and not self.online \
+                    and self.bildschirm in ("spiel", "ende"):
+                m = self.match
+                neue = [dart(w) for w in a.get("darts", []) if dart(w)]
+                war_ende = self.bildschirm == "ende" and m.sieger is not None
+                if war_ende and not getattr(self, "_vor_ende", None):
+                    return
+                if m.vorleg_korrigieren(int(a.get("index", -1)), neue):
+                    if war_ende:
+                        # Match war schon gebucht: alles zuruecknehmen, Endsong aus
+                        self._daten_zurueck(self._vor_ende)
+                        self._vor_ende = None
+                        threading.Thread(target=self._endsong_stoppen, daemon=True).start()
+                    self.effekt = self.banner = None
+                    if m.sieger is not None:
+                        self._match_buchen(m)
+                        self.bildschirm = "ende"
+                    else:
+                        self.bildschirm = "spiel"
+                        if not self.wm_match and not self.liga_match and not self.karriere_match and not self.pairs_match:
+                            self._spielstand_speichern()
             elif typ == "abbrechen":
                 # laufendes Spiel beenden, ohne Ergebnis (WM-Match kann spaeter neu gestartet werden)
                 war_wm = self.wm_match is not None and self.wm is not None

@@ -780,33 +780,45 @@ function pauseZeigen() {
 }
 
 // ============================================================ Verlauf (Rückgängig über Aufnahmen)
-function verlaufDialog() {
-  if (!Z || Z.bildschirm !== 'spiel') return;
-  const v = Z.spiel.leg_verlauf || [];
+function verlaufDialog(startTab, nurBearbeiten) {
+  if (!Z || !Z.spiel || (Z.bildschirm !== 'spiel' && Z.bildschirm !== 'ende')) return;
+  const sp = Z.spiel, vl = sp.vorleg, imSpiel = Z.bildschirm === 'spiel';
+  let tab = startTab || (imSpiel ? 'jetzt' : 'vor');
   const liste = () => {
-    $modal.innerHTML = `<div class="card box" style="width:min(720px,94vw)"><div style="display:flex;justify-content:space-between"><div class="lab">Verlauf · Leg ${Z.spiel.leg_nr}</div><span style="font-size:13px;color:var(--muted)">${v.length} Aufnahmen</span></div>
-      ${v.length ? v.map((e) => `<button type="button" class="vz" data-v="${e.index}"><span class="num" style="font-weight:700;font-size:22px;text-transform:uppercase">${esc(e.name)}</span><span style="color:#C9D3CE">${e.darts.map(esc).join(' · ')}</span><b class="num" style="font-size:26px;text-align:right">${e.bust ? 'Bust' : e.punkte}</b><span style="font-size:13px;color:var(--muted);text-align:right">Rest ${e.rest}</span></button>`).join('')
-        : '<div style="color:var(--muted)">In diesem Leg gibt es noch keine abgeschlossene Aufnahme.</div>'}
-      <div style="font-size:13px;color:var(--muted)">Aufnahme antippen, um sie zu korrigieren. Alles danach wird neu berechnet.</div>
-      <button type="button" class="knopf klein" id="v-zu">Schließen</button></div>`;
+    const vor = tab === 'vor' && vl;
+    const v = vor ? vl.verlauf : (sp.leg_verlauf || []);
+    const tabs = (imSpiel && vl) ? `<div class="chips"><button type="button" class="chip${tab === 'jetzt' ? ' an' : ''}" data-vt="jetzt">Leg ${sp.leg_nr} (läuft)</button><button type="button" class="chip${tab === 'vor' ? ' an' : ''}" data-vt="vor" style="${tab === 'vor' ? 'background:var(--amber);border-color:var(--amber);color:#1A1206' : 'border-color:var(--amber);color:var(--amber)'}">Leg ${vl.leg_nr} · ${esc(vl.sieger)} hat gewonnen</button></div>` : '';
+    const letzte = v.length - 1;
+    $modal.innerHTML = `<div class="card box" style="width:min(760px,94vw)">${tabs}
+      <div style="display:flex;justify-content:space-between"><div class="lab">${vor ? `Leg ${vl.leg_nr} · gewonnen von ${esc(vl.sieger)}` : 'Verlauf · Leg ' + sp.leg_nr}</div><span style="font-size:13px;color:var(--muted)">${v.length} Aufnahmen</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto">${v.length ? v.map((e, i) => `<button type="button" class="vz" data-v="${e.index}" style="${vor && i === letzte ? 'border:2px solid var(--amber);background:#1F1A10' : ''}"><span class="num" style="font-weight:700;font-size:22px;text-transform:uppercase">${esc(e.name)}</span><span style="color:#C9D3CE">${e.darts.map(esc).join(' · ')}</span><span style="color:${vor && i === letzte ? 'var(--accent)' : 'var(--muted)'};font-weight:700">${e.bust ? 'BUST' : e.punkte}${vor && i === letzte ? ' ✓' : ''}</span><span style="color:var(--muted)">${e.rest}</span></button>`).join('')
+        : '<div style="color:var(--muted)">In diesem Leg gibt es noch keine abgeschlossene Aufnahme.</div>'}</div>
+      ${vor && imSpiel ? `<div style="padding:12px 16px;border-radius:8px;background:#1F1A10;color:var(--amber);font-size:14px;line-height:1.5">Wird eine Aufnahme aus Leg ${vl.leg_nr} geändert, wird Leg ${vl.leg_nr} wieder geöffnet. Leg ${sp.leg_nr} wird dabei verworfen${(sp.leg_verlauf || []).length ? ` (bisher ${(sp.leg_verlauf || []).length} Aufnahmen)` : ''}.</div>` : ''}
+      ${vor && !imSpiel ? '<div style="padding:12px 16px;border-radius:8px;background:#1F1A10;color:var(--amber);font-size:14px;line-height:1.5">War die Siegeraufnahme falsch, wird das Match wieder geöffnet. Ergebnis, Statistik und Turnierbaum werden zurückgenommen und erst gezählt, wenn das Match wirklich zu Ende ist.</div>' : ''}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="font-size:13px;color:var(--muted)">Aufnahme antippen, um sie zu korrigieren. Alles danach wird neu berechnet.</span><button type="button" class="knopf klein" id="v-zu">Schließen</button></div></div>`;
     $modal.hidden = false;
     document.getElementById('v-zu').onclick = () => { $modal.hidden = true; };
-    $modal.querySelectorAll('[data-v]').forEach((el) => el.onclick = () => bearbeiten(v.find((e) => e.index === +el.dataset.v)));
+    $modal.querySelectorAll('[data-vt]').forEach((el) => el.onclick = () => { tab = el.dataset.vt; liste(); });
+    $modal.querySelectorAll('[data-v]').forEach((el) => el.onclick = () => bearbeiten(v.find((e) => e.index === +el.dataset.v), vor));
   };
-  const bearbeiten = (e) => {
-    $modal.innerHTML = `<div class="card box" style="width:min(620px,94vw)"><div style="display:flex;justify-content:space-between"><div class="lab" style="color:var(--amber)">Aufnahme korrigieren</div><span style="font-size:13px;color:var(--muted)">${esc(e.name)}</span></div>
-      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${[0, 1, 2].map((k) => `<input data-k="${k}" value="${esc(e.darts[k] || '')}" placeholder="z. B. T20" autocomplete="off" style="text-align:center">`).join('')}</div>
-      <div style="font-size:13px;color:var(--muted)">Erlaubt: T20, D16, 5, 25, BULL, 0</div>
-      <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="knopf klein" id="v-zurueck">Zurück</button><button type="button" class="knopf klein" id="v-ok" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Übernehmen</button></div></div>`;
+  const bearbeiten = (e, vor) => {
+    const sieg = vor && e.index === vl.verlauf.length - 1;
+    $modal.innerHTML = `<div class="card box" style="width:min(640px,94vw);${vor ? 'border:2px solid var(--amber)' : ''}"><div style="display:flex;justify-content:space-between"><div class="lab" style="color:var(--amber)">${sieg ? 'Siegeraufnahme korrigieren' : 'Aufnahme korrigieren'}</div><span style="font-size:13px;color:var(--muted)">${esc(e.name)}${e.rest_vorher !== undefined ? ' · Rest vorher ' + e.rest_vorher : ''}</span></div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${[0, 1, 2].map((k) => `<input data-k="${k}" value="${esc(e.darts[k] || '')}" placeholder="${k ? '–' : 'z. B. T20'}" autocomplete="off" style="text-align:center">`).join('')}</div>
+      <div style="font-size:13px;color:var(--muted)">Erlaubt: T20, D16, 5, 25, BULL, 0. Leer lassen = kein Dart.</div>
+      ${sieg && !imSpiel ? '<div style="font-size:14px;color:#C9D3CE;line-height:1.5">War das kein Checkout, wird das Match wieder geöffnet und läuft weiter.</div>' : ''}
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="knopf klein" id="v-zurueck">${nurBearbeiten ? 'Abbrechen' : 'Zurück'}</button><button type="button" class="knopf klein" id="v-ok" style="background:${vor ? 'var(--amber)' : 'var(--accent)'};border-color:${vor ? 'var(--amber)' : 'var(--accent)'};color:var(--ink);font-weight:700">Übernehmen</button></div></div>`;
+    $modal.hidden = false;
     $modal.querySelector('[data-k="0"]').focus();
-    document.getElementById('v-zurueck').onclick = liste;
+    document.getElementById('v-zurueck').onclick = nurBearbeiten ? () => { $modal.hidden = true; } : liste;
     document.getElementById('v-ok').onclick = () => {
       const darts = [...$modal.querySelectorAll('[data-k]')].map((el) => el.value.trim().toUpperCase()).filter(Boolean);
-      if (darts.length) aktion('verlauf_korrigieren', { index: e.index, darts });
+      if (darts.length) aktion(vor ? 'vorleg_korrigieren' : 'verlauf_korrigieren', { index: e.index, darts });
       $modal.hidden = true;
     };
   };
-  liste();
+  if (nurBearbeiten && vl) bearbeiten(vl.verlauf[vl.verlauf.length - 1], true);
+  else liste();
 }
 
 // ============================================================ TV-Scoreboard
@@ -1136,7 +1148,7 @@ function endeRendern() {
   $app.innerHTML = `<div class="seite">
     <div class="seitenkopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab">Matchstatistik · ${esc(g ? g.format : '')}</div>
       <div class="titel">${esc(sieger)} gewinnt <span style="color:var(--accent)">${esc(g ? g.stand : '')}</span></div></div>
-      <div style="display:flex;gap:10px">${Z.online ? (Z.online.rolle === 'host' ? `<button type="button" class="knopf" id="on-ende-weg">Duell verlassen</button><button type="button" class="knopf" id="on-revanche" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Revanche (online)</button>` : `<button type="button" class="knopf" id="on-ende-weg">Duell verlassen</button><span class="pill">Warte auf Revanche von ${esc((Z.online.gegner || {}).name || '')} …</span>`) : Z.karriere_match ? `<button type="button" class="knopf" id="zurkar" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Zurück zur Karriere</button>` : Z.liga_match ? `<button type="button" class="knopf" id="zurliga" style="background:#B98CFF;border-color:#B98CFF;color:#160D26;font-weight:700">Zurück zur Liga</button>` : Z.pairs_match ? `<button type="button" class="knopf" id="zurpairs" style="background:var(--amber);border-color:var(--amber);color:#1A1206;font-weight:700">Zurück zur Pairs-WM</button>` : Z.wm_match ? `<button type="button" class="knopf" id="zurwm" style="background:var(--amber);border-color:var(--amber);color:#1A1206;font-weight:700">🏆 Zurück zur WM</button>` : `<button type="button" class="knopf" id="zummenue">Menü</button><button type="button" class="knopf" id="revanche">Revanche</button><button type="button" class="knopf" id="neu" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Neues Spiel</button>`}</div></div>
+      <div style="display:flex;gap:10px">${Z.online ? (Z.online.rolle === 'host' ? `<button type="button" class="knopf" id="on-ende-weg">Duell verlassen</button><button type="button" class="knopf" id="on-revanche" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Revanche (online)</button>` : `<button type="button" class="knopf" id="on-ende-weg">Duell verlassen</button><span class="pill">Warte auf Revanche von ${esc((Z.online.gegner || {}).name || '')} …</span>`) : Z.karriere_match ? `<button type="button" class="knopf" id="zurkar" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Zurück zur Karriere</button>` : Z.liga_match ? `<button type="button" class="knopf" id="zurliga" style="background:#B98CFF;border-color:#B98CFF;color:#160D26;font-weight:700">Zurück zur Liga</button>` : Z.pairs_match ? `<button type="button" class="knopf" id="zurpairs" style="background:var(--amber);border-color:var(--amber);color:#1A1206;font-weight:700">Zurück zur Pairs-WM</button>` : Z.wm_match ? `<button type="button" class="knopf" id="zurwm" style="background:var(--amber);border-color:var(--amber);color:#1A1206;font-weight:700">🏆 Zurück zur WM</button>` : `<button type="button" class="knopf" id="zummenue">Menü</button><button type="button" class="knopf" id="revanche">Revanche</button><button type="button" class="knopf" id="neu" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Neues Spiel</button>`}${!Z.online && Z.spiel && Z.spiel.vorleg && Z.ende_korrigierbar ? '<button type="button" class="knopf" id="ende-korr">✎ Letzte Aufnahme korrigieren</button>' : ''}</div></div>
     <div class="zwei">
       <div class="card tabelle"><table><thead><tr><th></th>${st.map((p) => `<th>${esc(p.name)}</th>`).join('')}</tr></thead><tbody>${tab}</tbody></table></div>
       <div style="display:flex;flex-direction:column;gap:18px">
@@ -1147,6 +1159,7 @@ function endeRendern() {
       </div></div></div>`;
   const zw = document.getElementById('zurwm'), zl = document.getElementById('zurliga'), zk = document.getElementById('zurkar');
   const ow = document.getElementById('on-ende-weg');
+  const ek = document.getElementById('ende-korr'); if (ek) ek.onclick = () => verlaufDialog('vor', true);
   if (ow) { ow.onclick = () => aktion('online_verlassen'); const orv = document.getElementById('on-revanche'); if (orv) orv.onclick = () => aktion('online_starten'); }
   else if (zk) zk.onclick = () => aktion('karriere_zurueck');
   else if (zl) zl.onclick = () => aktion('liga_zurueck');
