@@ -708,3 +708,4 @@ body.donner .wo2.th-blitz .blitzlicht{animation:aufblitzen .9s ease-out both}
 .kar-k.jetzt{background:#1F1A10;box-shadow:inset 0 0 0 2px var(--amber)}
 .kar-k > span:nth-child(3){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wo-erfolg{padding:8px 24px;border:2px solid #F2C14E;border-radius:6px;font-family:var(--num);font-weight:800;font-size:26px;letter-spacing:6px;color:#F2C14E;animation:hoch .5s .1s ease-out both}
+@media (max-width:600px){.vz{grid-template-columns:minmax(0,1fr) 54px 44px;gap:8px;padding:8px 12px}.vz>span:first-child{grid-column:1/-1;font-size:18px!important}.vz>span:nth-child(2){white-space:nowrap}}

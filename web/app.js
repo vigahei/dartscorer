@@ -1216,6 +1216,8 @@ function remoteRendern() {
   document.getElementById('zurueck').onclick = () => aktion('loeschen');
   document.getElementById('weiter').onclick = () => aktion('weiter');
   document.getElementById('r-menue').onclick = verlassenDialog;
+  document.getElementById('r-verlauf').onclick = () => verlaufDialog();
+  document.getElementById('r-pause').onclick = () => aktion('pause', { an: !Z.pause });
   const n0 = document.getElementById('null'); if (n0) n0.onclick = () => aktion('fehlt_null');
   const ein = document.getElementById('eintragen'); if (ein) ein.onclick = () => aktion('banner_weg');
   const a = document.getElementById('alt'); if (a) a.onclick = () => aktion('alternative');
