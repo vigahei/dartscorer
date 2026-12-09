@@ -287,6 +287,8 @@ class Kamera:
         self.lock = threading.Lock()
         self.laeuft = True
         self.cap = None
+        self.schlaeft = False       # abgeschaltete Kamera: erst oeffnen, wenn jemand ihr Bild sehen will
+        self._gemeldet = 0
         threading.Thread(target=self._schleife, daemon=True).start()
 
     def _oeffnen(self):
@@ -303,12 +305,18 @@ class Kamera:
     def _schleife(self):
         fehler = 0
         while self.laeuft:
+            if self.schlaeft:
+                if self.cap is not None:
+                    self.cap.release()
+                    self.cap = None
+                time.sleep(0.5)
+                continue
             if self.cap is None:
                 self.cap = self._oeffnen()
                 if self.cap is None:
                     time.sleep(2)
                     continue
-                if self.versuch:
+                if self.versuch and sys.platform.startswith("win") and self._melden():
                     print(f"Kamera {self.index}: neuer Versuch ({'Media Foundation' if self.versuch % 2 else 'DirectShow'})")
             ok, f = self.cap.read()
             if ok and f is not None:
@@ -319,12 +327,23 @@ class Kamera:
                 fehler += 1
                 time.sleep(0.05)
                 if fehler > 40:                 # ca. 2 s kein Bild: neu verbinden
-                    print(f"Kamera {self.index}: kein Bild, verbinde neu …")
+                    if self._melden():
+                        print(f"Kamera {self.index}: kein Bild, verbinde neu …")
                     self.cap.release()
                     self.cap = None
                     fehler = 0
 
+    def _melden(self):
+        """Wackelkontakt-Meldungen hoechstens einmal pro Minute, damit das Terminal lesbar bleibt."""
+        if time.time() - self._gemeldet > 60:
+            self._gemeldet = time.time()
+            return True
+        return False
+
     def bild(self):
+        if self.schlaeft:                # z. B. Kameramenue will das Bild sehen: aufwachen
+            self.schlaeft = False
+            return None
         with self.lock:
             if self.frame is None or time.time() - self.zeit > 2:
                 return None
@@ -373,6 +392,21 @@ class KameraErkenner:
         self.ruhig = 0
         self.ref = bild.copy()
         self.leer = bild.copy()
+        self.leer_seit = time.time()
+        # Richtung, in der die Kamera am Board haengt (unten in der Bildmitte liegt das Board-Stueck vor ihr)
+        try:
+            v = self.m.bild_zu_board([(w / 2, h * 0.92)])[0]
+            self.richtung = v / (np.linalg.norm(v) + 1e-9)
+        except Exception:
+            self.richtung = None
+
+    def frontal(self, k, p0):
+        """Steckt der Dart direkt vor der Kamera und zeigt auf sie? Dann sieht sie fast nur den Flight:
+        Spitze verdeckt, Richtung der Dartachse unsicher."""
+        if self.richtung is None or np.hypot(*p0) < 45:
+            return False
+        winkel = np.degrees(np.arccos(np.clip(p0 @ self.richtung / (np.linalg.norm(p0) + 1e-9), -1, 1)))
+        return winkel < 25 and k.get("schlank", 99) < 10
 
     def bewegung(self, bild):
         k = cv2.GaussianBlur(cv2.cvtColor(cv2.resize(bild, (self.kb, self.kh)), cv2.COLOR_BGR2GRAY), (3, 3), 0).astype(np.int16)
@@ -498,7 +532,8 @@ class KameraErkenner:
                 if weg.sum() < 0.35 * fl:
                     continue
             x, y, bw, bh = st[i, :4]
-            alle.append(dict(px=spitze, achse=achse, flaeche=int(fl), box=(int(x), int(y), int(bw), int(bh)), maske=blob))
+            alle.append(dict(px=spitze, achse=achse, flaeche=int(fl), box=(int(x), int(y), int(bw), int(bh)), maske=blob,
+                             schlank=float(ew[1] / max(ew[0], 1e-6))))
         alle.sort(key=lambda k: -k["flaeche"])
         return alle[:4], gesamt
 
@@ -547,6 +582,10 @@ class KameraErkenner:
         p_q = self.m.bild_zu_board([k["px"] + quer])[0]
         entlang = 3.0 * float(np.linalg.norm(p_l - p0)) + 0.8
         quer_mm = 2.0 * float(np.linalg.norm(p_q - p0)) + 0.4
+        if self.frontal(k, p0):
+            # Frontal gesehen: Diese Kamera zaehlt deutlich weniger, die seitlichen Kameras entscheiden
+            entlang *= 3.0
+            quer_mm *= 4.0
         return p0, self.board_linie(k), entlang, quer_mm
 
     def board_linie(self, k):
@@ -662,6 +701,9 @@ class MehrkameraSystem:
     def __init__(self, indizes):
         self.kameras = {i: Kamera(i) for i in indizes}
         self.kalib = kalib_laden()
+        for i, kam in self.kameras.items():
+            if self.kalib["kameras"].get(str(i), {}).get("aus"):
+                kam.schlaeft = True
         self.erk = {}
         self.status = {}
         self.darts = []             # erkannte Darts dieser Aufnahme
@@ -686,6 +728,7 @@ class MehrkameraSystem:
             kalib_speichern(self.kalib)
             self.erk[index] = KameraErkenner(m, bild)
             self.status[index] = info
+            getattr(self, "verschoben", set()).discard(index)
             self.darts = []
             self.letzte_spitzen = {}
         return True, info
@@ -699,6 +742,7 @@ class MehrkameraSystem:
 
     def starten(self):
         """Gespeicherte Kalibrierungen laden; mit leerem Board automatisch auffrischen."""
+        self.verschoben = set()
         for i, kam in self.kameras.items():
             eintrag = self.kalib["kameras"].get(str(i))
             if not eintrag:
@@ -717,9 +761,20 @@ class MehrkameraSystem:
                 self.status[i] = "kein Bild"
                 continue
             m, info = kalibrieren(bild, eintrag["vorne"])
+            alt = Modell.aus_dict(eintrag["modell"])
             if m is None:                       # z. B. Darts stecken noch: gespeicherte Kalibrierung nehmen
-                m = Modell.aus_dict(eintrag["modell"])
+                m = alt
                 info = f"Kalibrierung geladen ({eintrag.get('fehler', 0):.1f} mm)"
+            else:
+                # Steht das Board heute deutlich woanders im Bild, wurde die Kamera bewegt. Dann kann auch
+                # die Zahl "vorne" nicht mehr stimmen und alle Felder dieser Kamera waeren verdreht.
+                pruef = [bpt(r, w) for r in (60, 103, 166) for w in range(0, 360, 30)]
+                weg = float(np.median(np.linalg.norm(m.board_zu_bild(pruef) - alt.board_zu_bild(pruef), axis=1)))
+                if weg > 35:
+                    self.verschoben.add(i)
+                    info = "Kamera wurde bewegt – bitte neu kalibrieren"
+                    print(f"Kamera {i}: das Board steht {weg:.0f} Pixel woanders als bei der Kalibrierung – "
+                          f"Kamera bewegt? Bitte im Kameramenü neu kalibrieren (Zahl vorne neu angeben).")
             self.erk[i] = KameraErkenner(m, bild)
             self.status[i] = info
 
@@ -729,6 +784,9 @@ class MehrkameraSystem:
             return "Keine Kamera gefunden"
         if not aktiv:
             return "Kameras nicht kalibriert – Einstellungen > Kameras"
+        bewegt = sorted(getattr(self, "verschoben", ()))
+        if bewegt:
+            return f"Kamera {', '.join(str(i) for i in bewegt)} wurde bewegt – bitte neu kalibrieren"
         return f"{len(aktiv)} Kamera{'s' if len(aktiv) > 1 else ''} kalibriert"
 
     def ansicht(self, index):
@@ -786,10 +844,23 @@ class MehrkameraSystem:
         # 1) Darts gezogen? Fuer jeden erkannten Dart pruefen, ob er an seiner Stelle noch steckt
         if self.darts:
             weg = [self._dart_weg(d, bilder) for d in self.darts]
-            if all(weg) or self._board_leer(bilder):
+            leer = self._board_leer(bilder)
+            if all(weg) and not leer:
+                # Alle Darts "weg" kann auch heissen: eine Hand verdeckt sie gerade. Solange jemand vor dem
+                # Board steht, noch nicht als gezogen werten (sonst zaehlen die restlichen Darts beim
+                # Herausziehen als neue Darts des naechsten Spielers). Nach 4 s ruhigem Bild trotzdem.
+                if not getattr(self, "_weg_seit", None):
+                    self._weg_seit = time.time()
+                if self._jemand_davor(bilder) and time.time() - self._weg_seit < 4.0:
+                    self.letzter_check = time.time() - 2.5     # in 0,5 s nochmal pruefen, nicht erst in 3 s
+                    return None
+            else:
+                self._weg_seit = None
+            if all(weg) or leer:
+                self._weg_seit = None
                 for i, b in bilder.items():
                     self.erk[i].ref = b.copy()
-                    self.erk[i].leer = b.copy()
+                    self._leer_merken(i, b)
                 self.darts = []
                 self.letzte_spitzen = {}
                 self._nachkalibrieren(bilder)
@@ -824,7 +895,7 @@ class MehrkameraSystem:
                 self.erk[i].ref = b.copy()
             if not self.darts:
                 for i, b in bilder.items():
-                    self.erk[i].leer = b.copy()
+                    self._leer_merken(i, b)
             return None
         neue = []
         gemeldet = set()
@@ -888,8 +959,10 @@ class MehrkameraSystem:
                     any(np.linalg.norm(np.array(d["punkt"]) - punkt) < 2.5 for d in self.darts):
                 print(f"Doppelt erkannt, nicht gezaehlt: ({punkt[0]:.0f}, {punkt[1]:.0f}) mm")
                 continue
-            threading.Thread(target=self._protokoll, args=(bilder, kandidaten, punkt.copy()), daemon=True).start()
-            neue.append(dict(punkt=tuple(punkt), n=n, kams={
+            datei = self._protokoll_datei(punkt)
+            threading.Thread(target=self._protokoll, args=(bilder, kandidaten, punkt.copy()), kwargs=dict(datei=datei),
+                             daemon=True).start()
+            neue.append(dict(punkt=tuple(punkt), n=n, datei=datei, kams={
                 i: dict(nach=bilder[i].copy(), maske=cv2.dilate(k["maske"], np.ones((5, 5), np.uint8)))
                 for i, k in kandidaten.items()}, kandidaten=kandidaten))
         for i, b in bilder.items():
@@ -899,7 +972,7 @@ class MehrkameraSystem:
                 self.letzte_spitzen.setdefault(i, []).append(tuple(k["px"]))
             self.darts.append(d)
             haupt, alt = feld_mit_alternative(*d["punkt"])
-            self.warteschlange.append(("dart", (float(d["punkt"][0]), float(d["punkt"][1])), (haupt, alt), d["n"]))
+            self.warteschlange.append(("dart", (float(d["punkt"][0]), float(d["punkt"][1])), (haupt, alt), d["n"], d.get("datei")))
         return self.warteschlange.pop(0) if self.warteschlange else None
 
     def _beste_gruppe(self, kands):
@@ -1008,12 +1081,20 @@ class MehrkameraSystem:
                 self._nachkal_laeuft = False
         threading.Thread(target=arbeit, daemon=True).start()
 
-    def _protokoll(self, bilder, kandidaten, punkt, zusatz="", aenderung=None):
+    def _protokoll_datei(self, punkt, zusatz=""):
+        """Dateiname fuers Protokollbild; ein Unterordner pro Tag, damit der Ordner uebersichtlich bleibt."""
+        ordner = os.path.join(HIER, "protokoll_kameras", time.strftime("%Y-%m-%d"))
+        os.makedirs(ordner, exist_ok=True)
+        self.zaehler = getattr(self, "zaehler", 0) + 1
+        name = "kein_dart" if zusatz == "nichts_erkannt" else feld(*punkt)[0]
+        return os.path.join(ordner, f"{time.strftime('%H%M%S')}_dart{self.zaehler:03d}_{name}{'_' + zusatz if zusatz else ''}.jpg")
+
+    def _protokoll(self, bilder, kandidaten, punkt, zusatz="", aenderung=None, datei=None):
         """Speichert pro Dart ein Bild aller Kameras (zum Auswerten von Fehlern)."""
         try:
-            ordner = os.path.join(HIER, "protokoll_kameras")
-            os.makedirs(ordner, exist_ok=True)
-            self.zaehler = getattr(self, "zaehler", 0) + 1
+            if datei is None:
+                datei = self._protokoll_datei(punkt, zusatz)
+            nummer = os.path.basename(datei).split("_")[1].replace("dart", "")
             name = "kein_dart" if zusatz == "nichts_erkannt" else feld(*punkt)[0]
             kacheln = []
             for i, b in sorted(bilder.items()):
@@ -1035,9 +1116,9 @@ class MehrkameraSystem:
             while len(kacheln) % 2:
                 kacheln.append(np.zeros_like(kacheln[0]))
             gitter = np.vstack([np.hstack(kacheln[j:j + 2]) for j in range(0, len(kacheln), 2)])
-            cv2.putText(gitter, f"Dart {self.zaehler}: {name}{' (' + zusatz + ')' if zusatz else ''}  ({punkt[0]:.0f}, {punkt[1]:.0f}) mm", (20, gitter.shape[0] - 20),
+            cv2.putText(gitter, f"Dart {int(nummer)}: {name}{' (' + zusatz + ')' if zusatz else ''}  ({punkt[0]:.0f}, {punkt[1]:.0f}) mm", (20, gitter.shape[0] - 20),
                         cv2.FONT_HERSHEY_SIMPLEX, 1.0, (61, 255, 138), 2)
-            cv2.imwrite(os.path.join(ordner, f"{time.strftime('%H%M%S')}_dart{self.zaehler:03d}_{name}{'_' + zusatz if zusatz else ''}.jpg"), gitter,
+            cv2.imwrite(datei, gitter,
                         [cv2.IMWRITE_JPEG_QUALITY, 85])
         except Exception as e:
             print("Protokollbild fehlgeschlagen:", e)
@@ -1055,6 +1136,24 @@ class MehrkameraSystem:
             if anders > 0.3 * flaeche:
                 stimmen += 1
         return gesamt > 0 and stimmen * 2 >= gesamt + (1 if gesamt > 1 else 0)
+
+    def _leer_merken(self, i, b):
+        """Das Bild vom leeren Board nur erneuern, wenn das Board auch wirklich leer aussieht (nur Licht
+        hat sich etwas geaendert). Steckten beim Ziehen noch Darts oder war eine Hand im Bild, bleibt das
+        alte leere Bild. So erkennt die Kamera spaeter herausgezogene Darts als gezogen und nicht als neu.
+        Nach 2 Minuten ohne Wechsel wird trotzdem uebernommen (z. B. ein Dart bleibt absichtlich stecken)."""
+        e = self.erk[i]
+        if int(e.diff(e.leer, b).sum()) < 600 * e.skala or time.time() - e.leer_seit > 120:
+            e.leer = b.copy()
+            e.leer_seit = time.time()
+
+    def _jemand_davor(self, bilder):
+        """Steht jemand vor dem Board (Arm, Hand, Koerper)? Grosse Veraenderung gegenueber dem leeren Board."""
+        for i, b in bilder.items():
+            e = self.erk[i]
+            if int(e.diff(e.leer, b).sum()) > 8000 * e.skala:
+                return True
+        return False
 
     def _board_leer(self, bilder):
         """Rueckfallebene: sieht das ganze Board wieder aus wie leer?"""

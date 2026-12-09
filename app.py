@@ -11,6 +11,7 @@ Danach im Browser oeffnen:
 
 """
 import copy
+import shutil
 import json
 import os
 import pickle
@@ -1087,6 +1088,27 @@ class App:
             self.online.zug(dict(typ="bull", x=x, y=y))
         self.ausbullen_wurf(x, y)
 
+    def _fehlerbilder(self, alte, neue):
+        """Korrigierte Darts: das Kamerabild dazu in protokoll_kameras/korrigiert ablegen, mit falschem und
+        richtigem Wert im Namen. So laesst sich spaeter genau sehen, was die Kameras falsch erkannt haben."""
+        try:
+            neue = list(neue or [])
+            for j, d in enumerate(alte or []):
+                quelle = (d or {}).get("bild")
+                if not quelle or not os.path.isfile(quelle):
+                    continue
+                n = neue[j] if j < len(neue) else None
+                richtig = n["label"] if n else "geloescht"
+                if n and n["label"] == d["label"]:
+                    continue
+                ordner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "protokoll_kameras", "korrigiert")
+                os.makedirs(ordner, exist_ok=True)
+                ziel = os.path.join(ordner, os.path.basename(quelle)[:-4] + f"__falsch-{d['label']}_richtig-{richtig}.jpg")
+                shutil.copyfile(quelle, ziel)
+                print(f"Korrektur gemerkt: {d['label']} -> {richtig} ({os.path.basename(ziel)})")
+        except Exception as e:
+            print("Fehlerbild nicht gespeichert:", e)
+
     def ereignis_dart(self, d):
         if self.ausbullen and self.ausbullen["ergebnis"] is None:
             sp = self.match.spieler[self.ausbullen["werfer"]] if self.match else None
@@ -1211,9 +1233,13 @@ class App:
                         return
                     self.online.zug(dict(typ=typ, index=a.get("index"), darts=a.get("darts", [])))
                 neue = [dart(w) for w in a.get("darts", []) if dart(w)]
-                if self.match.aufnahme_korrigieren(int(a.get("index", -1)), neue) and not self.wm_match \
+                k_ = int(a.get("index", -1))
+                hist = getattr(self.match, "_historie", None) or []
+                alte_d = hist[k_]["darts"] if 0 <= k_ < len(hist) and isinstance(hist[k_], dict) else []
+                if self.match.aufnahme_korrigieren(k_, neue) and not self.wm_match \
                         and not self.online and not self.karriere_match:
                     self._spielstand_speichern()
+                self._fehlerbilder(alte_d, neue)
                 if self.match.sieger is not None:
                     self._match_buchen(self.match)
                     self.bildschirm = "ende"
@@ -1224,7 +1250,11 @@ class App:
                 war_ende = self.bildschirm == "ende" and m.sieger is not None
                 if war_ende and not getattr(self, "_vor_ende", None):
                     return
-                if m.vorleg_korrigieren(int(a.get("index", -1)), neue):
+                ll = getattr(m, "_letztes_leg", None) or {}
+                k_ = int(a.get("index", -1))
+                alte_d = ll["historie"][k_].get("darts", []) if 0 <= k_ < len(ll.get("historie") or []) else []
+                if m.vorleg_korrigieren(k_, neue):
+                    self._fehlerbilder(alte_d, neue)
                     if war_ende:
                         # Match war schon gebucht: alles zuruecknehmen, Endsong aus
                         self._daten_zurueck(self._vor_ende)
@@ -1483,16 +1513,22 @@ class App:
                         self.banner = None
                         self._nach_aenderung(vorher)
                 elif typ == "ersetzen":
-                    if m.ersetzen(int(a.get("index", -1)), dart(a.get("wert", ""))):
+                    alt_d = m.aufnahme[int(a.get("index", -1))] if 0 <= int(a.get("index", -1)) < len(m.aufnahme) else None
+                    neu_d = dart(a.get("wert", ""))
+                    if m.ersetzen(int(a.get("index", -1)), neu_d):
+                        self._fehlerbilder([alt_d], [neu_d])
                         self.alternative = None
                         if m.ergebnis["gewonnen"]:
                             self._abschliessen()
                 elif typ == "alternative" and self.alternative and m.aufnahme:
+                    self._fehlerbilder([m.aufnahme[-1]], [dart(self.alternative)])
                     m.ersetzen(len(m.aufnahme) - 1, dart(self.alternative))
                     self.alternative = None
                     if m.ergebnis["gewonnen"]:
                         self._abschliessen()
                 elif typ == "loeschen":
+                    if m.aufnahme:
+                        self._fehlerbilder([m.aufnahme[-1]], [])
                     m.loeschen()
                     self.alternative = None
                 elif typ in ("weiter", "fehlt_null"):
@@ -1783,7 +1819,8 @@ def kamera_schleife(app, indizes=None):
         app.kamera_laeuft = bool(system.erk)
         if ereignis:
             if ereignis[0] == "dart":
-                _, mm, (haupt, alt), n = ereignis
+                _, mm, (haupt, alt), n = ereignis[:4]
+                bilddatei = ereignis[4] if len(ereignis) > 4 else None
                 name = haupt[0]
                 ring = None
                 if name.isdigit():
@@ -1791,6 +1828,8 @@ def kamera_schleife(app, indizes=None):
                     ring = "innen" if math.hypot(*mm) < 99 else "aussen"
                 d = dart(name, ring)
                 d["pos"] = [round(mm[0], 1), round(mm[1], 1)]
+                if bilddatei:
+                    d["bild"] = bilddatei
                 with app.lock:
                     app.alternative = alt[0] if alt else None
                 print(f"Dart: {name} bei ({mm[0]:.0f}, {mm[1]:.0f}) mm, gesehen von {n} Kamera(s)")
