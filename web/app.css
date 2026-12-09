@@ -137,7 +137,7 @@ button{font-family:inherit;cursor:pointer}
 .sb-vs .vs{color:var(--dim);font-size:20px}
 .sb-zeile{display:grid;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .sb-zeile.aktiv{background:var(--panel2)}
-.sb-zeile .mk{display:flex;align-items:center;justify-content:center}
+.sb-zeile .mk{display:flex;align-items:center;justify-content:center;padding:0;background:none;border:0;border-radius:0}
 .sb-zeile .wer{display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0}
 .sb-zeile .nm{font-family:var(--num);font-weight:800;line-height:.85;letter-spacing:1px;text-transform:uppercase;color:#C9D3CE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sb-zeile.aktiv .nm{color:var(--text)}
@@ -709,3 +709,136 @@ body.donner .wo2.th-blitz .blitzlicht{animation:aufblitzen .9s ease-out both}
 .kar-k > span:nth-child(3){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wo-erfolg{padding:8px 24px;border:2px solid #F2C14E;border-radius:6px;font-family:var(--num);font-weight:800;font-size:26px;letter-spacing:6px;color:#F2C14E;animation:hoch .5s .1s ease-out both}
 @media (max-width:600px){.vz{grid-template-columns:minmax(0,1fr) 54px 44px;gap:8px;padding:8px 12px}.vz>span:first-child{grid-column:1/-1;font-size:18px!important}.vz>span:nth-child(2){white-space:nowrap}}
+
+/* ================= Turnier-Designs (WM, Pairs-WM, Karriere-Turniere) =================
+   html[data-turnier=..] setzt Farben, Hintergrund, Zeilen, Rest-Feld, Kopf-Titel, Statistik und Turnierbaum. */
+html[data-turnier="pl"]{--bg:#12061F;--panel:rgba(20,6,38,.82);--panel2:rgba(46,12,84,.92);--line:rgba(255,255,255,.12);--text:#FFFFFF;--muted:#C9B3E6;--dim:#8F78B0;--accent:#FF3FD1;--amber:#FF3FD1;--ink:#2A0B4A;--tint:rgba(46,12,84,.92);
+  --t-rand:1px solid rgba(255,63,209,.25);--t-rand-akt:2px solid #FF3FD1;--t-radius:4px;--t-rest:rgba(255,255,255,.06);--t-rest-akt:#FFFFFF;--t-co:#FF3FD1;--t-co-text:#12061F;--t-panel:#1C0833;
+  --t-bg:repeating-linear-gradient(115deg,transparent 0 140px,rgba(255,63,209,.05) 140px 142px),radial-gradient(ellipse at 70% 0%,#6B1FB3 0%,#2A0B4A 45%,#12061F 100%)}
+html[data-turnier="wm"]{--bg:#03170E;--panel:rgba(4,30,18,.9);--panel2:rgba(8,58,34,.95);--line:rgba(215,249,75,.18);--text:#FFFFFF;--muted:#A9D6B8;--dim:#6E9C7E;--accent:#D7F94B;--amber:#D7F94B;--ink:#03170E;--tint:rgba(8,58,34,.95);
+  --t-rand:1px solid rgba(215,249,75,.18);--t-rand-akt:2px solid #D7F94B;--t-radius:10px;--t-rest:rgba(255,255,255,.05);--t-rest-akt:#D7F94B;--t-co:#D7F94B;--t-co-text:#03170E;--t-panel:#052616;
+  --t-bg:radial-gradient(circle at calc(100% - 190px) 190px,transparent 250px,rgba(215,249,75,.05) 251px 310px,transparent 311px),linear-gradient(180deg,#06331F 0%,#03170E 100%)}
+html[data-turnier="mp"]{--bg:#050B26;--panel:rgba(8,19,64,.9);--panel2:rgba(14,32,102,.95);--line:rgba(255,255,255,.14);--text:#FFFFFF;--muted:#AFC0F2;--dim:#7383B8;--accent:#E8343F;--amber:#F2C14E;--ink:#FFFFFF;--tint:rgba(14,32,102,.95);
+  --t-rand:1px solid rgba(255,255,255,.12);--t-rand-akt:2px solid #E8343F;--t-radius:2px;--t-rest:rgba(232,52,63,.18);--t-rest-akt:#E8343F;--t-co:#E8343F;--t-co-text:#FFFFFF;--t-panel:#0A1748;
+  --t-bg:linear-gradient(90deg,#E8343F,#F2C14E,#E8343F) top/100% 8px no-repeat,linear-gradient(160deg,#0B1E5B 0%,#081340 55%,#050B26 100%)}
+html[data-turnier="qs"]{--bg:#F4F1EC;--panel:#FFFFFF;--panel2:#FFF5F6;--line:#DDD7CE;--text:#16181D;--muted:#5E6370;--dim:#8F939C;--accent:#D3122E;--amber:#1F3FA8;--ink:#FFFFFF;--tint:#FFF5F6;
+  --t-rand:1px solid #DDD7CE;--t-rand-akt:3px solid #D3122E;--t-radius:6px;--t-rest:#ECE7DF;--t-rest-akt:#D3122E;--t-co:#D3122E;--t-co-text:#FFFFFF;--t-panel:#FFFFFF;
+  --t-bg:linear-gradient(#D3122E 0 50%,#1F3FA8 50%) left/18px 100% no-repeat,#F4F1EC}
+html[data-turnier="pw"]{--bg:#031427;--panel:rgba(3,20,39,.85);--panel2:rgba(8,48,92,.92);--line:rgba(63,208,255,.18);--text:#FFFFFF;--muted:#9CC7F0;--dim:#6690B8;--accent:#3FD0FF;--amber:#3FD0FF;--ink:#031427;--tint:rgba(8,48,92,.92);
+  --t-rand:1px solid rgba(63,208,255,.2);--t-rand-akt:2px solid #3FD0FF;--t-radius:12px;--t-rest:rgba(255,255,255,.05);--t-rest-akt:#3FD0FF;--t-co:#3FD0FF;--t-co-text:#031427;--t-panel:#06213F;
+  --t-bg:radial-gradient(ellipse at 50% -10%,#0B5FA8 0%,#062B55 50%,#031427 100%)}
+html[data-turnier="pc"]{--bg:#123A9E;--panel:rgba(255,255,255,.08);--panel2:rgba(255,255,255,.16);--line:rgba(255,255,255,.18);--text:#FFFFFF;--muted:#C9D8FF;--dim:#93A8E0;--accent:#FFFFFF;--amber:#FFD0D2;--ink:#123A9E;--t-rest-text:#FFFFFF;--tint:rgba(255,255,255,.16);
+  --t-rand:1px solid rgba(255,255,255,.18);--t-rand-akt:2px solid #FFFFFF;--t-radius:8px;--t-rest:rgba(0,0,0,.2);--t-rest-akt:#E5262E;--t-co:#E5262E;--t-co-text:#FFFFFF;--t-panel:#163FB3;
+  --t-bg:repeating-linear-gradient(90deg,transparent 0 260px,rgba(0,0,0,.08) 260px 270px),linear-gradient(180deg,#1D4FD6 0%,#123A9E 100%)}
+html[data-turnier="et"]{--bg:#1A0F57;--panel:rgba(17,10,60,.8);--panel2:rgba(42,26,130,.9);--line:rgba(255,255,255,.14);--text:#FFFFFF;--muted:#CFC4FF;--dim:#9286C8;--accent:#FFD21F;--amber:#FFD21F;--ink:#1A0F57;--tint:rgba(42,26,130,.9);
+  --t-rand:1px solid rgba(255,210,31,.2);--t-rand-akt:2px solid #FFD21F;--t-radius:6px;--t-rest:rgba(255,255,255,.06);--t-rest-akt:#FFD21F;--t-co:#FFD21F;--t-co-text:#1A0F57;--t-panel:#221672;
+  --t-bg:radial-gradient(circle at 75% 45%,rgba(255,210,31,.10),transparent 32%),linear-gradient(135deg,#2B1D8F 0%,#5B1FA8 55%,#1A0F57 100%)}
+html[data-turnier="uko"]{--bg:#A80014;--panel:rgba(90,0,12,.45);--panel2:rgba(120,0,16,.65);--line:rgba(255,255,255,.22);--text:#FFFFFF;--muted:#FFD0D5;--dim:#F09AA4;--accent:#FFFFFF;--amber:#FFFFFF;--ink:#C2001A;--tint:rgba(120,0,16,.65);
+  --t-rand:1px solid rgba(255,255,255,.2);--t-rand-akt:3px solid #FFFFFF;--t-radius:6px;--t-rest:rgba(0,0,0,.18);--t-rest-akt:#FFFFFF;--t-co:#FFFFFF;--t-co-text:#C2001A;--t-panel:#B30016;
+  --t-bg:linear-gradient(180deg,#E3001B 0%,#A80014 100%)}
+html[data-turnier="wgp"]{--bg:#081C66;--panel:rgba(6,20,80,.8);--panel2:rgba(20,52,170,.9);--line:rgba(255,255,255,.15);--text:#FFFFFF;--muted:#BFD0FF;--dim:#8297D6;--accent:#FFD400;--amber:#FFD400;--ink:#081C66;--tint:rgba(20,52,170,.9);
+  --t-rand:1px solid rgba(255,212,0,.22);--t-rand-akt:2px solid #FFD400;--t-radius:10px;--t-rest:rgba(255,255,255,.06);--t-rest-akt:#FFD400;--t-co:#FFD400;--t-co-text:#081C66;--t-panel:#0B2584;
+  --t-bg:radial-gradient(circle at 50% 52%,transparent 448px,rgba(255,212,0,.06) 449px 451px,transparent 452px),radial-gradient(ellipse at 30% 0%,#2350E0 0%,#0E2FA0 50%,#081C66 100%)}
+html[data-turnier="gs"]{--bg:#06121F;--panel:rgba(10,24,44,.85);--panel2:rgba(14,52,48,.92);--line:rgba(255,255,255,.14);--text:#FFFFFF;--muted:#A8C2D8;--dim:#6F8AA2;--accent:#3CFF6E;--amber:#3CFF6E;--ink:#06121F;--tint:rgba(14,52,48,.92);
+  --t-rand:1px solid rgba(60,255,110,.2);--t-rand-akt:2px solid #3CFF6E;--t-radius:4px;--t-rest:rgba(255,255,255,.06);--t-rest-akt:#3CFF6E;--t-co:#3CFF6E;--t-co-text:#06121F;--t-panel:#0C1D33;
+  --t-bg:repeating-linear-gradient(60deg,transparent 0 90px,rgba(60,255,110,.035) 90px 92px),linear-gradient(160deg,#0F1E3D 0%,#0A2236 50%,#06121F 100%)}
+html[data-turnier="pcf"]{--bg:#08143A;--panel:rgba(255,255,255,.06);--panel2:rgba(229,38,46,.18);--line:rgba(255,255,255,.15);--text:#FFFFFF;--muted:#B9C6EE;--dim:#7F8EBE;--accent:#E5262E;--amber:#FF6B6B;--ink:#FFFFFF;--tint:rgba(229,38,46,.18);
+  --t-rand:1px solid rgba(255,255,255,.14);--t-rand-akt:2px solid #E5262E;--t-radius:8px;--t-rest:rgba(255,255,255,.05);--t-rest-akt:#E5262E;--t-co:#E5262E;--t-co-text:#FFFFFF;--t-panel:#0C1B4D;
+  --t-bg:linear-gradient(#E5262E,#E5262E) bottom/100% 10px no-repeat,linear-gradient(180deg,#0B1E54 0%,#08143A 100%)}
+
+html[data-turnier] body,html[data-turnier] .buehne-rahmen{background:var(--t-bg)}
+html[data-turnier] body{background-attachment:fixed;min-height:100vh}
+html[data-turnier] .sb-zeile{background:var(--panel);border:var(--t-rand);border-radius:var(--t-radius)}
+html[data-turnier] .sb-zeile.aktiv{background:var(--panel2);border:var(--t-rand-akt)}
+html[data-turnier] .sb-zeile .nm{color:var(--muted)}
+html[data-turnier] .sb-zeile.aktiv .nm{color:var(--text)}
+html[data-turnier] .sb-zeile .rs{background:var(--t-rest);color:var(--text)}
+html[data-turnier] .sb-zeile.aktiv .rs{background:var(--t-rest-akt);color:var(--t-rest-text,var(--ink))}
+html[data-turnier] .sb-auf,html[data-turnier] .sb-unten .card,html[data-turnier] .sb-co.leer{background:var(--panel);border:var(--t-rand);border-radius:var(--t-radius)}
+html[data-turnier] .dk{border-color:var(--line);border-radius:var(--t-radius)}
+html[data-turnier] .sb-co.tv{background:var(--t-panel);border:var(--t-rand-akt);border-radius:var(--t-radius)}
+html[data-turnier] .co-band{background:var(--t-co);color:var(--t-co-text)}
+html[data-turnier] .co-info{color:var(--muted)}
+html[data-turnier] .ticker{background:color-mix(in srgb,var(--bg) 88%,#000);color:var(--muted)}
+html[data-turnier] .ticker .sl{color:var(--line)}
+html[data-turnier] .sw-tag>div{background:var(--t-co);color:var(--t-co-text)}
+html[data-turnier] .sw-tag i{background:var(--text)}
+html[data-turnier] .einbl div{background:var(--t-co);color:var(--t-co-text)}
+html[data-turnier] .pill{border-color:var(--line);color:var(--muted)}
+html[data-turnier] .pill.stark{background:var(--panel2);color:var(--text)}
+html[data-turnier] .sb-vs span:not(.vs){color:var(--text) !important}
+/* Rest im Kreis (Players Championship, Finals) */
+html[data-turnier="pc"] .sb-zeile .rs,html[data-turnier="pcf"] .sb-zeile .rs,
+html[data-turnier="pc"] .sb-zeile.aktiv .rs,html[data-turnier="pcf"] .sb-zeile.aktiv .rs{background:transparent;isolation:isolate}
+html[data-turnier="pc"] .sb-zeile .rs::before,html[data-turnier="pcf"] .sb-zeile .rs::before{content:"";position:absolute;z-index:-1;left:50%;top:50%;height:90%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:var(--t-rest);border:6px solid var(--line);box-sizing:border-box}
+html[data-turnier="pc"] .sb-zeile.aktiv .rs::before,html[data-turnier="pcf"] .sb-zeile.aktiv .rs::before{background:var(--t-rest-akt);border-color:var(--text)}
+html[data-turnier="pcf"] .sb-zeile.aktiv .rs::before{border-color:#FF6B6B}
+/* Q-School: helles Design */
+html[data-turnier="qs"] .sb-zeile .inf b,html[data-turnier="qs"] .ticker b{color:var(--text)}
+html[data-turnier="qs"] .ticker{background:#16181D;color:#C9CCD3}html[data-turnier="qs"] .ticker b{color:#fff}
+html[data-turnier="qs"] .sb-zeile.aktiv .mk svg *{fill:#D3122E;stroke:#D3122E}
+html[data-turnier="qs"] .knopf:not(.haupt){color:var(--text);border-color:var(--line);background:#fff}
+html[data-turnier="qs"] .sb-co.tv{background:#fff}
+
+/* Titel im Scoreboard-Kopf */
+.t-marke{display:flex;align-items:center;gap:14px;white-space:nowrap;min-width:0}
+.t-marke .t-titel{font-family:var(--num);font-weight:800;letter-spacing:2px;line-height:1;text-transform:uppercase}
+.t-marke .t-sub{font-size:14px;letter-spacing:3px;font-weight:700;color:var(--muted);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis}
+.t-marke.tm-band .t-titel{padding:7px 16px;background:var(--accent);color:var(--t-co-text);font-size:28px;transform:skewX(-10deg)}
+.t-marke.tm-block .t-titel{padding:6px 14px;background:var(--text);color:var(--bg);font-size:28px}
+.t-marke.tm-balken::before{content:"";width:12px;height:46px;background:var(--t-co);flex-shrink:0}
+.t-marke.tm-balken>div,.t-marke.tm-zwei>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.t-marke.tm-balken .t-titel{font-size:34px}.t-marke.tm-balken .t-sub{color:var(--amber);font-size:12px;letter-spacing:4px}
+.t-marke.tm-zwei .t-titel{font-size:32px;color:var(--accent);letter-spacing:1px}.t-marke.tm-zwei .t-sub{font-size:12px;letter-spacing:4px}
+html[data-turnier] .sb-kopf{grid-template-columns:minmax(0,1.3fr) auto minmax(0,1fr);gap:20px}
+/* Statistik-Tafel im Turnier-Look */
+html[data-turnier] .tvs-tafel{background-image:linear-gradient(160deg,var(--t-panel),color-mix(in srgb,var(--t-panel) 70%,#000) 80%);color:var(--text)}
+html[data-turnier] .tvs-tab{background:var(--t-co);color:var(--t-co-text)}
+html[data-turnier] .tvs-kopf{color:var(--muted)}
+html[data-turnier] .tvs-lab{background:var(--text);color:var(--bg)}
+html[data-turnier] .tvs-dunkel{background:linear-gradient(90deg,rgba(0,0,0,.8),rgba(0,0,0,.45))}
+html[data-turnier="qs"] .tvs-lab{background:#16181D;color:#fff}
+
+/* ================= Turnier-Übersicht (Turnierbaum, Gruppen, Tabellen) im TV-Look ================= */
+#tafel{position:fixed;inset:0;z-index:30;background:var(--t-bg,var(--bg));overflow:hidden}
+#tafel .tf{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;padding:32px 56px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:var(--text)}
+.tf-kopf{display:flex;justify-content:space-between;align-items:center;gap:20px}
+.tf-reiter{display:flex;gap:8px;align-items:center}
+.tf-reiter button{padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:14px;font-weight:700;letter-spacing:1px}
+.tf-reiter button.an{border-color:var(--accent);color:var(--accent)}
+.tf-reiter button.zu{color:var(--text);background:var(--panel2)}
+.tf-baum{flex:1;display:grid;gap:18px;min-height:0}
+.tf-sp{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+.tf-rt{text-align:center;font-size:13px;letter-spacing:3px;font-weight:800;color:var(--accent);text-transform:uppercase}
+.tf-sc{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:6px;min-height:0}
+.tf-m{display:flex;flex-direction:column;border-radius:var(--t-radius,6px);overflow:hidden;border:var(--t-rand,1px solid var(--line));background:var(--panel)}
+.tf-m.du{border:var(--t-rand-akt,2px solid var(--accent))}
+.tf-m>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 10px;font-size:15px;color:var(--muted)}
+.tf-m>div.s{background:var(--panel2);color:var(--text);font-weight:700}
+.tf-m>div.ich span:first-child{color:var(--accent)}
+.tf-m>div span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tf-m b{font-family:var(--num);font-weight:800;font-size:20px;color:var(--dim)}.tf-m .s b{color:var(--accent)}
+.tf-klein .tf-m>div{padding:2px 8px;font-size:12px}.tf-klein .tf-m b{font-size:14px}
+.tf-tab{display:flex;flex-direction:column;gap:6px}
+.tf-z{display:grid;align-items:center;height:52px;padding:0 18px;border-radius:var(--t-radius,6px);background:var(--panel);border:var(--t-rand,1px solid var(--line))}
+.tf-z.ich{background:var(--panel2);border:var(--t-rand-akt,2px solid var(--accent))}
+.tf-z.kopfz{height:auto;background:none;border:0;font-size:13px;font-weight:800;letter-spacing:3px;color:var(--dim)}
+.tf-z .n{font-family:var(--num);font-weight:800;font-size:28px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:12px}
+.tf-z .w{text-align:center;font-family:var(--num);font-weight:800;font-size:26px}
+.tf-z .p{font-family:var(--num);font-weight:800;font-size:28px}
+.tf-gr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.tf-g{display:flex;flex-direction:column;border-radius:var(--t-radius,6px);overflow:hidden;background:var(--panel);border:var(--t-rand,1px solid var(--line))}
+.tf-g .gk{padding:8px 14px;background:var(--t-co,var(--accent));color:var(--t-co-text,var(--ink));font-weight:800;letter-spacing:3px;font-size:13px}
+.tf-g .gz{display:grid;grid-template-columns:22px minmax(0,1fr) 34px 42px;gap:6px;align-items:center;padding:6px 14px;font-size:15px;border-top:1px solid var(--line)}
+.tf-g .gz.weiter{color:var(--text);font-weight:700}.tf-g .gz:not(.weiter){color:var(--muted)}
+.tf-g .gz.ich span:nth-child(2){color:var(--accent)}
+.tf-g .gs{padding:6px 14px 10px;display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--dim);border-top:1px solid var(--line)}
+.ss-zeile{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:16px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.ss-zeile:first-child{border-top:0}
+.sp-profile{grid-column:1 / -1;display:flex;flex-direction:column;gap:8px;width:100%}
+.sp-profile .chip{min-height:44px}
+html[data-turnier]{--t-verl:color-mix(in srgb,var(--muted) 40%,transparent)}
+html[data-turnier] .kar-k.offen{color:var(--muted)}
+html[data-turnier] .kar-k.jetzt{background:var(--panel2);box-shadow:inset 0 0 0 2px var(--accent)}
+html[data-turnier="qs"] [style*="color:#C9D3CE"]{color:var(--muted) !important}
+html[data-turnier="qs"] .kar-e,html[data-turnier="qs"] .chip:not(.an){color:var(--text)}

@@ -33,6 +33,7 @@ import modi
 import treffer
 import sicherung
 import karriere
+import spielstaende
 import online
 import spielerprofile as profile_db
 from spiel import Match, dart, checkout
@@ -113,6 +114,7 @@ class App:
         self.liga_match = None       # {index, ids, titel} wenn gerade ein Liga-Match laeuft
         self.einblendung = None      # Caller-Text unten auf dem Scoreboard
         self.karriere_match = None   # {titel, rundenname, beendet} wenn gerade ein Karriere-Match laeuft
+        self.slot_art = "wm"         # welche Spielstand-Liste gerade offen ist
         self.karriere = karriere.laden()
         self.mc_vorspann = {}        # Name -> Karriere-Erfolge fuer die MC-Ansage beim Walk-on
         self.online = None           # online.Duell, wenn ein Online-Duell laeuft
@@ -141,12 +143,59 @@ class App:
                      ansagen=self.ansage.an, status=dict(
                          caller=os.path.isdir(os.path.join(HIER, "sounds", "caller", "scores")),
                          mc=os.path.isdir(os.path.join(HIER, "sounds", "mc", "saetze"))),
-                     alternative=self.alternative, kamera=self.kamera, remote_url=self.remote_url)
+                     alternative=self.alternative, kamera=self.kamera, remote_url=self.remote_url,
+                     design=self._design(), slots=self._slots_info())
             if self.match:
                 z["spiel"] = self.match.zustand()
                 if self.bildschirm == "ende":
                     z["statistik"] = self.match.statistik()
             return z
+
+    def _design(self):
+        """Welches Turnier-Design gerade gilt (Scoreboard, Statistik, Turnierbaum)."""
+        if self.einstellungen.get("turnier_designs") is False:
+            return None
+        b = self.bildschirm
+        if self.wm_match or b == "wm":
+            return "wm"
+        if self.pairs_match or b == "pairs":
+            return "pw"
+        if self.karriere_match:
+            return karriere.design(self.karriere_match.get("art"), self.karriere_match.get("tid"))
+        if b == "karriere" and self.karriere:
+            t = self.karriere.get("turnier")
+            if t:
+                return karriere.design(t.get("art"), t.get("id"))
+        return None
+
+    def _slots_info(self):
+        if self.bildschirm != "spielstaende":
+            return None
+        art = self.slot_art if self.slot_art in ("wm", "karriere") else "wm"
+        return dict(art=art, liste=spielstaende.liste(art))
+
+    def _slots_oeffnen(self, art):
+        """WM- bzw. Karriere-Kachel: bei mehreren Spielstaenden die Liste, sonst direkt hinein."""
+        n = spielstaende.anzahl(art)
+        offen = self.wm if art == "wm" else self.karriere
+        if n == 0:
+            self.bildschirm = "wm_setup" if art == "wm" else "karriere_setup"
+        elif n == 1:
+            if not offen:
+                spielstaende.aktivieren(art, spielstaende.liste(art)[0]["id"])
+                self._slot_laden(art)
+            self.bildschirm = art
+        else:
+            self.slot_art = art
+            self.bildschirm = "spielstaende"
+
+    def _slot_laden(self, art):
+        if art == "wm":
+            self.wm, self.wm_match = wm.laden(), None
+            if self.wm:
+                wm.naechstes(self.wm)
+        else:
+            self.karriere, self.karriere_match = karriere.laden(), None
 
     # ---------------------------------------------- Spielablauf
     def neues_spiel(self, cfg):
@@ -998,7 +1047,8 @@ class App:
                                              for n, t in self.mc_vorspann.items()], daemon=True).start()
         self.wm_match = self.liga_match = self.pairs_match = None
         self.karriere_match = dict(titel=f"{nm['turnier']} · {nm['rundenname']}", rundenname=nm["rundenname"],
-                                   turnier=nm["turnier"], beendet=False, art=nm.get("art"))
+                                   turnier=nm["turnier"], beendet=False, art=nm.get("art"),
+                                   tid=(self.karriere.get("turnier") or {}).get("id"))
         self.neues_spiel(cfg)
 
     def liga_match_starten(self):
@@ -1280,11 +1330,31 @@ class App:
             elif typ == "online_reaktion" and self.online:
                 self.online.senden("reaktion", text=str(a.get("text", ""))[:40])
             elif typ == "karriere_oeffnen":
-                self.bildschirm = "karriere" if self.karriere else "karriere_setup"
+                self._slots_oeffnen("karriere")
+            elif typ == "spielstaende":
+                self.slot_art = a.get("art") if a.get("art") in ("wm", "karriere") else "wm"
+                self.bildschirm = "spielstaende"
+            elif typ == "slot_fortsetzen" and a.get("art") in ("wm", "karriere"):
+                art = a["art"]
+                if a.get("id") != "aktiv":
+                    spielstaende.aktivieren(art, a.get("id"))
+                    self._slot_laden(art)
+                self.bildschirm = art if (self.wm if art == "wm" else self.karriere) else "menue"
+            elif typ == "slot_loeschen" and a.get("art") in ("wm", "karriere"):
+                art = a["art"]
+                spielstaende.loeschen(art, a.get("id"))
+                if a.get("id") == "aktiv":
+                    if art == "wm":
+                        self.wm, self.wm_match = None, None
+                    else:
+                        self.karriere, self.karriere_match = None, None
+                self.slot_art = art
+                self.bildschirm = "spielstaende" if spielstaende.anzahl(art) else "menue"
             elif typ == "karriere_setup":
                 self.bildschirm = "karriere_setup"
             elif typ == "karriere_neu":
                 c = a.get("config") or {}
+                spielstaende.parken("karriere")      # die bisherige Karriere bleibt als Spielstand erhalten
                 self.karriere = karriere.neu(c)
                 try:   # Walk-on, Spitzname und Land auch im Spielerprofil merken
                     profile_db.aendern(self.karriere["name"], {x: c[x] for x in ("walkon", "spitzname", "land") if c.get(x)})
@@ -1321,10 +1391,11 @@ class App:
             elif typ == "ansagen":
                 self.ansage.an = bool(a.get("an")) and audio.verfuegbar()
             elif typ == "wm_oeffnen":
-                self.bildschirm = "wm" if self.wm else "wm_setup"
+                self._slots_oeffnen("wm")
             elif typ == "wm_setup":
                 self.bildschirm = "wm_setup"
             elif typ == "wm_neu":
+                spielstaende.parken("wm")            # die bisherige WM bleibt als Spielstand erhalten
                 self.wm = wm.neu(a.get("config") or {})
                 self.wm_match = None
                 self.bildschirm = "wm"

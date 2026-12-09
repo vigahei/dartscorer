@@ -108,7 +108,7 @@ function karriereRendern() {
   const diff = k.rang_vorher && k.rang ? k.rang_vorher - k.rang : 0;
   $app.innerHTML = `<div class="seite">
     <div class="seitenkopf"><div style="display:flex;align-items:baseline;gap:18px;flex-wrap:wrap"><div class="titel">Karriere</div><div style="font-size:18px;color:var(--muted)">${esc(k.name)}${k.spitzname ? ' „' + esc(k.spitzname) + '“' : ''} · Saison ${k.saison}</div></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><span class="pill">${k.karte ? 'Tour Card' : 'Ohne Tour Card'}</span><button type="button" class="knopf klein" id="k-einst">${k.stufe === 'angepasst' ? 'Dein Ø ' + k.niveau : 'Schwierigkeit: ' + esc(k.schwierigkeit)} · Walk-on</button>${t ? '<button type="button" class="knopf klein" id="k-baum">Turnierbaum</button>' : ''}<button type="button" class="knopf klein" id="k-neu">Neue Karriere</button><button type="button" class="knopf klein" id="k-menue">← Menü</button></div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><span class="pill">${k.karte ? 'Tour Card' : 'Ohne Tour Card'}</span><button type="button" class="knopf klein" id="k-einst">${k.stufe === 'angepasst' ? 'Dein Ø ' + k.niveau : 'Schwierigkeit: ' + esc(k.schwierigkeit)} · Walk-on</button>${t ? '<button type="button" class="knopf klein" id="k-baum">Turnierbaum</button>' : ''}<button type="button" class="knopf klein" id="k-staende">Spielstände</button><button type="button" class="knopf klein" id="k-menue">← Menü</button></div></div>
     <div class="kar-raster">
       <div style="display:flex;flex-direction:column;gap:18px">${meld}${karte}
         <div class="card" style="padding:18px 20px;display:flex;flex-direction:column;gap:5px"><div class="lab" style="padding-bottom:6px">${k.phase === 'qschool' ? 'Q-School, danach die Saison' : 'Saisonkalender'}</div>${kal}</div></div>
@@ -127,31 +127,12 @@ function karriereRendern() {
   b('k-menue', () => aktion('menue'));
   b('k-spielen', () => aktion('karriere_spielen'));
   b('k-turnier', () => aktion('karriere_turnier'));
-  b('k-baum', turnierbaumZeigen);
+  b('k-baum', () => turnierbaumZeigen());
   b('k-einst', () => karriereEinstellungen(k));
   $app.querySelectorAll('[data-ktab]').forEach((el) => el.onclick = () => { karTab = el.dataset.ktab; karriereRendern(); });
-  b('k-neu', () => {
-    $modal.innerHTML = `<div class="card box"><div class="lab" style="color:var(--amber)">Neue Karriere starten?</div><div style="font-size:16px;line-height:1.5">Die aktuelle Karriere (Saison ${k.saison}) wird dabei gelöscht.</div>
-      <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="knopf klein" id="kn-nein">Abbrechen</button><button type="button" class="knopf klein" id="kn-ja" style="border-color:#FF8A80;color:#FF8A80">Löschen und neu</button></div></div>`;
-    $modal.hidden = false;
-    document.getElementById('kn-nein').onclick = () => { $modal.hidden = true; };
-    document.getElementById('kn-ja').onclick = async () => { $modal.hidden = true; await aktion('karriere_loeschen'); aktion('karriere_setup'); };
-  });
+  b('k-neu', () => aktion('karriere_setup'));
+  b('k-staende', () => aktion('spielstaende', { art: 'karriere' }));
 }
-function turnierbaumZeigen() {
-  const t = Z.karriere && Z.karriere.turnier;
-  if (!t) return;
-  const ich = Z.karriere.name;
-  const gruppen = (t.gruppen || []).map((g) => `<div style="display:flex;flex-direction:column;gap:6px;min-width:220px"><div class="lab">Gruppe ${g.name}</div>${g.tabelle.map((z, i) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:14px;${z.name === ich ? 'color:var(--accent);font-weight:700' : i < 2 ? '' : 'color:var(--muted)'}"><span>${i + 1}. ${esc(z.name)}</span><span>${z.siege} S · ${z.legs > 0 ? '+' : ''}${z.legs}</span></div>`).join('')}</div>`).join('');
-  const spalten = gruppen + t.runden.map((r, i) => `<div style="display:flex;flex-direction:column;gap:8px;min-width:200px"><div class="lab">${esc(t.rundennamen[i])}</div>${r.map((m) => {
-    const z = (n, k) => `<div style="display:flex;justify-content:space-between;gap:8px;${m.sieger === n ? 'color:var(--text);font-weight:600' : 'color:var(--muted)'}${n === ich ? ';color:var(--accent)' : ''}"><span>${esc(n)}</span><span>${m.stand ? m.stand[k] : ''}</span></div>`;
-    return `<div style="padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:14px">${z(m.a, 0)}${z(m.b, 1)}</div>`;
-  }).join('')}</div>`).join('');
-  $modal.innerHTML = `<div class="card box" style="width:min(1300px,96vw)"><div class="lab">${esc(t.name)} · Turnierbaum</div><div style="display:flex;gap:16px;overflow:auto;max-height:70vh">${spalten}</div><button type="button" class="knopf klein" id="tb-zu">Schließen</button></div>`;
-  $modal.hidden = false;
-  document.getElementById('tb-zu').onclick = () => { $modal.hidden = true; };
-}
-
 function karriereEinstellungen(k) {
   const c = { stufe: k.stufe, niveau: k.niveau, name: k.name, spitzname: k.spitzname, walkon: k.walkon };
   const zeichnen = () => {

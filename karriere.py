@@ -96,6 +96,22 @@ def rundennamen(feld):
     return [f"Runde {i + 1}" for i in range(n - len(hinten))] + hinten
 
 
+# ------------------------------------------------------------ Turnier-Designs (TV-Look je Turnier)
+def design(art, tid=None):
+    tid = tid or ""
+    if art in ("pl", "plo"):
+        return "pl"
+    if art == "wm":
+        return "wm"
+    if art == "qs":
+        return "qs"
+    if art in ("pc", "ct"):
+        return "pc"
+    if art == "et":
+        return "et"
+    return {"wmp": "mp", "uko": "uko", "wgp": "wgp", "gs": "gs", "pcf": "pcf"}.get(tid)
+
+
 # ------------------------------------------------------------ Speichern
 def laden():
     try:
@@ -813,7 +829,7 @@ def uebersicht(k):
                 reihe, st = _gruppen_tabelle(g)
                 gruppen.append(dict(name=g["name"], tabelle=[dict(name=n, siege=st[n][0], legs=st[n][1]) for n in reihe],
                                     spiele=g["spiele"]))
-        turnier = dict(name=t["name"], art=t["art"], fertig=t["fertig"], raus=t["raus"], sieger=t["sieger"],
+        turnier = dict(name=t["name"], art=t["art"], id=t.get("id"), design=design(t["art"], t.get("id")), fertig=t["fertig"], raus=t["raus"], sieger=t["sieger"],
                        mensch=t["mensch"], runde=("Gruppenphase" if t.get("gruppen") and not t["runden"]
                                                   else namen[min(t["runde"], len(namen) - 1)]),
                        runden=[[dict(a=m["a"], b=m["b"], sieger=m["sieger"], stand=m["stand"]) for m in r]

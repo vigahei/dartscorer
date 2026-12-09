@@ -104,6 +104,31 @@ function themaAnwenden() {
     else if (Z.liga_match || b === 'liga' || b === 'liga_setup') t = 'lila';
   }
   if (document.documentElement.dataset.thema !== t) document.documentElement.dataset.thema = t;
+  // Turnier-Design (WM, Pairs-WM, Karriere-Turniere) nur auf dem TV, das Handy bleibt bei seiner Fernbedienung
+  const d = !REMOTE && Z.design && TURNIERE[Z.design] ? Z.design : '';
+  if ((document.documentElement.dataset.turnier || '') !== d) {
+    if (d) document.documentElement.dataset.turnier = d; else delete document.documentElement.dataset.turnier;
+  }
+}
+// Titel und Kopf-Stil der Turnier-Designs
+const TURNIERE = {
+  pl: ['Premier League', 'band'], wm: ['Weltmeisterschaft', 'zwei'], mp: ['World Matchplay', 'balken'], qs: ['Q-School', 'block'],
+  pw: ['World Cup of Darts', 'zwei'], pc: ['Players Championship', 'balken'], et: ['European Tour', 'band'], uko: ['UK Open', 'block'],
+  wgp: ['World Grand Prix', 'zwei'], gs: ['Grand Slam', 'band'], pcf: ['Players Championship Finals', 'balken'],
+};
+function turnierMarke(sub, d = Z && Z.design) {
+  const t = TURNIERE[d];
+  if (!t || REMOTE) return '';
+  const [titel, stil] = t;
+  return ['band', 'block'].includes(stil)
+    ? `<div class="t-marke tm-${stil}"><div class="t-titel">${esc(titel)}</div><span class="t-sub">${esc(sub || '')}</span></div>`
+    : `<div class="t-marke tm-${stil}"><div><div class="t-titel">${esc(titel)}</div><span class="t-sub">${esc(sub || '')}</span></div></div>`;
+}
+function turnierSub() {
+  if (Z.wm_match) return 'Darts-WM · ' + Z.wm_match.rundenname;
+  if (Z.pairs_match) return 'Pairs-WM · ' + Z.pairs_match.rundenname + ' · ' + Z.pairs_match.art;
+  if (Z.karriere_match) return Z.karriere_match.titel.replace(/^Premier League · /, '');
+  return '';
 }
 
 let letzteTvStat = null, letzterStatwert = null, statwertBis = 0;
@@ -114,8 +139,8 @@ function tvStatZeigen(t) {
   const zeilen = t.zeilen.map((r) => {
     const a = wert(r.roh[0]), b = wert(r.roh[1]), sum = a + b, pa = sum ? Math.round(100 * a / sum) : 0, pb = sum ? 100 - pa : 0;
     return `<div class="tvs-z"><div class="tvs-w" style="text-align:right;color:${a > b ? 'var(--accent)' : 'var(--text)'}">${esc(r.werte[0])}</div>
-      <div class="tvs-bar l"><i style="width:${pa}%;background:${a >= b ? 'var(--accent)' : '#3B5A48'}"></i></div><div class="tvs-lab">${esc(r.label)}</div>
-      <div class="tvs-bar"><i style="width:${pb}%;background:${b >= a ? 'var(--amber)' : '#6B5320'}"></i></div><div class="tvs-w" style="color:${b > a ? 'var(--amber)' : 'var(--text)'}">${esc(r.werte[1])}</div></div>`;
+      <div class="tvs-bar l"><i style="width:${pa}%;background:${a >= b ? 'var(--accent)' : 'var(--t-verl, #3B5A48)'}"></i></div><div class="tvs-lab">${esc(r.label)}</div>
+      <div class="tvs-bar"><i style="width:${pb}%;background:${b >= a ? 'var(--amber)' : 'var(--t-verl, #6B5320)'}"></i></div><div class="tvs-w" style="color:${b > a ? 'var(--amber)' : 'var(--text)'}">${esc(r.werte[1])}</div></div>`;
   }).join('');
   let el = document.getElementById('tvstat');
   if (!el) { el = document.createElement('div'); el.id = 'tvstat'; document.body.appendChild(el); }
@@ -150,7 +175,7 @@ setInterval(laden, 300);
 laden();
 
 function skalieren() {
-  document.querySelectorAll('.sb, .buehne2').forEach((b) => {
+  document.querySelectorAll('.sb, .buehne2, #tafel .tf').forEach((b) => {
     const s = Math.min(innerWidth / 1600, innerHeight / 900);
     b.style.transform = `translate(${(innerWidth - 1600 * s) / 2}px, ${(innerHeight - 900 * s) / 2}px) scale(${s})`;
   });
@@ -201,6 +226,8 @@ function rendern() {
   else if (b === 'karriere') { if ($modal.hidden) karriereRendern(); }
   else if (b === 'online') { if (gezeigt !== 'online') onlineLobbyStart(); if (Z.online || gezeigt !== 'online') onlineLobbyRendern(); }
   else if (b === 'kameras') { kamerasRendern(gezeigt !== 'kameras'); }
+  else if (b === 'spielstaende') { if ($modal.hidden) spielstaendeRendern(); }
+  if (b !== 'karriere' || REMOTE) tafelZu();
   if (b !== 'spiel' || REMOTE) { const pe = document.getElementById('pause'); if (pe) pe.remove(); }
   if (b !== gezeigt && !BEWEGUNG_AUS) {
     $app.classList.remove('wechsel'); void $app.offsetWidth; $app.classList.add('wechsel');
@@ -265,6 +292,8 @@ function setupRendern() {
       <div class="sp-zeile2" style="color:var(--muted);font-size:13px">${p.bot_avg !== p.orig_avg ? `Originalstärke Ø ${p.orig_avg} · ` : ''}Walk-on, MC-Vorstellung und Spielstil kommen automatisch mit.</div>
     </div>`;
   const team = x01 && s.team;
+  const vergeben = new Set(s.spieler.map((p) => (p.name || '').trim().toLowerCase()));
+  const freieProfile = profilListe.map((p) => p.name).filter((n) => n && !vergeben.has(n.toLowerCase()));
   const teamKopf = (i) => team && (i === 0 || i === 2) ? `<div class="team-kopf"><span class="lab" style="color:${i ? 'var(--amber)' : 'var(--accent)'}">Team ${i / 2 + 1}</span><input type="text" data-teamname="${i / 2}" value="${esc((s.teamnamen || [])[i / 2] || '')}" placeholder="Teamname (optional)" maxlength="22" autocomplete="off"></div>` : '';
   const spielerHtml = s.spieler.map((p, i) => teamKopf(i) + (p.profi ? profiKarte(p, i) : `
     <div class="sp-karte">
@@ -274,6 +303,7 @@ function setupRendern() {
       <label>LAND${landKnopf(p, i)}</label>
       <button type="button" class="x" data-weg="${i}" aria-label="Spieler ${i + 1} entfernen">✕</button>
       <div class="sp-zeile2">
+        ${!p.bot && !(p.name || '').trim() && freieProfile.length ? `<div class="sp-profile"><span class="lab">Gespeicherte Spieler</span><div class="chips">${freieProfile.slice(0, 12).map((n) => `<button type="button" class="chip" data-profilwahl="${i}" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>` : ''}
         ${p.bot ? `<label>STÄRKE<select data-level="${i}" class="auswahl">${LEVEL.slice(1).map((l, k) => `<option value="${k + 1}" ${p.bot === k + 1 ? 'selected' : ''}>Level ${k + 1} · Ø ${l[1]} · ${l[0]}</option>`).join('')}</select></label>` : ''}
         ${x01 ? `<label>STARTPUNKTE<span class="hc">${(p.start || s.start) < s.start ? `<b class="hc-tag">HANDICAP −${s.start - (p.start || s.start)}</b>` : ''}<button type="button" data-hc="${i}" data-d="-50" aria-label="weniger Startpunkte">−</button><span class="num">${p.start || s.start}</span><button type="button" data-hc="${i}" data-d="50" aria-label="mehr Startpunkte">+</button></span></label>
         <label>REIN<span class="chips eng">${io.map(([w, t]) => chip('inn' + i, w, p.inn, t)).join('')}</span></label>
@@ -356,6 +386,7 @@ function setupRendern() {
   if (!document.getElementById('profilnamen')) { const dl = document.createElement('datalist'); dl.id = 'profilnamen'; document.body.appendChild(dl); }
   document.getElementById('profilnamen').innerHTML = profilListe.map((p) => `<option value="${esc(p.name)}">`).join('');
   $app.querySelectorAll('[data-name]').forEach((el) => el.addEventListener('change', () => { const p = s.spieler[+el.dataset.name]; if (!p.bot && profilUebernehmen(p)) setupRendern(); }));
+  $app.querySelectorAll('[data-profilwahl]').forEach((el) => el.onclick = () => { const p = s.spieler[+el.dataset.profilwahl]; p.name = el.dataset.n; profilUebernehmen(p); setupRendern(); });
   $app.querySelectorAll('[data-landwahl]').forEach((el) => el.onclick = () => landWaehlen(s.spieler[+el.dataset.landwahl], setupRendern));
   $app.querySelectorAll('[data-level]').forEach((el) => el.onchange = () => { s.spieler[+el.dataset.level].bot = +el.value; });
   $app.querySelectorAll('[data-walk]').forEach((el) => el.onclick = () => pickerOeffnen(setup.spieler[+el.dataset.walk], setupRendern));
@@ -857,7 +888,8 @@ function tvRendern() {
   if (Z.spiel.modus && Z.spiel.modus !== 'x01') return modusRendern();
   const g = Z.spiel, n = g.spieler.length, sets = g.einheit === 'sets';
   const zeilenH = n <= 2 ? 172 : Math.max(70, Math.floor(400 / n) - 10);
-  const nmGr = Math.min(80, Math.round(zeilenH * 0.47)), rsGr = Math.min(156, Math.round(zeilenH * 0.9)), zGr = Math.min(64, Math.round(zeilenH * 0.38));
+  const kreis = !REMOTE && (Z.design === 'pc' || Z.design === 'pcf');
+  const nmGr = Math.min(80, Math.round(zeilenH * 0.47)), rsGr = Math.min(156, Math.round(zeilenH * (kreis ? 0.5 : 0.9))), zGr = Math.min(64, Math.round(zeilenH * 0.38));
   const dots = (gew, ziel) => ziel && ziel <= 9 && zeilenH > 100 ? `<div class="dots">${Array.from({ length: ziel }, (_, k) => `<i class="${k < gew ? 'an' : ''}"></i>`).join('')}</div>` : '';
   const spalten = `56px minmax(0,1fr) ${sets ? '150px ' : ''}190px 330px`;
   const neuAufbau = gezeigt !== 'spiel' && !BEWEGUNG_AUS;
@@ -894,10 +926,11 @@ function tvRendern() {
   const einbl = Z.einblendung && Date.now() < einblBis && !(g.spieler[g.dran] && g.spieler[g.dran].neun_spannung) ? `<div class="einbl"><div><span>CALLER</span>${esc(Z.einblendung.text)}</div></div>` : '';
   const vs = n === 2 ? `<div class="sb-vs">${flagge(g.spieler[0].land, 30, 20)}<span>${esc(g.spieler[0].name)}</span><span class="vs">vs</span><span style="color:#C9D3CE">${esc(g.spieler[1].name)}</span>${flagge(g.spieler[1].land, 30, 20)}</div>` : '<div></div>';
   const spannung = g.spieler[g.dran] && g.spieler[g.dran].neun_spannung && !g.bust;
+  const marke = turnierMarke(turnierSub());
   const neunBox = spannung ? `<div class="neun-box"><div class="neun-t">NEUN-DARTER MÖGLICH</div>${g.checkout ? `<div class="reihe" style="gap:10px">${g.checkout.map((d) => `<span class="neun-d">${esc(d)}</span>`).join('')}</div>` : ''}</div>` : '';
   $app.innerHTML = `<div class="buehne-rahmen"><div class="sb${spannung ? ' neun-spannung' : ''}">${neunBox}
-    <div class="sb-kopf"><div style="display:flex;align-items:center;gap:12px">${LOGO}<div class="num" style="font-weight:800;font-size:24px;letter-spacing:4px">DART SCORER</div></div>${vs}
-      <div style="display:flex;justify-content:flex-end;gap:10px">${Z.pairs_match ? '' : `<div class="pill" style="font-size:14px">${esc(g.format)}</div>`}${Z.wm_match ? `<div class="pill" style="font-size:14px;border-color:var(--amber);color:var(--amber)">🏆 WM · ${esc(Z.wm_match.rundenname)}</div>` : ''}${Z.pairs_match ? `<div class="pill" style="font-size:14px;border-color:var(--amber);color:var(--amber);white-space:nowrap">PAIRS-WM · ${esc(Z.pairs_match.rundenname)} · ${esc(Z.pairs_match.art)} · ${esc(g.format.replace(/^\d+ · /, ''))}</div>` : ''}${Z.liga_match ? `<div class="pill" style="font-size:14px;border-color:#B98CFF;color:#B98CFF">LIGA · ${esc(Z.liga_match.titel)}</div>` : ''}${Z.karriere_match ? `<div class="pill" style="font-size:14px;border-color:${Z.karriere_match.art === 'pl' || Z.karriere_match.art === 'plo' ? '#B98CFF' : 'var(--accent)'};color:${Z.karriere_match.art === 'pl' || Z.karriere_match.art === 'plo' ? '#B98CFF' : 'var(--accent)'}">KARRIERE · ${esc(Z.karriere_match.titel)}</div>` : ''}<div class="pill stark" style="font-size:14px">${sets ? 'Set ' + g.set_nr + ' · ' : ''}Leg ${g.leg_nr}</div><button type="button" class="knopf klein" id="sb-pause" style="min-height:36px;padding:0 14px;font-size:14px" aria-label="Pause">❚❚</button><button type="button" class="knopf klein" id="sb-menue" style="min-height:36px;padding:0 14px;font-size:14px">Menü</button></div></div>
+    <div class="sb-kopf">${marke || `<div style="display:flex;align-items:center;gap:12px">${LOGO}<div class="num" style="font-weight:800;font-size:24px;letter-spacing:4px">DART SCORER</div></div>`}${vs}
+      <div style="display:flex;justify-content:flex-end;gap:10px">${Z.pairs_match && !marke ? '' : `<div class="pill" style="font-size:14px;white-space:nowrap">${esc(g.format)}</div>`}${marke ? '' : `${Z.wm_match ? `<div class="pill" style="font-size:14px;border-color:var(--amber);color:var(--amber)">🏆 WM · ${esc(Z.wm_match.rundenname)}</div>` : ''}${Z.pairs_match ? `<div class="pill" style="font-size:14px;border-color:var(--amber);color:var(--amber);white-space:nowrap">PAIRS-WM · ${esc(Z.pairs_match.rundenname)} · ${esc(Z.pairs_match.art)} · ${esc(g.format.replace(/^\d+ · /, ''))}</div>` : ''}${Z.liga_match ? `<div class="pill" style="font-size:14px;border-color:#B98CFF;color:#B98CFF">LIGA · ${esc(Z.liga_match.titel)}</div>` : ''}${Z.karriere_match ? `<div class="pill" style="font-size:14px;border-color:${Z.karriere_match.art === 'pl' || Z.karriere_match.art === 'plo' ? '#B98CFF' : 'var(--accent)'};color:${Z.karriere_match.art === 'pl' || Z.karriere_match.art === 'plo' ? '#B98CFF' : 'var(--accent)'}">KARRIERE · ${esc(Z.karriere_match.titel)}</div>` : ''}`}<div class="pill stark" style="font-size:14px;white-space:nowrap">${sets ? 'Set ' + g.set_nr + ' · ' : ''}Leg ${g.leg_nr}</div><button type="button" class="knopf klein" id="sb-pause" style="min-height:36px;padding:0 14px;font-size:14px" aria-label="Pause">❚❚</button><button type="button" class="knopf klein" id="sb-menue" style="min-height:36px;padding:0 14px;font-size:14px">Menü</button></div></div>
     <div class="tabkopf" style="grid-template-columns:${spalten};margin-bottom:-8px"><div></div><div class="lab links">Spieler</div>${sets ? '<div class="lab">Sets</div>' : ''}<div class="lab">Legs</div><div class="lab">Rest</div></div>
     <div style="display:flex;flex-direction:column;gap:10px">${zeilen}</div>
     ${banner}
@@ -1400,7 +1433,7 @@ function wmRendern() {
   const neueAuslosung = w.auslosung_id && w.auslosung_id !== letzteAuslosung;
   letzteAuslosung = w.auslosung_id;
   $app.innerHTML = `<div class="buehne-rahmen"><div class="sb" style="gap:14px">
-    <div class="sb-kopf"><div style="display:flex;align-items:center;gap:12px">${LOGO}<div class="num" style="font-weight:800;font-size:24px;letter-spacing:4px">DART SCORER</div><div style="width:1px;height:24px;background:var(--line)"></div><div class="num" style="font-weight:700;font-size:24px;letter-spacing:3px;color:var(--amber)">DARTS-WM</div></div><div></div>
+    <div class="sb-kopf">${turnierMarke('Darts-WM · Turnierbaum') || `<div style="display:flex;align-items:center;gap:12px">${LOGO}<div class="num" style="font-weight:800;font-size:24px;letter-spacing:4px">DART SCORER</div><div style="width:1px;height:24px;background:var(--line)"></div><div class="num" style="font-weight:700;font-size:24px;letter-spacing:3px;color:var(--amber)">DARTS-WM</div></div>`}<div></div>
       <div style="display:flex;justify-content:flex-end;gap:10px"><div class="pill" style="font-size:14px">${{ kurz: 'Kurz', mittel: 'Mittel', original: 'Original' }[w.format]} · ${w.staerke === 'original' ? 'Original-Stärke' : 'Angepasst'}</div><div class="pill stark" style="font-size:14px">${w.fertig ? 'Beendet' : esc(w.rundenname)}</div>
       ${w.neu_auslosen ? '<button type="button" class="knopf klein" id="wm-los2">🎲 Neu auslosen</button>' : ''}<button type="button" class="knopf klein" id="wm-menue">Menü</button></div></div>
     <div class="wmbaum${R === 6 ? ' g64' : ''}${neueAuslosung && gezeigt === 'wm' ? ' auslosung' : ''}">${links}${finale}${rechts}</div>
@@ -1417,7 +1450,8 @@ function wmRendern() {
   b('wm-menue', () => {
     $modal.innerHTML = `<div class="card box"><div class="lab">Darts-WM</div>
       <button type="button" class="knopf" id="m1">Zum Hauptmenü (WM bleibt gespeichert)</button>
-      <button type="button" class="knopf" id="m2">Neue WM anlegen</button>
+      <button type="button" class="knopf" id="m2">Neue WM anlegen (diese bleibt gespeichert)</button>
+      <button type="button" class="knopf" id="m5">Alle WM-Spielstände</button>
       <button type="button" class="knopf" id="m3" style="color:#FF8A80">Diese WM löschen</button>
       <button type="button" class="knopf klein" id="m4">Abbrechen</button></div>`;
     $modal.hidden = false;
@@ -1425,6 +1459,7 @@ function wmRendern() {
     document.getElementById('m2').onclick = () => { $modal.hidden = true; aktion('wm_setup'); };
     document.getElementById('m3').onclick = () => { if (confirm('WM wirklich löschen? Der Spielstand geht verloren.')) { $modal.hidden = true; aktion('wm_loeschen'); } };
     document.getElementById('m4').onclick = () => { $modal.hidden = true; };
+    document.getElementById('m5').onclick = () => { $modal.hidden = true; aktion('spielstaende', { art: 'wm' }); };
   });
 }
 function wmRemoteRendern() {

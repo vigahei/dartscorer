@@ -25,6 +25,12 @@ def _zip_bauen(mit_sounds):
             p = os.path.join(HIER, n)
             if os.path.isfile(p):
                 z.write(p, n)
+        try:
+            import spielstaende
+            for p, n in spielstaende.dateien():
+                z.write(p, n)
+        except Exception as e:
+            print("Spielstaende nicht gesichert:", e)
         if mit_sounds:
             for o in NAMEN_ORDNER:
                 for p in glob.glob(os.path.join(HIER, o, "*.mp3")):
@@ -72,7 +78,9 @@ def _einspielen(daten):
     with zipfile.ZipFile(io.BytesIO(daten)) as z:
         for info in z.infolist():
             name = info.filename.replace("\\", "/")
-            ok = name in erlaubt or any(name.startswith(o + "/") and name.endswith(".mp3") and "/.." not in name
+            teile = name.split("/")
+            ok = name in erlaubt or (len(teile) == 3 and teile[0] == "spielstaende" and teile[1] in ("wm", "karriere")
+                                     and teile[2].endswith(".json") and ".." not in name) or any(name.startswith(o + "/") and name.endswith(".mp3") and "/.." not in name
                                          and name.count("/") == o.count("/") + 1 for o in NAMEN_ORDNER)
             if not ok:
                 continue
