@@ -1137,6 +1137,37 @@ class App:
                 self._nach_aenderung(vorher)
                 self._geaendert()
 
+    def ereignis_rausgefallen(self, bilddatei, pos):
+        """Ein schon gezaehlter Dart ist aus dem Board gefallen: zaehlt 0 (wie im echten Spiel)."""
+        with self.lock:
+            m = self.match
+            fertig = bool(m and m.aufnahme_fertig())
+        if fertig:
+            self.ereignis_gezogen()     # Aufnahme war schon vorbei: das war Ziehen, kein Rausfallen
+            return
+        with self.lock:
+            m = self.match
+            if self.bildschirm != "spiel" or not m or not m.aufnahme or not self._mein_zug():
+                return
+            treffer_i = None
+            for i, d in enumerate(m.aufnahme):
+                if (bilddatei and d.get("bild") == bilddatei) or \
+                        (not bilddatei and d.get("pos") and abs(d["pos"][0] - pos[0]) < 1 and abs(d["pos"][1] - pos[1]) < 1):
+                    treffer_i = i
+            if treffer_i is None or m.aufnahme[treffer_i].get("label") == "0":
+                return
+            vorher = m.aufnahme_fertig()
+            null = dart("0")
+            if self.online:
+                self.online.zug(dict(typ="ersetzen", index=treffer_i, wert="0"))
+            if m.ersetzen(treffer_i, null):
+                print(f"Dart {treffer_i + 1} der Aufnahme zaehlt 0 (rausgefallen)")
+                if m.ergebnis["gewonnen"]:
+                    self._abschliessen()
+                else:
+                    self._nach_aenderung(vorher)
+                self._geaendert()
+
     def ereignis_gezogen(self):
         with self.lock:
             m = self.match
@@ -1840,6 +1871,8 @@ def kamera_schleife(app, indizes=None):
             elif ereignis[0] == "gezogen":
                 print("Darts gezogen")
                 app.ereignis_gezogen()
+            elif ereignis[0] == "rausgefallen":
+                app.ereignis_rausgefallen(ereignis[1], ereignis[2])
             elif ereignis[0] == "unklar":
                 print("Unklar (Hand vor dem Board?)")
         time.sleep(1 / 20)

@@ -919,6 +919,21 @@ class MehrkameraSystem:
                     return None
             else:
                 self._weg_seit = None
+            if (all(weg) or leer) and len(self.darts) < 3 and \
+                    all(time.time() - d.get("zeit", 0) < 6 for d in self.darts):
+                # Alle Darts dieser Aufnahme sind kurz nach dem Einschlag wieder weg, ohne dass jemand am
+                # Board war: rausgefallen (Ziehen dauert laenger, und dabei steht man vor dem Board)
+                if not getattr(self, "_alleweg_seit", None):
+                    self._alleweg_seit = time.time()
+                if self._jemand_davor(bilder):
+                    self._alleweg_seit = None
+                elif time.time() - self._alleweg_seit < 1.5:
+                    self.letzter_check = time.time() - 2.7
+                    return None
+                elif all(self._sieht_aus_wie_vorher(d, bilder) for d in self.darts):
+                    self._alleweg_seit = None
+                    return self._rausgefallen(list(range(len(self.darts))), bilder)
+            self._alleweg_seit = None
             if all(weg) or leer:
                 self._weg_seit = None
                 for i, b in bilder.items():
@@ -929,7 +944,33 @@ class MehrkameraSystem:
                 self._nachkalibrieren(bilder)
                 return ("gezogen",)
             if any(weg):
-                return None             # es wird gerade gezogen: keine neuen Darts zaehlen
+                # Ein Teil der Darts fehlt. Meist wird gerade gezogen (dann steht jemand vor dem Board).
+                # Steht niemand davor und bleibt es 1,5 s so, ist der Dart rausgefallen: als 0 melden und
+                # weiter erkennen (sonst wuerden die restlichen Darts der Aufnahme nicht mehr gezaehlt).
+                welche = tuple(j for j, w in enumerate(weg) if w)
+                # Nur waehrend die Aufnahme laeuft und kurz nach dem Einschlag (beim Ziehen stecken 3 Darts
+                # oder der Einschlag ist laenger her)
+                kann_fallen = len(self.darts) < 3 and all(time.time() - self.darts[j].get("zeit", 0) < 20 for j in welche)
+                if not kann_fallen:
+                    self._teilweg = None
+                    return None             # es wird gerade gezogen: keine neuen Darts zaehlen
+                if getattr(self, "_teilweg", None) != welche:
+                    self._teilweg, self._teilweg_seit = welche, time.time()
+                if self._jemand_davor(bilder) or time.time() - self._teilweg_seit < 1.5:
+                    self.letzter_check = time.time() - 2.7   # in 0,3 s nochmal pruefen
+                    return None
+                self._teilweg = None
+                gefallen = [j for j in welche if self._sieht_aus_wie_vorher(self.darts[j], bilder)]
+                for j in welche:
+                    if j not in gefallen:
+                        # Nicht rausgefallen, nur verdeckt (z. B. ein neuer Dart davor): steckt weiter
+                        for i, info in self.darts[j]["kams"].items():
+                            if i in bilder:
+                                info["nach"] = bilder[i].copy()
+                if not gefallen:
+                    return self._neue_darts(bilder)
+                return self._rausgefallen(gefallen, bilder)
+            self._teilweg = None
             if len(self.darts) >= 3:
                 return None             # Aufnahme voll: auf das Ziehen warten
         return self._neue_darts(bilder)
@@ -1035,8 +1076,8 @@ class MehrkameraSystem:
                              daemon=True).start()
             threading.Thread(target=self._rohbilder, args=(datei, roh_vorher, dict(bilder), punkt.copy(), n),
                              daemon=True).start()
-            neue.append(dict(punkt=tuple(punkt), n=n, datei=datei, kams={
-                i: dict(nach=bilder[i].copy(), maske=cv2.dilate(k["maske"], np.ones((5, 5), np.uint8)))
+            neue.append(dict(punkt=tuple(punkt), n=n, datei=datei, zeit=time.time(), kams={
+                i: dict(nach=bilder[i].copy(), vor=roh_vorher[i][0].copy(), maske=cv2.dilate(k["maske"], np.ones((5, 5), np.uint8)))
                 for i, k in kandidaten.items()}, kandidaten=kandidaten))
         if len(neue) > 1:
             neue = self._nach_einschlag_ordnen(neue)
@@ -1319,6 +1360,33 @@ class MehrkameraSystem:
             if anders > 0.3 * flaeche:
                 stimmen += 1
         return gesamt > 0 and stimmen * 2 >= gesamt + (1 if gesamt > 1 else 0)
+
+    def _rausgefallen(self, indizes, bilder):
+        gefallen = [self.darts[j] for j in indizes]
+        self.darts = [d for j, d in enumerate(self.darts) if j not in indizes]
+        for d in gefallen:
+            # Nur dort, wo der Dart steckte, das Vergleichsbild erneuern (ein gerade neu geworfener Dart soll
+            # ja weiterhin als neu erkannt werden)
+            for i, k in d.get("kams", {}).items():
+                if i in bilder:
+                    m = cv2.dilate(k["maske"], np.ones((15, 15), np.uint8)) > 0
+                    self.erk[i].ref[m] = bilder[i][m]
+            print(f"Dart rausgefallen ({d['punkt'][0]:.0f}, {d['punkt'][1]:.0f}) mm – zaehlt 0")
+            self.warteschlange.append(("rausgefallen", d.get("datei"), tuple(d["punkt"])))
+        return self.warteschlange.pop(0)
+
+    def _sieht_aus_wie_vorher(self, dart, bilder):
+        """Ist an der Stelle des Darts wieder das Bild von vor seinem Einschlag zu sehen (= Dart ist weg)?"""
+        stimmen, gesamt = 0, 0
+        for i, info in dart["kams"].items():
+            if i not in bilder or info.get("vor") is None:
+                continue
+            e = self.erk[i]
+            flaeche = max(1, int(info["maske"].sum()))
+            gesamt += 1
+            if int(e.diff(info["vor"], bilder[i], maske=info["maske"]).sum()) < 0.25 * flaeche:
+                stimmen += 1
+        return gesamt > 0 and stimmen * 2 > gesamt
 
     def _leer_merken(self, i, b):
         """Das Bild vom leeren Board nur erneuern, wenn das Board auch wirklich leer aussieht (nur Licht
