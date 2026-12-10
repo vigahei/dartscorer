@@ -4,6 +4,7 @@ Jeder spielt an seinem eigenen Board mit eigenen Kameras. Uebertragen werden nur
 (Dart, Korrektur, Darts gezogen, Ausbullen), keine Bilder. Beide Rechner rechnen denselben
 Spielstand nach, deshalb reicht ein oeffentlicher MQTT-Broker als Briefkasten, ohne Konto.
 Jeder Zug hat eine laufende Nummer; fehlt einer, wird der komplette Verlauf neu geschickt."""
+import hashlib
 import json
 import os
 import random
@@ -127,7 +128,11 @@ class Duell:
         while not self._weg:
             time.sleep(3)
             if self.client and self.gegner:
-                self.senden("ping", n=len(self.log))
+                with self.lock:
+                    self.senden("ping", n=len(self.log), h=self._pruefsumme())
+
+    def _pruefsumme(self):
+        return hashlib.md5(json.dumps(self.log, sort_keys=True).encode()).hexdigest()[:10]
 
     def verbunden(self):
         return self.gegner is not None and time.time() - self.kontakt < 9
@@ -170,10 +175,13 @@ class Duell:
                 elif n > erwartet:
                     self.senden("sync?", n=len(self.log))
             elif typ == "sync?":
-                if self.cfg and len(self.log) > int(d.get("n", 0)):
-                    self.senden("sync", cfg=self.cfg, log=self.log)
+                if self.cfg and (len(self.log) > int(d.get("n", 0)) or (d.get("zwang") and self.rolle == "host")):
+                    self.senden("sync", cfg=self.cfg, log=self.log, zwang=bool(d.get("zwang")))
             elif typ == "sync":
-                if d.get("cfg") and (self.cfg is None or len(d.get("log", [])) > len(self.log) + len(self.eingang)):
+                zwang = d.get("zwang") and d.get("rolle") == "host"
+                if d.get("cfg") and (self.cfg is None or zwang or len(d.get("log", [])) > len(self.log) + len(self.eingang)):
+                    if zwang:
+                        print("Online: Spielstand vom Gastgeber uebernommen (beide hatten gleichzeitig etwas eingetragen)")
                     self.cfg = d["cfg"]
                     self.status = "spiel"
                     self.eingang = []
@@ -183,6 +191,11 @@ class Duell:
                 self.senden("pong", t0=d.get("t"))
                 if self.cfg and int(d.get("n", 0)) > len(self.log) + len(self.eingang):
                     self.senden("sync?", n=len(self.log))
+                elif self.cfg and self.rolle == "gast" and not self.eingang and d.get("h") and \
+                        int(d.get("n", 0)) == len(self.log) and d["h"] != self._pruefsumme():
+                    # Gleich viele Zuege, aber verschiedene: beide haben gleichzeitig etwas eingetragen.
+                    # Der Stand des Gastgebers gilt, sonst laufen die Spielstaende auseinander.
+                    self.senden("sync?", n=-1, zwang=True)
             elif typ == "pong":
                 if d.get("t0"):
                     self.rtt = max(0.0, time.time() - float(d["t0"]))

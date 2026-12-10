@@ -173,10 +173,11 @@ def empfehlung(name, rest, darts, out="double"):
         k -= 1
         if r == 0 and doppel:
             break
-    if r != 0:
+    komplett = r == 0
+    if not komplett:
         weg = weg[:1]           # kein glatter Weg (z. B. erst Rest stellen): nur das naechste Ziel zeigen
     chance = t["P"][darts][rest]
     std = checkout(rest, darts, out)
     standard = _chance_mit(t, rest, darts, std[0]) if std else None
     return dict(weg=weg, chance=round(100 * chance), standard=round(100 * standard) if standard is not None else None,
-                gleich=bool(std) and std[0] == weg[0])
+                gleich=bool(std) and std[0] == weg[0], komplett=komplett)

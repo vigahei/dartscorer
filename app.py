@@ -150,7 +150,11 @@ class App:
                      design=self._design(), slots=self._slots_info())
             if self.match:
                 z["spiel"] = self.match.zustand()
-                z["spiel"]["checkout_persoenlich"] = self._checkout_persoenlich()
+                cp = self._checkout_persoenlich()
+                if cp and cp.get("komplett") and z["spiel"].get("checkout"):
+                    # Checkout-Weg, der zur echten Streuung des Spielers passt, statt des Standardwegs
+                    z["spiel"]["checkout"] = cp["weg"]
+                    z["spiel"]["checkout_grund"] = None
                 if self.bildschirm == "ende":
                     z["statistik"] = self.match.statistik()
             return z
