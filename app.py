@@ -606,7 +606,7 @@ class App:
         for i in sorted(s.kameras):
             e = s.kalib["kameras"].get(str(i), {})
             aus.append(dict(index=i, status=s.status.get(i, ""), vorne=e.get("vorne"), aus=bool(e.get("aus")),
-                            aktiv=i in s.erk, bild=s.kameras[i].bild() is not None))
+                            aktiv=i in s.erk, bild=s.kameras[i].hat_bild()))
         return aus
 
     def _spielstand_speichern(self):

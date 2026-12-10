@@ -315,8 +315,14 @@ class Kamera:
             if self.cap is None:
                 self.cap = self._oeffnen()
                 if self.cap is None:
-                    time.sleep(2)
+                    self._fehlversuche = getattr(self, "_fehlversuche", 0) + 1
+                    if getattr(self, "darf_schlafen", False) and self._fehlversuche >= 3:
+                        self.schlaeft = True        # abgeschaltete Kamera gibt es gerade nicht: in Ruhe lassen
+                        self._fehlversuche = 0
+                        continue
+                    time.sleep(2 if self._fehlversuche < 5 else 15)    # nicht ewig alle 2 s probieren
                     continue
+                self._fehlversuche = 0
                 if self.versuch and sys.platform.startswith("win") and self._melden():
                     print(f"Kamera {self.index}: neuer Versuch ({'Media Foundation' if self.versuch % 2 else 'DirectShow'})")
             ok, f = self.cap.read()
@@ -340,6 +346,10 @@ class Kamera:
             self._gemeldet = time.time()
             return True
         return False
+
+    def hat_bild(self):
+        """Nur nachsehen, ohne eine schlafende Kamera zu wecken."""
+        return not self.schlaeft and self.frame is not None
 
     def bild(self):
         if self.schlaeft:                # z. B. Kameramenue will das Bild sehen: aufwachen
@@ -705,6 +715,7 @@ class MehrkameraSystem:
         for i, kam in self.kameras.items():
             if self.kalib["kameras"].get(str(i), {}).get("aus"):
                 kam.schlaeft = True
+                kam.darf_schlafen = True
         self.erk = {}
         self.status = {}
         self.darts = []             # erkannte Darts dieser Aufnahme
