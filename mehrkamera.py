@@ -393,6 +393,8 @@ class KameraErkenner:
         self.roi_hoch = hoch
         self.kb, self.kh = 320, int(320 * h / w)
         self.roi_klein = cv2.resize(hoch, (self.kb, self.kh), interpolation=cv2.INTER_NEAREST)
+        self.stich_klein = cv2.resize(self.roi, (self.kb, self.kh), interpolation=cv2.INTER_NEAREST) > 0
+        self.bew_maske = None
         flaeche_px = float(self.roi.sum())
         self.skala = flaeche_px / 250000.0            # Groessen relativ zum Board im Bild
         ys, xs = np.nonzero(hoch)
@@ -424,8 +426,16 @@ class KameraErkenner:
     def bewegung(self, bild):
         k = cv2.GaussianBlur(cv2.cvtColor(cv2.resize(bild, (self.kb, self.kh)), cv2.COLOR_BGR2GRAY), (3, 3), 0).astype(np.int16)
         if self.prev is not None:
-            n = int(((np.abs(k - self.prev) > 22) & (self.roi_klein > 0)).sum())
+            d = k - self.prev
+            # Licht, das insgesamt heller/dunkler wird (Fernseher, Lampe, Wolke), ist keine Bewegung
+            d -= np.int16(np.median(d[self.stich_klein]))
+            bewegt = (np.abs(d) > 22) & (self.roi_klein > 0)
+            n = int(bewegt.sum())
             self.ruhig = 0 if n > max(3, self.roi_klein.sum() * 0.0015) else self.ruhig + 1
+            if self.ruhig == 0:
+                if getattr(self, "bew_maske", None) is None or self.bew_maske.shape != bewegt.shape:
+                    self.bew_maske = np.zeros(bewegt.shape, np.uint16)
+                self.bew_maske += bewegt
         self.prev = k
         return self.ruhig
 
@@ -878,6 +888,8 @@ class MehrkameraSystem:
         if not alle_ruhig:
             if not getattr(self, "bewegt", False) or not getattr(self, "_bewegung_seit", None):
                 self._bewegung_seit = jetzt
+                for e in self.erk.values():
+                    e.bew_maske = None
             self.bewegt = True
             self.unklar = False
             return None
@@ -1028,7 +1040,7 @@ class MehrkameraSystem:
                 for i, k in kandidaten.items()}, kandidaten=kandidaten))
         if len(neue) > 1:
             neue = self._nach_einschlag_ordnen(neue)
-        self._zeiten_loggen(t_start, len(neue))
+        self._zeiten_loggen(t_start, len(neue), bilder)
         for i, b in bilder.items():
             self.erk[i].ref = b.copy()
         for d in neue:
@@ -1090,7 +1102,7 @@ class MehrkameraSystem:
             print("Reihenfolge der gleichzeitig erkannten Darts nach Einschlagzeit korrigiert")
         return [neue[p] for p in reihenfolge]
 
-    def _zeiten_loggen(self, t_start, anzahl):
+    def _zeiten_loggen(self, t_start, anzahl, bilder=None):
         """Wie lange hat es gedauert? (protokoll_kameras/zeiten.csv) Wartezeit = Bewegung bis Auswertung,
         unruhig_bis = wie lange vor der Auswertung sich jede Kamera zuletzt bewegt hat."""
         try:
@@ -1106,9 +1118,30 @@ class MehrkameraSystem:
                 f.write(f"{time.strftime('%H:%M:%S')};{anzahl};{len(self.darts)};"
                         f"{(t_start - seit) if seit else -1:.2f};{jetzt - t_start:.2f};" +
                         ";".join(f"{t_start - unruhig[i]:.2f}" if i in unruhig else "" for i in sorted(self.erk)) + "\n")
+            if bilder and seit and t_start - seit > 2.5:
+                self._bewegung_bild(bilder)
             self._bewegung_seit = None
-        except Exception:
-            pass
+        except Exception as ex:
+            print("Zeitprotokoll:", ex)
+
+    def _bewegung_bild(self, bilder):
+        """Hat es lange gedauert, bis alle Kameras ruhig waren: Bild sichern, wo sie Bewegung gesehen haben
+        (rot = oft bewegt). protokoll_kameras/bewegung/, die letzten 30 bleiben."""
+        ordner = os.path.join(HIER, "protokoll_kameras", "bewegung")
+        os.makedirs(ordner, exist_ok=True)
+        kacheln = []
+        for i in sorted(bilder):
+            e = self.erk[i]
+            k = cv2.resize(bilder[i], (e.kb, e.kh))
+            if e.bew_maske is not None:
+                stark = np.clip(e.bew_maske.astype(np.float32) * 40, 0, 255).astype(np.uint8)
+                k[stark > 0] = (0.4 * k[stark > 0] + 0.6 * np.array([0, 0, 255])).astype(np.uint8)
+                cv2.putText(k, f"Kamera {i}: {int(e.bew_maske.max())}x", (5, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
+                            (255, 255, 255), 1)
+            kacheln.append(k)
+        cv2.imwrite(os.path.join(ordner, time.strftime("%H%M%S") + ".jpg"), np.hstack(kacheln))
+        for alt in sorted(os.listdir(ordner))[:-30]:
+            os.remove(os.path.join(ordner, alt))
 
     def _beste_gruppe(self, kands):
         """Waehlt aus den Kandidaten aller Kameras die Kombination, die am besten zu einem Dart passt
