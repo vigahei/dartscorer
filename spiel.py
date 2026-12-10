@@ -142,8 +142,9 @@ class Match:
                              bot_avg=float(p["bot_avg"]) if p.get("bot_avg") else None,
                              spitzname=(p.get("spitzname") or "").strip(), land=p.get("land") or "",
                              start=int(p.get("start") or start), profil=p.get("profil"), form=p.get("form"),
-                             lieblingsdoppel=p.get("lieblingsdoppel"))
+                             lieblingsdoppel=p.get("lieblingsdoppel"), schatten=p.get("schatten"))
                         for i, p in enumerate(spieler)]
+        self.gespielte_legs = [[] for _ in spieler]   # pro Spieler die Aufnahmen jedes Legs (fuer das Schattenduell)
         self.start, self.fmt, self.einheit = int(start), fmt, einheit
         self.anzahl, self.lps = int(anzahl), int(legs_pro_set)
         # Tiebreak: None | "letzter" (nur im entscheidenden Satz) | "match" (in jedem Satz)
@@ -199,6 +200,7 @@ class Match:
         self._historie = []           # Aufnahmen dieses Legs (fuer Rueckgaengig ueber Aufnahmen hinaus)
         self.drin = [p["inn"] == "straight" for p in self.spieler]
         self.leg_visits = [[] for _ in range(n)]
+        self.leg_aufnahmen = [[] for _ in range(n)]
         self.leg_darts = [0] * n
         self.dran = starter
         self.beginner = starter
@@ -433,6 +435,8 @@ class Match:
             key = "%s:%s" % (d["seg"], d["ring"])
             st["heat"][key] = st["heat"].get(key, 0) + 1
         self.leg_visits[i].append(dict(punkte=e["punkte"], darts=nd, bust=e["bust"]))
+        if getattr(self, "leg_aufnahmen", None) is not None:
+            self.leg_aufnahmen[i].append([d["label"] for d in self.aufnahme])
         self.verlauf.append(dict(name=self.werfer_name(i), punkte=e["punkte"], bust=e["bust"]))
         self.verlauf = self.verlauf[-12:]
         self.leg_darts[i] += nd
@@ -488,6 +492,11 @@ class Match:
         return dict(sudden=sudden, entscheidend=self.einheit != "sets" or all(x == self.ziel(self.anzahl) - 1 for x in self.sets))
 
     def _leg_gewonnen(self, i, finish, weg):
+        if getattr(self, "leg_aufnahmen", None) is not None and getattr(self, "gespielte_legs", None) is not None:
+            for j, auf in enumerate(self.leg_aufnahmen):
+                if auf:
+                    self.gespielte_legs[j].append(dict(aufnahmen=[list(a) for a in auf], gecheckt=j == i,
+                                                       start=self.spieler[j]["start"]))
         self.serie = [0 if j == i else s + 1 for j, s in enumerate(self.serie)]
         self.legs[i] += 1
         self.legs_gesamt[i] += 1

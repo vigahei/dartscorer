@@ -32,6 +32,8 @@ import pairs
 import liga
 import modi
 import treffer
+import schatten
+import checkout_persoenlich
 import sicherung
 import karriere
 import spielstaende
@@ -148,9 +150,25 @@ class App:
                      design=self._design(), slots=self._slots_info())
             if self.match:
                 z["spiel"] = self.match.zustand()
+                z["spiel"]["checkout_persoenlich"] = self._checkout_persoenlich()
                 if self.bildschirm == "ende":
                     z["statistik"] = self.match.statistik()
             return z
+
+    def _checkout_persoenlich(self):
+        """Checkout-Weg und Chance nach der echten Streuung des Spielers am Zug (siehe checkout_persoenlich.py)."""
+        m = self.match
+        try:
+            if not _x01(m) or m.sieger is not None or getattr(m, "team", None) or m.bot_am_zug():
+                return None
+            sp = m.spieler[m.dran]
+            e = m.ergebnis
+            uebrig = 3 - len(m.aufnahme)
+            if not e["drin"] or e["bust"] or e["gewonnen"] or uebrig < 1:
+                return None
+            return checkout_persoenlich.empfehlung(sp["name"], m.aktueller_rest(), uebrig, sp["out"])
+        except Exception:
+            return None
 
     def _design(self):
         """Welches Turnier-Design gerade gilt (Scoreboard, Statistik, Turnierbaum)."""
@@ -217,6 +235,13 @@ class App:
                 if cfg.get("walkons_an", True):        # immer frisch (Revanche hatte sonst alte Einstellungen)
                     p["walkon"] = self._wm_walkon(dict(name=pr["name"], mensch=False, song=pr.get("song"),
                                                        artist=pr.get("artist", "")))
+        for p in spieler:
+            if p.get("schatten_von"):
+                # Schattenduell: dieser Platz spielt die Aufnahmen eines frueheren Matches nach
+                e = schatten.waehlen(p["schatten_von"], p.get("schatten_art") or "bestes", int(cfg.get("start") or 501))
+                if e:
+                    p.clear()
+                    p.update(schatten.spieler_fuer_match(e))
         for p in spieler:
             if not p.get("bot") and not p.get("bot_avg") and p.get("name"):
                 try:
@@ -766,6 +791,7 @@ class App:
                     "Karriere" if self.karriere_match else ("Online" if self.online else "Spiel")))
                 finale = bool(self.wm_match and self.wm_match.get("rundenname") == "Finale")
                 profile_db.match_eintragen(m, modus, {p["name"] for p in wm.profis(True)}, wm_finale=finale)
+                schatten.eintragen(m, modus)
                 threading.Thread(target=sicherung.automatisch, args=("match",), daemon=True).start()
                 if finale and m.spieler[m.sieger]["bot"] is None and not m.spieler[m.sieger]["bot_avg"]:
                     profile_db.titel_eintragen(m.spieler[m.sieger]["name"], "weltmeister")
@@ -1597,7 +1623,10 @@ class App:
                 return
             sp = m.spieler[m.dran]
             if not m.aufnahme_fertig():
-                if not _x01(m):
+                lab = schatten.naechster_dart(m) if sp.get("schatten") and _x01(m) else None
+                if lab is not None:
+                    d = dart(lab)               # Schattenduell: genau der Dart von damals
+                elif not _x01(m):
                     d = bot.wurf_auf(m.bot_ziel(), avg=sp["bot_avg"], level=sp["bot"], form=sp.get("form"))
                 elif sp["bot_avg"] and sp.get("profil"):
                     d = bot.wurf_profil(sp["bot_avg"], sp["profil"], sp.get("form"), m.aktueller_rest(),

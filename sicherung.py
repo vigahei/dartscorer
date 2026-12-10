@@ -12,7 +12,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 ORDNER = os.path.join(HIER, "sicherungen")
 DATEIEN = ["profile.json", "rekorde.json", "treffer.json", "wm_spielstand.json", "pairs_spielstand.json", "wm_spieler.json",
            "liga_spielstand.json", "karriere.json", "einstellungen.json", "kalibrierung.json", "spielstand.pkl",
-           "walkon_songs.json"]
+           "walkon_songs.json", "schatten.json"]
 NAMEN_ORDNER = ["sounds/caller/namen", "sounds/mc/namen"]     # neu erzeugte Spielernamen
 BEHALTEN = 20
 _letzte = 0.0
