@@ -243,9 +243,12 @@ class App:
             if p.get("schatten_von"):
                 # Schattenduell: dieser Platz spielt die Aufnahmen eines frueheren Matches nach
                 e = schatten.waehlen(p["schatten_von"], p.get("schatten_art") or "bestes", int(cfg.get("start") or 501))
+                name = p["schatten_von"]
+                p.clear()
                 if e:
-                    p.clear()
                     p.update(schatten.spieler_fuer_match(e))
+                else:                       # (noch) keine Aufzeichnung: normaler Computer in etwa gleicher Staerke
+                    p.update(name=f"{name} (Schatten)", bot_avg=45.0)
         for p in spieler:
             if not p.get("bot") and not p.get("bot_avg") and p.get("name"):
                 try:
@@ -697,10 +700,14 @@ class App:
             r = self.rekorde
             datum = time.strftime("%d.%m.%Y")
             namen = [s["name"] for s in m.spieler]
-            for i, s in enumerate(m.spieler):
-                if s["bot"] or s["bot_avg"]:
+            if getattr(m, "team", None):        # Doppel: jedes Mitglied mit seinen eigenen Zahlen
+                eintraege = [(t, w, m._kennzahlen(m.team["stats"][t][k])) for t, mg in enumerate(m.team["mitglieder"])
+                             for k, w in enumerate(mg)]
+            else:
+                eintraege = [(i, s, m.kennzahlen(i)) for i, s in enumerate(m.spieler)]
+            for i, s, k in eintraege:
+                if s.get("bot") or s.get("bot_avg") or s.get("schatten"):
                     continue
-                k = m.kennzahlen(i)
                 gegner = ", ".join(n for j, n in enumerate(namen) if j != i)
                 if k["hoechstes_finish"] and k["hoechstes_finish"] > r.get("finish", {}).get("wert", 0):
                     r["finish"] = dict(wert=k["hoechstes_finish"], name=s["name"], gegner=gegner, datum=datum)
@@ -788,7 +795,7 @@ class App:
                 profile_db.modus_eintragen(m, getattr(self, "online", None) is not None)
             except Exception as e:
                 print("Profil konnte nicht aktualisiert werden:", e)
-        elif not getattr(m, "team", None):            # Doppel: (noch) nicht in Profile/Rekorde
+        else:                                         # Einzel und Doppel (pro Mitglied)
             self._rekorde_aktualisieren(m)
             try:
                 modus = "WM" if self.wm_match else "Pairs-WM" if self.pairs_match else ("Liga" if self.liga_match else (
@@ -1723,6 +1730,10 @@ def server_starten(app):
                          f'color:#F2F5F3;font-family:sans-serif;padding:60px;font-size:22px"><p>{"✓ " if ok else ""}{text}</p>'
                          f'<p><a style="color:#3DFF8A" href="http://localhost:8080/">Zurück zum Dart-Scorer</a></p></body>')
                 return self._senden(200, seite.encode(), "text/html; charset=utf-8")
+            if pfad == "/api/schatten":
+                from urllib.parse import urlparse, parse_qs
+                name = parse_qs(urlparse(self.path).query).get("name", [""])[0]
+                return self._senden(200, json.dumps(schatten.liste(name)).encode(), "application/json")
             if pfad == "/api/zustand":
                 if "r=1" in self.path:
                     app.remotes[self.client_address[0]] = time.time()

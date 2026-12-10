@@ -604,6 +604,7 @@ class Match:
             letzte = self.leg_visits[i][-1]["punkte"] if self.leg_visits[i] else None
             spieler.append(dict(name=sp["name"], inn=sp["inn"], out=sp["out"], bot=sp["bot"] or (True if sp["bot_avg"] else None),
                                 bot_avg=sp["bot_avg"], spitzname=sp["spitzname"], land=sp["land"],
+                                schatten=(sp.get("schatten") or {}).get("datum") if sp.get("schatten") else None,
                                 handicap=max(p2["start"] for p2 in self.spieler) - sp["start"],
                                 form=("heiß" if sp["form"] < 0.96 else "kalt" if sp["form"] > 1.04 else "normal") if sp.get("form") else None,
                                 nervoes=self.serie[i] >= 3 and bool(sp.get("profil")),

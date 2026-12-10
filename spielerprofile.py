@@ -44,18 +44,29 @@ def profil(d, name):
 def match_eintragen(m, modus="Spiel", profi_namen=(), wm_finale=False):
     """Nach Matchende fuer jeden menschlichen Spieler den Verlauf ergaenzen."""
     d = laden()
-    namen = [s["name"] for s in m.spieler]
-    for i, s in enumerate(m.spieler):
-        if s["bot"] or s["bot_avg"]:
+    # Einzel: ein Eintrag pro Spieler. Doppel: ein Eintrag pro Mitglied mit seinen eigenen Zahlen,
+    # gewonnen/Stand vom Team, Gegner = das andere Team.
+    eintraege = []
+    if getattr(m, "team", None):
+        for t, mitglieder in enumerate(m.team["mitglieder"]):
+            for k_, w in enumerate(mitglieder):
+                sp = dict(m.spieler[t]); sp.update(name=w["name"], bot=w.get("bot"), bot_avg=w.get("bot_avg"),
+                                                     spitzname=w.get("spitzname", ""), land=w.get("land", ""))
+                st_ = m.team["stats"][t][k_]
+                eintraege.append((t, sp, m._kennzahlen(st_), st_))
+        modus = "Doppel" if modus == "Spiel" else modus
+    else:
+        for i, sp in enumerate(m.spieler):
+            eintraege.append((i, sp, m.kennzahlen(i), m.stats[i]))
+    for i, s, k, st in eintraege:
+        if s["bot"] or s["bot_avg"] or s.get("schatten"):
             continue
         p = profil(d, s["name"])
         if s.get("spitzname"):
             p["spitzname"] = s["spitzname"]
         if s.get("land"):
             p["land"] = s["land"]
-        k = m.kennzahlen(i)
-        st = m.stats[i]
-        gegner = [n for j, n in enumerate(namen) if j != i]
+        gegner = [e[1]["name"] for e in eintraege if e[0] != i]
         gewonnen = m.sieger == i
         stand = m.sets if m.einheit == "sets" else m.legs_gesamt
         p["matches"].append(dict(zeit=time.time(), modus=modus, gegner=gegner, sieg=gewonnen,

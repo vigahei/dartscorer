@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import time
+import uuid
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 DATEI = os.path.join(HIER, "schatten.json")
@@ -44,7 +45,7 @@ def eintragen(m, modus="Spiel"):
             if not k.get("darts"):
                 continue
             liste = d.setdefault(_schluessel(sp["name"]), [])
-            liste.append(dict(id=f"{int(time.time())}-{i}", zeit=time.time(), name=sp["name"], modus=modus,
+            liste.append(dict(id=uuid.uuid4().hex[:10], zeit=time.time(), name=sp["name"], modus=modus,
                               avg=round(k["avg"], 2), darts=k["darts"], start=sp["start"], out=sp["out"],
                               inn=sp["inn"], legs=legs_alle[i]))
             del liste[:-MAX_PRO_SPIELER]
@@ -55,7 +56,8 @@ def liste(name):
     """Gespeicherte Matches eines Spielers (ohne die Wuerfe), neueste zuerst."""
     with _lock:
         eintraege = _laden().get(_schluessel(name), [])
-    return [dict(id=e["id"], zeit=e["zeit"], avg=e["avg"], darts=e["darts"], start=e["start"], modus=e.get("modus"),
+    return [dict(id=e["id"], zeit=e["zeit"], datum=time.strftime("%d.%m.%Y", time.localtime(e["zeit"])),
+                 avg=e["avg"], darts=e["darts"], start=e["start"], modus=e.get("modus"),
                  legs=len(e["legs"]), gecheckt=sum(1 for l in e["legs"] if l["gecheckt"]))
             for e in reversed(eintraege)]
 
@@ -77,9 +79,9 @@ def waehlen(name, art="bestes", start=501):
 def spieler_fuer_match(eintrag):
     """Spieler-Dict fuer Match(): spielt die Aufnahmen von damals nach."""
     datum = time.strftime("%d.%m.", time.localtime(eintrag["zeit"]))
-    return dict(name=f"{eintrag['name']} ({datum})", bot_avg=max(15.0, float(eintrag["avg"])), start=eintrag["start"],
+    return dict(name=eintrag["name"], bot_avg=max(15.0, float(eintrag["avg"])), start=eintrag["start"],
                 out=eintrag.get("out", "double"), inn=eintrag.get("inn", "straight"),
-                schatten=dict(id=eintrag["id"], legs=eintrag["legs"], avg=eintrag["avg"]))
+                schatten=dict(id=eintrag["id"], legs=eintrag["legs"], avg=eintrag["avg"], datum=datum))
 
 
 def naechster_dart(m):

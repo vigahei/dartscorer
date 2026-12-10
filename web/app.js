@@ -291,11 +291,34 @@ function setupRendern() {
       <button type="button" class="x" data-weg="${i}" aria-label="${esc(p.name)} entfernen">✕</button>
       <div class="sp-zeile2" style="color:var(--muted);font-size:13px">${p.bot_avg !== p.orig_avg ? `Originalstärke Ø ${p.orig_avg} · ` : ''}Walk-on, MC-Vorstellung und Spielstil kommen automatisch mit.</div>
     </div>`;
+  const schattenKarte = (p, i) => {
+    const l = p._liste;
+    const best = l && l.length ? l.reduce((a, b) => (b.avg > a.avg ? b : a)) : null;
+    const letzt = l && l.length ? l[0] : null;
+    const vier = l ? l.find((e) => Date.now() / 1000 - e.zeit > 24 * 86400) : null;
+    const gewaehlt = !l ? null : p.schatten_art === 'bestes' ? best : p.schatten_art === 'letztes' ? letzt : l.find((e) => e.id === p.schatten_art);
+    const chip = (art, text) => `<button type="button" class="chip${p.schatten_art === art ? ' an sch' : ''}" data-schart="${i}" data-w="${esc(art)}">${text}</button>`;
+    const ø = (e) => 'Ø ' + e.avg.toFixed(1).replace('.', ',');
+    const inhalt = !p.schatten_von ? '<div style="font-size:15px;color:var(--muted)">Trag zuerst oben deinen Namen ein.</div>'
+      : !l ? '<div style="font-size:15px;color:var(--muted)">Lade gespeicherte Matches …</div>'
+      : !l.length ? `<div style="font-size:15px;color:var(--muted)">Von ${esc(p.schatten_von)} ist noch kein X01-Match gespeichert. Ab jetzt wird jedes Match aufgezeichnet – spiel ein paar, dann gibt es deinen Schatten.</div>`
+      : `<div class="chips">${chip('bestes', 'Bester Abend · ' + ø(best))}${letzt.id !== best.id ? chip('letztes', 'Letztes Match · ' + ø(letzt)) : ''}${vier && vier.id !== best.id && vier.id !== letzt.id ? chip(vier.id, 'Vor ' + Math.round((Date.now() / 1000 - vier.zeit) / 604800) + ' Wochen · ' + ø(vier)) : ''}<button type="button" class="chip${gewaehlt && ![best.id, letzt.id, vier && vier.id].includes(gewaehlt.id) ? ' an sch' : ''}" data-schliste="${i}">Liste …</button></div>
+        <div style="font-size:15px;color:var(--muted)">Spielt exakt deine Würfe von damals nach – Aufnahme für Aufnahme.${gewaehlt ? ' ' + gewaehlt.legs + ' Legs gespeichert.' : ''}</div>`;
+    return `
+    <div class="sp-karte schatten-karte">
+      <div class="nr">${i + 1}</div>
+      <div style="grid-column:2/-1;display:flex;flex-direction:column;gap:12px;min-width:0;padding-right:56px">
+        <div style="display:flex;align-items:center;gap:14px;min-width:0"><span class="sch-tag">SCHATTEN</span><span class="num sch-name">${esc((p.schatten_von || '?').toUpperCase())}${gewaehlt ? ' · ' + esc(gewaehlt.datum.slice(0, 6)) : ''}</span></div>
+        ${inhalt}
+      </div>
+      <button type="button" class="x" data-weg="${i}" aria-label="Schatten entfernen" style="position:absolute;right:16px;top:16px">✕</button>
+    </div>`;
+  };
   const team = x01 && s.team;
   const vergeben = new Set(s.spieler.map((p) => (p.name || '').trim().toLowerCase()));
   const freieProfile = profilListe.map((p) => p.name).filter((n) => n && !vergeben.has(n.toLowerCase()));
   const teamKopf = (i) => team && (i === 0 || i === 2) ? `<div class="team-kopf"><span class="lab" style="color:${i ? 'var(--amber)' : 'var(--accent)'}">Team ${i / 2 + 1}</span><input type="text" data-teamname="${i / 2}" value="${esc((s.teamnamen || [])[i / 2] || '')}" placeholder="Teamname (optional)" maxlength="22" autocomplete="off"></div>` : '';
-  const spielerHtml = s.spieler.map((p, i) => teamKopf(i) + (p.profi ? profiKarte(p, i) : `
+  const spielerHtml = s.spieler.map((p, i) => teamKopf(i) + (p.schatten ? schattenKarte(p, i) : p.profi ? profiKarte(p, i) : `
     <div class="sp-karte">
       <div class="nr">${i + 1}</div>
       <label>${p.bot ? 'COMPUTER' : 'NAME'}<input type="text" data-name="${i}" value="${esc(p.name)}" placeholder="${p.bot ? 'Computer' : 'Spieler ' + (i + 1)}" maxlength="16" autocomplete="off" ${p.bot ? '' : 'list="profilnamen"'}></label>
@@ -347,7 +370,8 @@ function setupRendern() {
         <div style="display:flex;justify-content:space-between;align-items:center"><div class="lab">Spieler</div><div style="font-size:14px;color:var(--muted)">${team ? 'Spieler 1+2 = Team 1, Spieler 3+4 = Team 2' : 'Reihenfolge = Wurfreihenfolge im 1. Leg'}</div></div>
         ${spielerHtml}
         ${s.spieler.length >= maxSp ? '<div style="display:none"><button id="plus"></button><button id="plusbot"></button><button id="plusprofi"></button></div>' : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button type="button" class="knopf" id="plus" style="border-style:dashed">+ Spieler hinzufügen</button><button type="button" class="knopf" id="plusbot" style="border-style:dashed">+ Computer hinzufügen</button></div>
-        <button type="button" class="knopf" id="plusprofi" style="border-style:dashed;border-color:var(--amber);color:var(--amber)">+ Profi als Gegner (Littler, Wright …)</button>`}
+        <button type="button" class="knopf" id="plusprofi" style="border-style:dashed;border-color:var(--amber);color:var(--amber)">+ Profi als Gegner (Littler, Wright …)</button>
+        ${x01 && !s.team && !s.spieler.some((p) => p.schatten) ? '<button type="button" class="knopf" id="plusschatten" style="border-style:dashed;border-color:var(--schatten);color:var(--schatten)">+ Schatten: gegen dich selbst von früher</button>' : ''}`}
       </div>
     </div>
   </div>`;
@@ -407,15 +431,47 @@ function setupRendern() {
     });
     if (wmProfis) weiter(); else wmProfisLaden().then(weiter);
   };
+  const schattenLaden = async (p) => {
+    try { p._liste = await (await fetch('/api/schatten?name=' + encodeURIComponent(p.schatten_von), { cache: 'no-store' })).json(); } catch (e) { p._liste = []; }
+    setupRendern();
+  };
+  const ps = document.getElementById('plusschatten');
+  if (ps) ps.onclick = () => {
+    if (s.spieler.length >= maxSp) return;
+    const mensch = s.spieler.find((p) => !p.bot && !p.profi && !p.schatten && (p.name || '').trim());
+    s.spieler.push({ schatten: true, schatten_von: mensch ? mensch.name.trim() : '', schatten_art: 'bestes', name: mensch ? mensch.name.trim() : 'Schatten', inn: 'straight', out: 'double' });
+    setupRendern();
+  };
+  $app.querySelectorAll('[data-schart]').forEach((el) => el.onclick = () => { s.spieler[+el.dataset.schart].schatten_art = el.dataset.w; setupRendern(); });
+  $app.querySelectorAll('[data-schliste]').forEach((el) => el.onclick = () => {
+    const p = s.spieler[+el.dataset.schliste];
+    $modal.innerHTML = `<div class="card box" style="width:min(640px,94vw);max-height:84vh;display:flex;flex-direction:column;gap:12px"><div class="lab">Schatten wählen · ${esc(p.schatten_von)}</div>
+      <div style="overflow:auto;display:flex;flex-direction:column;gap:6px">${(p._liste || []).map((e) => `<button type="button" class="knopf" data-schid="${esc(e.id)}" style="display:flex;justify-content:space-between;gap:16px;text-align:left${p.schatten_art === e.id ? ';border-color:var(--schatten);color:var(--schatten)' : ''}"><span>${esc(e.datum)} · ${esc(e.modus || 'Spiel')}</span><span>Ø ${e.avg.toFixed(2)} · ${e.legs} Legs</span></button>`).join('')}</div>
+      <button type="button" class="knopf klein" id="sch-zu">Abbrechen</button></div>`;
+    $modal.hidden = false;
+    $modal.querySelectorAll('[data-schid]').forEach((b) => b.onclick = () => { p.schatten_art = b.dataset.schid; $modal.hidden = true; setupRendern(); });
+    document.getElementById('sch-zu').onclick = () => { $modal.hidden = true; };
+  });
+  const schattenAbgleich = () => s.spieler.forEach((p) => {
+    if (!p.schatten) return;
+    // Der Schatten gehoert immer zum ersten echten Spieler (Name kann sich im Setup noch aendern)
+    const m = s.spieler.find((q) => !q.bot && !q.profi && !q.schatten && (q.name || '').trim());
+    const n = m ? m.name.trim() : '';
+    if (n !== p.schatten_von) { p.schatten_von = n; p.name = n || 'Schatten'; p._liste = undefined; }
+    if (p.schatten_von && p._liste === undefined) { p._liste = null; schattenLaden(p); }
+  });
+  schattenAbgleich();
+  $app.querySelectorAll('[data-name]').forEach((el) => el.addEventListener('change', () => { if (s.spieler.some((p) => p.schatten)) { schattenAbgleich(); setupRendern(); } }));
   $app.querySelectorAll('[data-pavg]').forEach((el) => el.onclick = () => { const p = s.spieler[+el.dataset.pavg]; p.bot_avg = Math.max(20, Math.min(112, p.bot_avg + +el.dataset.d)); setupRendern(); });
   document.getElementById('zurwm').onclick = () => aktion('wm_oeffnen');
   document.getElementById('zummenue').onclick = () => aktion('menue');
   document.getElementById('start').onclick = () => {
     if (!x01 && MODI[mo].min && s.spieler.length < MODI[mo].min) return;
     if (team && s.spieler.length !== 4) return;
+    if (s.spieler.some((p) => p.schatten && (!p.schatten_von || !p._liste || !p._liste.length))) return;
     if (!x01 || !s.team) delete s.team;
     s.spieler.forEach((p, i) => { p.name = (p.name || '').trim() || (p.bot ? 'Computer' : 'Spieler ' + (i + 1)); p.spitzname = (p.spitzname || '').trim(); });
-    aktion('setup', { config: s });
+    aktion('setup', { config: { ...s, spieler: s.spieler.map(({ _liste, ...p }) => p) } });
   };
 }
 
@@ -900,8 +956,8 @@ function tvRendern() {
     <div class="sb-zeile${i === g.dran ? ' aktiv' : ''}${neuAufbau ? ' rein' : ''}${i === g.dran && dranNeu ? ' wisch' : ''}" style="height:${zeilenH}px;grid-template-columns:${spalten};--i:${i}">
       <div class="mk">${i === g.dran ? PFEIL : ''}</div>
       ${g.team ? teamWer(g, i) : `<div class="wer">
-        <div style="display:flex;align-items:center;gap:16px;min-width:0">${p.land && zeilenH > 90 ? flagge(p.land) : ''}<div class="nm" style="font-size:${nmGr}px">${esc(p.name)}</div>${i === g.beginner && zeilenH > 100 ? '<span class="beg">BEGINNT LEG</span>' : ''}</div>
-        ${zeilenH > 100 ? `<div class="inf">${p.spitzname ? `<span class="spitz">${esc(p.spitzname)}</span>` : ''}<span>Ø <b>${p.avg.toFixed(2)}</b></span><span>180er <b>${p.n180}</b></span>${p.bot ? `<span style="color:var(--accent)">CPU${p.bot_avg ? '' : ' · Level ' + p.bot}</span>` : ''}${p.handicap ? `<b class="hc-tag">HANDICAP −${p.handicap}</b>` : ''}${p.form && p.form !== 'normal' ? `<span style="color:${p.form === 'heiß' ? 'var(--amber)' : '#7FB3E6'}">${p.form === 'heiß' ? '🔥 heiß' : '❄ kalt'}</span>` : ''}${p.nervoes ? '<span style="color:#FF8A80">nervös</span>' : ''}${p.inn !== 'straight' && !p.drin ? `<span style="color:var(--amber)">${p.inn === 'double' ? 'Double' : 'Master'} In</span>` : ''}</div>` : ''}
+        <div style="display:flex;align-items:center;gap:16px;min-width:0">${p.land && zeilenH > 90 ? flagge(p.land) : ''}<div class="nm${p.schatten ? ' sch-name' : ''}" style="font-size:${nmGr}px">${esc(p.name)}</div>${p.schatten ? `<span class="sch-tag gross">SCHATTEN · ${esc(p.schatten)}</span>` : ''}${i === g.beginner && zeilenH > 100 ? '<span class="beg">BEGINNT LEG</span>' : ''}</div>
+        ${zeilenH > 100 ? `<div class="inf">${p.spitzname ? `<span class="spitz">${esc(p.spitzname)}</span>` : ''}<span>Ø <b>${p.avg.toFixed(2)}</b></span><span>180er <b>${p.n180}</b></span>${p.bot && !p.schatten ? `<span style="color:var(--accent)">CPU${p.bot_avg ? '' : ' · Level ' + p.bot}</span>` : ''}${p.handicap ? `<b class="hc-tag">HANDICAP −${p.handicap}</b>` : ''}${p.form && p.form !== 'normal' ? `<span style="color:${p.form === 'heiß' ? 'var(--amber)' : '#7FB3E6'}">${p.form === 'heiß' ? '🔥 heiß' : '❄ kalt'}</span>` : ''}${p.nervoes ? '<span style="color:#FF8A80">nervös</span>' : ''}${p.inn !== 'straight' && !p.drin ? `<span style="color:var(--amber)">${p.inn === 'double' ? 'Double' : 'Master'} In</span>` : ''}</div>` : ''}
       </div>`}
       ${sets ? `<div class="zl"><div class="z" style="font-size:${zGr}px">${p.sets}</div>${dots(p.sets, g.ziel_sets)}</div>` : ''}
       <div class="zl"><div class="z" style="font-size:${zGr}px">${p.legs}</div>${dots(p.legs, g.ziel_legs)}</div>
@@ -924,7 +980,7 @@ function tvRendern() {
   const alt = Z.alternative ? `<div style="position:absolute;left:56px;bottom:62px;font-size:15px;color:var(--muted)">Knapp! Doch <b style="color:var(--amber)">${esc(Z.alternative)}</b>? (A)</div>` : '';
   const ticker = (g.verlauf || []).slice().reverse().map((v) => `<span><b>${esc(v.name)}</b> ${v.bust ? 'No Score' : v.punkte}</span>`).join('<span class="sl">/</span>');
   const einbl = Z.einblendung && Date.now() < einblBis && !(g.spieler[g.dran] && g.spieler[g.dran].neun_spannung) ? `<div class="einbl"><div><span>CALLER</span>${esc(Z.einblendung.text)}</div></div>` : '';
-  const vs = n === 2 ? `<div class="sb-vs">${flagge(g.spieler[0].land, 30, 20)}<span>${esc(g.spieler[0].name)}</span><span class="vs">vs</span><span style="color:#C9D3CE">${esc(g.spieler[1].name)}</span>${flagge(g.spieler[1].land, 30, 20)}</div>` : '<div></div>';
+  const vs = n === 2 ? `<div class="sb-vs">${flagge(g.spieler[0].land, 30, 20)}<span>${esc(g.spieler[0].name)}</span><span class="vs">vs</span><span style="color:${g.spieler[1].schatten ? 'var(--schatten)' : '#C9D3CE'}">${esc(g.spieler[1].name)}</span>${flagge(g.spieler[1].land, 30, 20)}${g.spieler[0].schatten || g.spieler[1].schatten ? `<span class="sch-tag">SCHATTEN · ${esc(g.spieler[0].schatten || g.spieler[1].schatten)}</span>` : ''}</div>` : '<div></div>';
   const spannung = g.spieler[g.dran] && g.spieler[g.dran].neun_spannung && !g.bust;
   const marke = turnierMarke(turnierSub());
   const neunBox = spannung ? `<div class="neun-box"><div class="neun-t">NEUN-DARTER MÖGLICH</div>${g.checkout ? `<div class="reihe" style="gap:10px">${g.checkout.map((d) => `<span class="neun-d">${esc(d)}</span>`).join('')}</div>` : ''}</div>` : '';

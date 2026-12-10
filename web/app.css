@@ -842,3 +842,12 @@ html[data-turnier] .kar-k.offen{color:var(--muted)}
 html[data-turnier] .kar-k.jetzt{background:var(--panel2);box-shadow:inset 0 0 0 2px var(--accent)}
 html[data-turnier="qs"] [style*="color:#C9D3CE"]{color:var(--muted) !important}
 html[data-turnier="qs"] .kar-e,html[data-turnier="qs"] .chip:not(.an){color:var(--text)}
+
+/* Schattenduell */
+:root{--schatten:#B9A7FF}
+.sch-tag{font-family:Inter,system-ui,sans-serif;font-weight:500;font-size:13px;letter-spacing:.2em;color:var(--schatten);border:1px solid var(--schatten);border-radius:4px;padding:3px 8px;white-space:nowrap}
+.sch-tag.gross{font-size:14px;padding:5px 10px}
+.sch-name{color:var(--schatten)!important}
+.schatten-karte .sch-name{font-weight:800;font-size:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-karte.schatten-karte{position:relative;border:1px dashed var(--schatten)}
+.chip.an.sch{background:var(--schatten);border-color:var(--schatten);color:#0b0f0e}
