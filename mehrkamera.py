@@ -591,7 +591,9 @@ class KameraErkenner:
         p_l = self.m.bild_zu_board([k["px"] - k["achse"]])[0]
         quer = np.array([-k["achse"][1], k["achse"][0]])
         p_q = self.m.bild_zu_board([k["px"] + quer])[0]
-        entlang = 3.0 * float(np.linalg.norm(p_l - p0)) + 0.8
+        # Entlang der Linie ist die Spitze unsicher (Stahlspitze oft unsichtbar, siehe WEG_MAX): der Schnitt der
+        # Linien zaehlt mehr als die Spitzen selbst
+        entlang = 3.0 * float(np.linalg.norm(p_l - p0)) + 20.0
         quer_mm = 2.0 * float(np.linalg.norm(p_q - p0)) + 0.4
         if self.frontal(k, p0):
             # Frontal gesehen: Diese Kamera zaehlt deutlich weniger, die seitlichen Kameras entscheiden
@@ -660,22 +662,58 @@ def schaetzen(funde):
     return p, rest, entlang
 
 
-def _gruppe_ok(gruppe):
+# Die Spitze im Bild ist oft zu weit von der Kamera weg: Die duenne Stahlspitze hebt sich kaum vom Board
+# ab, dann endet der sichtbare Dart am Barrel, und der liegt 2-3 cm ueber dem Board. Auf das Board
+# umgerechnet rutscht die Spitze dadurch entlang der Linie von der Kamera weg (gemessen: bis 35 mm).
+# Zu nah an der Kamera ist sie dagegen fast nie (hoechstens ein paar mm).
+WEG_MAX = 45.0       # so weit darf die Spitze einer Kamera hinter dem Schnittpunkt liegen
+NAH_MAX = 9.0        # so weit davor
+
+
+def _richtung(linie):
+    p1, p2 = linie
+    return (p2 - p1) / (np.linalg.norm(p2 - p1) + 1e-9)   # zeigt zur Kamera hin
+
+
+def _versatz(p, fund):
+    """Abstand der Kamera-Spitze vom Punkt entlang ihrer Linie: + = naeher an der Kamera, - = weiter weg."""
+    q, l, _, _ = fund
+    return float((q - p) @ _richtung(l))
+
+
+def _strafe(o):
+    if o > 0:
+        return (o / 4.0) ** 2
+    return (max(0.0, -o - 3.0) / 15.0) ** 2
+
+
+def bewerten(gruppe):
+    """Passen die Funde mehrerer Kameras zu EINEM Dart? Gibt (punkt, kosten) oder None zurueck."""
     linien = [l for _, l, _, _ in gruppe]
-    if len(gruppe) == 2 and _winkel(*linien) < 12:          # fast parallel: Schnitt unsicher
-        return None
+    if len(gruppe) == 2 and _winkel(*linien) < 12:
+        # Fast parallele Linien (z. B. Kamera an der 9 und an der 4 bei einem Dart in der 20): Der Schnitt
+        # ist unbrauchbar, aber quer zur Linie sind beide genau. Dann muessen die Spitzen selbst passen.
+        (qa, la, sla, _), (qb, lb, slb, _) = gruppe
+        if _abstand_linie(qb, la) > 5.0 or _abstand_linie(qa, lb) > 5.0 or np.linalg.norm(qa - qb) > 15:
+            return None
+        # Beide Spitzen liegen eher zu weit weg; bei gegenueberliegenden Kameras gleicht sich das im Mittel aus
+        p = (qa / sla ** 2 + qb / slb ** 2) / (1 / sla ** 2 + 1 / slb ** 2)
+        return p, 2.0 + np.linalg.norm(qa - qb) / 5.0
     p0 = schnittpunkt(linien)
-    if max(_abstand_linie(p0, l) for l in linien) >= 5.0:
+    rest = max(_abstand_linie(p0, l) for l in linien)
+    if rest >= 5.0:
         return None
-    if max(np.linalg.norm(p0 - q) for q, _, _, _ in gruppe) >= 70:   # Tiefe ist unsicher, daher grosszuegig
+    versatz = [_versatz(p0, f) for f in gruppe]
+    if max(versatz) > NAH_MAX or min(versatz) < -WEG_MAX:
         return None
-    return schaetzen(gruppe)
+    p, _, _ = schaetzen(gruppe)
+    return p, rest / 1.5 + sum(_strafe(o) for o in versatz)
 
 
 def fusionieren(funde):
-    """funde: Liste (punkt_mm, linie, unsicherheit). Gibt (punkt, anzahl_kameras) zurueck.
-    Die Linien muessen sich in einem Punkt treffen; eine Kamera, deren Linie nicht passt
-    (verdeckt, Fehlerkennung), fliegt raus."""
+    """funde: Liste (punkt_mm, linie, unsicherheit_entlang, unsicherheit_quer). Gibt (punkt, anzahl_kameras)
+    zurueck. Die Linien muessen sich in einem Punkt treffen; eine Kamera, die nicht passt (verdeckt,
+    Fehlerkennung), fliegt raus."""
     if not funde:
         return None, 0
     if len(funde) == 1:
@@ -684,24 +722,11 @@ def fusionieren(funde):
     for n in range(len(funde), 1, -1):
         beste = None
         for gruppe in combinations(range(len(funde)), n):
-            r = _gruppe_ok([funde[i] for i in gruppe])
-            if r is not None and (beste is None or r[1] < beste[1][1]):
-                beste = (gruppe, r)
-        if beste is None:
-            continue
-        gruppe, (p, rest, entlang) = beste
-        # Eine Kamera, deren Spitze voellig woanders liegt, hat den Dart meist nur halb gesehen
-        # (verdeckt oder mit einem anderen Dart verschmolzen). Dann lieber die zwei anderen nehmen.
-        if n >= 3:
-            j = int(np.argmax(entlang))
-            if entlang[j] > 6.0:
-                rest_g = [g for k, g in enumerate(gruppe) if k != j]
-                teil = [funde[i] for i in rest_g]
-                if _winkel(teil[0][1], teil[1][1]) >= 20:
-                    r = _gruppe_ok(teil)
-                    if r is not None:
-                        return r[0], n - 1
-        return p, n
+            r = bewerten([funde[i] for i in gruppe])
+            if r is not None and (beste is None or r[1] < beste[1]):
+                beste = r
+        if beste is not None:
+            return beste[0], n
     return funde[0][0], 1
 
 
@@ -881,6 +906,11 @@ class MehrkameraSystem:
                 return None             # es wird gerade gezogen: keine neuen Darts zaehlen
             if len(self.darts) >= 3:
                 return None             # Aufnahme voll: auf das Ziehen warten
+        return self._neue_darts(bilder)
+
+    def _neue_darts(self, bilder):
+        """Schritt 2: neue Darts in den ruhigen Bildern finden (eigene Funktion, damit sich gespeicherte
+        Rohbilder genau so nachrechnen lassen)."""
         # 2) Neue Darts? (bei schnellem Werfen koennen zwei gleichzeitig neu sein)
         roh_vorher = {i: (self.erk[i].ref, self.erk[i].leer) for i in bilder}   # fuer die Rohbilder (Auswertung)
         kands, gross = {}, 0
@@ -991,8 +1021,8 @@ class MehrkameraSystem:
         return self.warteschlange.pop(0) if self.warteschlange else None
 
     def _beste_gruppe(self, kands):
-        """Waehlt aus den Kandidaten aller Kameras die Kombination, deren Linien sich am besten treffen.
-        Gibt {kamera: index} zurueck."""
+        """Waehlt aus den Kandidaten aller Kameras die Kombination, die am besten zu einem Dart passt
+        (Linien treffen sich, Spitzen liegen dort, wo sie liegen koennen). Gibt {kamera: index} zurueck."""
         from itertools import product
         kams = list(kands)
         optionen = [[None] + list(range(len(kands[i]))) for i in kams]
@@ -1001,20 +1031,13 @@ class MehrkameraSystem:
             g = {i: j for i, j in zip(kams, wahl) if j is not None}
             if len(g) < 2:
                 continue
-            funde = [self.erk[i].fund(kands[i][j]) for i, j in g.items()]
-            linien = [l for _, l, _, _ in funde]
-            if len(g) == 2 and _winkel(*linien) < 12:
+            r = bewerten([self.erk[i].fund(kands[i][j]) for i, j in g.items()])
+            if r is None:
                 continue
-            p = schnittpunkt(linien)
-            rest = max(_abstand_linie(p, l) for l in linien)
-            weit = max(np.linalg.norm(p - q) for q, _, _, _ in funde)
-            if rest < 5.0 and weit < 70:
-                wert = (len(g), sum(kands[i][j]["flaeche"] for i, j in g.items()) / 1e6 - rest)
-                if best_wert is None or wert > best_wert:
-                    beste, best_wert = g, wert
-        if beste is not None:
-            return beste
-        return None
+            wert = (len(g), -r[1])
+            if best_wert is None or wert > best_wert:
+                beste, best_wert = g, wert
+        return beste
 
     def _linie_absuchen(self, bilder, kandidaten, funde, punkt, belegt=None):
         """Nur eine Kamera hat den Dart sicher gefunden (die anderen: verdeckt oder mit einem anderen Dart
@@ -1032,7 +1055,7 @@ class MehrkameraSystem:
         if not masken:
             return punkt, 1
         bestes, best_t = 0.0, 0.0
-        for t in np.arange(-90, 91, 2.0):
+        for t in np.arange(-NAH_MAX, WEG_MAX + 1, 2.0):    # richtung zeigt zur Kamera
             q = punkt + t * richtung
             if np.hypot(*q) > 240:
                 continue
