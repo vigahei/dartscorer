@@ -8,6 +8,7 @@ daher eine Linie im Board, der Dart sitzt im Schnittpunkt der Linien.
 """
 import json
 import os
+import shutil
 import sys
 import threading
 import time
@@ -870,6 +871,7 @@ class MehrkameraSystem:
             if len(self.darts) >= 3:
                 return None             # Aufnahme voll: auf das Ziehen warten
         # 2) Neue Darts? (bei schnellem Werfen koennen zwei gleichzeitig neu sein)
+        roh_vorher = {i: (self.erk[i].ref, self.erk[i].leer) for i in bilder}   # fuer die Rohbilder (Auswertung)
         kands, gross = {}, 0
         for i, b in bilder.items():
             e = self.erk[i]
@@ -961,6 +963,8 @@ class MehrkameraSystem:
                 continue
             datei = self._protokoll_datei(punkt)
             threading.Thread(target=self._protokoll, args=(bilder, kandidaten, punkt.copy()), kwargs=dict(datei=datei),
+                             daemon=True).start()
+            threading.Thread(target=self._rohbilder, args=(datei, roh_vorher, dict(bilder), punkt.copy(), n),
                              daemon=True).start()
             neue.append(dict(punkt=tuple(punkt), n=n, datei=datei, kams={
                 i: dict(nach=bilder[i].copy(), maske=cv2.dilate(k["maske"], np.ones((5, 5), np.uint8)))
@@ -1088,6 +1092,28 @@ class MehrkameraSystem:
         self.zaehler = getattr(self, "zaehler", 0) + 1
         name = "kein_dart" if zusatz == "nichts_erkannt" else feld(*punkt)[0]
         return os.path.join(ordner, f"{time.strftime('%H%M%S')}_dart{self.zaehler:03d}_{name}{'_' + zusatz if zusatz else ''}.jpg")
+
+    def _rohbilder(self, datei, vorher, bilder, punkt, n):
+        """Unveraenderte Kamerabilder vor und nach dem Dart (plus leeres Board) sichern, damit sich eine
+        Fehlerkennung spaeter genau nachrechnen laesst. Es bleiben nur die letzten 60 Darts liegen."""
+        try:
+            ordner = datei[:-4] + "_roh"
+            os.makedirs(ordner, exist_ok=True)
+            for i, b in bilder.items():
+                ref, leer = vorher[i]
+                cv2.imwrite(os.path.join(ordner, f"kam{i}_nachher.jpg"), b, [cv2.IMWRITE_JPEG_QUALITY, 93])
+                cv2.imwrite(os.path.join(ordner, f"kam{i}_vorher.jpg"), ref, [cv2.IMWRITE_JPEG_QUALITY, 93])
+                cv2.imwrite(os.path.join(ordner, f"kam{i}_leer.jpg"), leer, [cv2.IMWRITE_JPEG_QUALITY, 93])
+            with open(os.path.join(ordner, "info.json"), "w") as f:
+                json.dump(dict(punkt=[float(punkt[0]), float(punkt[1])], kameras=n, feld=feld(*punkt)[0],
+                               darts_vorher=[list(map(float, d["punkt"])) for d in self.darts],
+                               kalibrierung={str(i): self.kalib["kameras"].get(str(i), {}) for i in bilder}), f)
+            tag = os.path.dirname(datei)
+            alle = sorted(d for d in os.listdir(tag) if d.endswith("_roh"))
+            for alt in alle[:-60]:
+                shutil.rmtree(os.path.join(tag, alt), ignore_errors=True)
+        except Exception as e:
+            print("Rohbilder nicht gespeichert:", e)
 
     def _protokoll(self, bilder, kandidaten, punkt, zusatz="", aenderung=None, datei=None):
         """Speichert pro Dart ein Bild aller Kameras (zum Auswerten von Fehlern)."""

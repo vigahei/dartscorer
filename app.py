@@ -1105,6 +1105,9 @@ class App:
                 os.makedirs(ordner, exist_ok=True)
                 ziel = os.path.join(ordner, os.path.basename(quelle)[:-4] + f"__falsch-{d['label']}_richtig-{richtig}.jpg")
                 shutil.copyfile(quelle, ziel)
+                roh = quelle[:-4] + "_roh"
+                if os.path.isdir(roh):
+                    shutil.copytree(roh, ziel[:-4] + "_roh", dirs_exist_ok=True)
                 print(f"Korrektur gemerkt: {d['label']} -> {richtig} ({os.path.basename(ziel)})")
         except Exception as e:
             print("Fehlerbild nicht gespeichert:", e)
