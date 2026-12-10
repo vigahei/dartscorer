@@ -12,6 +12,8 @@ import shutil
 import sys
 import threading
 import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
@@ -844,6 +846,7 @@ class MehrkameraSystem:
         bilder = {}
         alle_ruhig = True
         jetzt = time.time()
+        unruhig = getattr(self, "_unruhig_bis", {})
         fehlten = getattr(self, "_fehlten", set())
         wieder = getattr(self, "_wieder", {})
         for i, e in self.erk.items():
@@ -865,10 +868,16 @@ class MehrkameraSystem:
                     continue
                 del wieder[i]
             bilder[i] = b
-            if e.bewegung(b) < self.STABIL:
+            ruhe = e.bewegung(b)
+            if ruhe == 0:
+                unruhig[i] = jetzt
+            if ruhe < self.STABIL:
                 alle_ruhig = False
-        self._fehlten, self._wieder = fehlten, wieder
+        self._fehlten, self._wieder, self._unruhig_bis = fehlten, wieder, unruhig
+        self._verlauf_merken(bilder, jetzt)
         if not alle_ruhig:
+            if not getattr(self, "bewegt", False) or not getattr(self, "_bewegung_seit", None):
+                self._bewegung_seit = jetzt
             self.bewegt = True
             self.unklar = False
             return None
@@ -881,7 +890,12 @@ class MehrkameraSystem:
         # 1) Darts gezogen? Fuer jeden erkannten Dart pruefen, ob er an seiner Stelle noch steckt
         if self.darts:
             weg = [self._dart_weg(d, bilder) for d in self.darts]
-            leer = self._board_leer(bilder)
+            # Rueckfallebene "Board sieht leer aus" kostet 3 volle Vergleiche: nur wenn schon ein Dart fehlt,
+            # sonst hoechstens alle 2 s (spart bei jedem Wurf Rechenzeit)
+            leer = False
+            if any(weg) or time.time() - getattr(self, "_leer_geprueft", 0) > 2.0:
+                self._leer_geprueft = time.time()
+                leer = self._board_leer(bilder)
             if all(weg) and not leer:
                 # Alle Darts "weg" kann auch heissen: eine Hand verdeckt sie gerade. Solange jemand vor dem
                 # Board steht, noch nicht als gezogen werten (sonst zaehlen die restlichen Darts beim
@@ -914,9 +928,11 @@ class MehrkameraSystem:
         # 2) Neue Darts? (bei schnellem Werfen koennen zwei gleichzeitig neu sein)
         roh_vorher = {i: (self.erk[i].ref, self.erk[i].leer) for i in bilder}   # fuer die Rohbilder (Auswertung)
         kands, gross = {}, 0
+        t_start = time.time()
+        ergebnisse = dict(zip(bilder, self._parallel(lambda i: self.erk[i].neuer_dart(bilder[i]), list(bilder))))
         for i, b in bilder.items():
             e = self.erk[i]
-            ks, gesamt = e.neuer_dart(b)
+            ks, gesamt = ergebnisse[i]
             if gesamt > 60000 * e.skala:
                 gross += 1
             if ks:
@@ -1010,6 +1026,9 @@ class MehrkameraSystem:
             neue.append(dict(punkt=tuple(punkt), n=n, datei=datei, kams={
                 i: dict(nach=bilder[i].copy(), maske=cv2.dilate(k["maske"], np.ones((5, 5), np.uint8)))
                 for i, k in kandidaten.items()}, kandidaten=kandidaten))
+        if len(neue) > 1:
+            neue = self._nach_einschlag_ordnen(neue)
+        self._zeiten_loggen(t_start, len(neue))
         for i, b in bilder.items():
             self.erk[i].ref = b.copy()
         for d in neue:
@@ -1019,6 +1038,77 @@ class MehrkameraSystem:
             haupt, alt = feld_mit_alternative(*d["punkt"])
             self.warteschlange.append(("dart", (float(d["punkt"][0]), float(d["punkt"][1])), (haupt, alt), d["n"], d.get("datei")))
         return self.warteschlange.pop(0) if self.warteschlange else None
+
+    def _parallel(self, f, werte):
+        """Pro Kamera dieselbe Rechnung gleichzeitig (OpenCV rechnet dann auf mehreren Kernen)."""
+        if len(werte) < 2:
+            return [f(w) for w in werte]
+        if getattr(self, "_pool", None) is None:
+            self._pool = ThreadPoolExecutor(max_workers=4)
+        return list(self._pool.map(f, werte))
+
+    VERLAUF_TAKT = 0.12   # s zwischen zwei gemerkten Bildern
+    VERLAUF_DAUER = 5.0   # s
+
+    def _verlauf_merken(self, bilder, jetzt):
+        """Kleine Graubilder der letzten Sekunden: Landen zwei Darts zwischen zwei Auswertungen, laesst sich
+        damit nachtraeglich sagen, welcher zuerst steckte."""
+        v = getattr(self, "_verlauf", None)
+        if v is None:
+            v = self._verlauf = deque()
+        if v and jetzt - v[-1][0] < self.VERLAUF_TAKT:
+            return
+        v.append((jetzt, {i: cv2.cvtColor(cv2.resize(b, (b.shape[1] // 2, b.shape[0] // 2),
+                                                    interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+                          for i, b in bilder.items()}))
+        while v and jetzt - v[0][0] > self.VERLAUF_DAUER:
+            v.popleft()
+
+    def _nach_einschlag_ordnen(self, neue):
+        """Mehrere neue Darts in einer Auswertung: nach dem Zeitpunkt ordnen, ab dem ihre Stelle im Bild
+        sich veraendert hat (= Einschlag)."""
+        v = list(getattr(self, "_verlauf", []))
+        if not v:
+            return neue
+        zeiten = []
+        for pos, d in enumerate(neue):
+            je_kamera = []
+            for i, k in d["kandidaten"].items():
+                ref = cv2.cvtColor(cv2.resize(self.erk[i].ref, (self.erk[i].ref.shape[1] // 2, self.erk[i].ref.shape[0] // 2),
+                                              interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY).astype(np.int16)
+                m = cv2.resize(k["maske"], (ref.shape[1], ref.shape[0]), interpolation=cv2.INTER_NEAREST) > 0
+                if m.sum() < 20:
+                    continue
+                for t, bilder in v:
+                    g = bilder.get(i)
+                    if g is not None and (np.abs(g.astype(np.int16)[m] - ref[m]) > 25).mean() > 0.4:
+                        je_kamera.append(t)
+                        break
+            zeiten.append((float(np.median(je_kamera)) if je_kamera else float("inf"), pos))
+        reihenfolge = [pos for _, pos in sorted(zeiten)]
+        if reihenfolge != list(range(len(neue))):
+            print("Reihenfolge der gleichzeitig erkannten Darts nach Einschlagzeit korrigiert")
+        return [neue[p] for p in reihenfolge]
+
+    def _zeiten_loggen(self, t_start, anzahl):
+        """Wie lange hat es gedauert? (protokoll_kameras/zeiten.csv) Wartezeit = Bewegung bis Auswertung,
+        unruhig_bis = wie lange vor der Auswertung sich jede Kamera zuletzt bewegt hat."""
+        try:
+            jetzt = time.time()
+            seit = getattr(self, "_bewegung_seit", None)
+            unruhig = getattr(self, "_unruhig_bis", {})
+            datei = os.path.join(HIER, "protokoll_kameras", "zeiten.csv")
+            neu = not os.path.exists(datei)
+            with open(datei, "a") as f:
+                if neu:
+                    f.write("uhrzeit;neue_darts;darts_im_board;wartezeit_s;rechenzeit_s;" +
+                            ";".join(f"kam{i}_zuletzt_bewegt_vor_s" for i in sorted(self.erk)) + "\n")
+                f.write(f"{time.strftime('%H:%M:%S')};{anzahl};{len(self.darts)};"
+                        f"{(t_start - seit) if seit else -1:.2f};{jetzt - t_start:.2f};" +
+                        ";".join(f"{t_start - unruhig[i]:.2f}" if i in unruhig else "" for i in sorted(self.erk)) + "\n")
+            self._bewegung_seit = None
+        except Exception:
+            pass
 
     def _beste_gruppe(self, kands):
         """Waehlt aus den Kandidaten aller Kameras die Kombination, die am besten zu einem Dart passt
@@ -1209,18 +1299,11 @@ class MehrkameraSystem:
 
     def _jemand_davor(self, bilder):
         """Steht jemand vor dem Board (Arm, Hand, Koerper)? Grosse Veraenderung gegenueber dem leeren Board."""
-        for i, b in bilder.items():
-            e = self.erk[i]
-            if int(e.diff(e.leer, b).sum()) > 8000 * e.skala:
-                return True
-        return False
+        return any(self._parallel(lambda i: int(self.erk[i].diff(self.erk[i].leer, bilder[i]).sum()) > 8000 * self.erk[i].skala,
+                                  list(bilder)))
 
     def _board_leer(self, bilder):
         """Rueckfallebene: sieht das ganze Board wieder aus wie leer?"""
-        leer, gesamt = 0, 0
-        for i, b in bilder.items():
-            e = self.erk[i]
-            gesamt += 1
-            if int(e.diff(e.leer, b).sum()) < 250 * e.skala:
-                leer += 1
-        return gesamt > 0 and leer * 2 > gesamt
+        werte = self._parallel(lambda i: int(self.erk[i].diff(self.erk[i].leer, bilder[i]).sum()) < 250 * self.erk[i].skala,
+                               list(bilder))
+        return len(werte) > 0 and sum(werte) * 2 > len(werte)

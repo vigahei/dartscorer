@@ -45,6 +45,7 @@ def nachrechnen(ordner):
     s._protokoll = lambda *a, **k: None
     s._rohbilder = lambda *a, **k: None
     s._aenderungen = lambda b: None
+    s._zeiten_loggen = lambda *a: None
     with contextlib.redirect_stdout(io.StringIO()):
         r = s._neue_darts(bilder)
     darts = [x for x in ([r] + s.warteschlange if r else []) if x and x[0] == "dart"]
