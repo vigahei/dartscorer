@@ -39,7 +39,7 @@ import karriere
 import spielstaende
 import online
 import spielerprofile as profile_db
-from spiel import Match, dart, checkout
+from spiel import Match, dart, checkout, bild_id
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HIER, "web")
@@ -122,6 +122,8 @@ class App:
         self.karriere = karriere.laden()
         self.mc_vorspann = {}        # Name -> Karriere-Erfolge fuer die MC-Ansage beim Walk-on
         self.online = None           # online.Duell, wenn ein Online-Duell laeuft
+        self.replay = None           # Siegdart des letzten Legs (Kamerabilder fuers TV, "Checkout falsch?" am Handy)
+        self.meldung = None          # kurze Rueckmeldung nach einer Korrektur (TV und Handy)
         self.pairs = pairs.laden()   # laufende Pairs-WM oder None
         self.pairs_match = None      # {runde, index, teil, rundenname, art} waehrend eines Pairs-WM-Matches
 
@@ -138,6 +140,7 @@ class App:
                      karriere=karriere.uebersicht(self.karriere) if self.karriere else None,
                      karriere_match=self.karriere_match,
                      pairs=pairs.uebersicht(self.pairs) if self.pairs else None, pairs_match=self.pairs_match,
+                     replay=self.replay, meldung=self.meldung,
                      ende_korrigierbar=bool(self.bildschirm == "ende" and self.match and getattr(self, "_vor_ende", None)),
                      online=self.online.zustand() if self.online else None,
                      ausbullen=self._ausbullen_zustand(), pause=self.pause, gespeichert=self._spielstand_info(),
@@ -584,6 +587,7 @@ class App:
         self.banner = None
         self.alternative = None
         if typ:
+            self._replay_merken(m, typ)
             self.ansage.game_shot(typ)
             ov = m.overlay or {}
             self.effekt = dict(id=time.time(), typ=typ, name=ov.get("name"), finish=ov.get("finish"),
@@ -627,6 +631,44 @@ class App:
                 ruf = _ruf(m, m.dran)
                 self.einblendung = dict(id=time.time() + 1.6, text=f"{ruf}, you require {rest}")
                 threading.Timer(1.6, lambda: self.ansage.require(ruf, rest)).start()
+
+    def _replay_merken(self, m, typ):
+        """Siegdart merken: das TV zeigt seine Kamerabilder, das Handy bietet direkt 'Checkout falsch?' an."""
+        self.replay = None
+        try:
+            L = getattr(m, "_letztes_leg", None)
+            if not L or not L.get("historie") or not isinstance(m, Match):
+                return
+            e = L["historie"][-1]
+            if not e.get("darts"):
+                return
+            sp = m.spieler[e["spieler"]]
+            d = e["darts"][-1]
+            self.replay = dict(id=time.time(), typ=typ, name=e.get("werfer") or sp["name"], feld=d["label"],
+                               leg_nr=L["leg_nr"], set_nr=L.get("set_nr", 1), index=len(L["historie"]) - 1,
+                               dart=len(e["darts"]) - 1, darts=[x["label"] for x in e["darts"]],
+                               finish=e["zustand"]["rest"][e["spieler"]], bild=bild_id(d.get("bild")),
+                               unsicher=d.get("unsicher"), mensch=not (sp.get("bot") or sp.get("bot_avg")),
+                               einsehen=not (self.online and e["spieler"] != self.online.ich))
+        except Exception as ex:
+            print("Replay nicht gemerkt:", ex)
+
+    def _meldung_korrektur(self, alte, neue, ok, vorher_leg=None, war_ende=False):
+        """Klare Rueckmeldung nach einer Korrektur, auf TV und Handy (und online bei beiden)."""
+        m = self.match
+        if not ok:
+            self.meldung = dict(id=time.time(), ok=False, text="Korrektur hat nicht geklappt – Aufnahme nicht gefunden")
+            return
+        alt_s = " · ".join(d["label"] for d in alte or []) or "–"
+        neu_s = " · ".join(d["label"] for d in neue or []) or "–"
+        geaendert = [f"{a['label']} → {b['label']}" for a, b in zip(alte or [], neue or []) if a["label"] != b["label"]]
+        text = "Geändert: " + (", ".join(geaendert) if geaendert and len(alte or []) == len(neue or []) else f"{alt_s} → {neu_s}")
+        if vorher_leg is not None:
+            if m.sieger is not None:
+                text += " · Match ist trotzdem gewonnen"
+            elif getattr(m, "leg_nr", None) == vorher_leg:
+                text += f" · Leg {vorher_leg} läuft weiter" + (" (Match wieder offen)" if war_ende else "")
+        self.meldung = dict(id=time.time(), ok=True, text=text)
 
     # ---------------------------------------------- Spielstand, Pause, Endsong
     SPIELSTAND = os.path.join(HIER, "spielstand.pkl")
@@ -1174,6 +1216,7 @@ class App:
                 if d.get("pos"):
                     treffer.eintragen(werfer, d["pos"], rest_vorher)     # fuers Trefferbild
                 self.banner = None
+                self.replay = None
                 self._nach_aenderung(vorher)
                 self._geaendert()
 
@@ -1311,10 +1354,11 @@ class App:
                 k_ = int(a.get("index", -1))
                 hist = getattr(self.match, "_historie", None) or []
                 alte_d = hist[k_]["darts"] if 0 <= k_ < len(hist) and isinstance(hist[k_], dict) else []
-                if self.match.aufnahme_korrigieren(k_, neue) and not self.wm_match \
-                        and not self.online and not self.karriere_match:
+                ok_ = self.match.aufnahme_korrigieren(k_, neue)
+                if ok_ and not self.wm_match and not self.online and not self.karriere_match:
                     self._spielstand_speichern()
                 self._fehlerbilder(alte_d, neue)
+                self._meldung_korrektur(alte_d, neue, ok_)
                 if self.match.sieger is not None:
                     self._match_buchen(self.match)
                     self.bildschirm = "ende"
@@ -1324,13 +1368,18 @@ class App:
                 neue = [dart(w) for w in a.get("darts", []) if dart(w)]
                 war_ende = self.bildschirm == "ende" and m.sieger is not None
                 if war_ende and not getattr(self, "_vor_ende", None):
+                    self.meldung = dict(id=time.time(), ok=False, text="Dieses Match ist schon abgeschlossen und lässt sich nicht mehr ändern")
                     return
                 if self.online and not a.get("_online"):
                     self.online.zug(dict(typ=typ, index=a.get("index"), darts=a.get("darts", [])))
                 ll = getattr(m, "_letztes_leg", None) or {}
                 k_ = int(a.get("index", -1))
                 alte_d = ll["historie"][k_].get("darts", []) if 0 <= k_ < len(ll.get("historie") or []) else []
-                if m.vorleg_korrigieren(k_, neue):
+                vorher_leg = ll.get("leg_nr")
+                ok_ = m.vorleg_korrigieren(k_, neue)
+                self._meldung_korrektur(alte_d, neue, ok_, vorher_leg, war_ende)
+                if ok_:
+                    self.replay = None
                     self._fehlerbilder(alte_d, neue)
                     if war_ende:
                         # Match war schon gebucht: alles zuruecknehmen, Endsong aus
@@ -1372,7 +1421,7 @@ class App:
                 w = _r.uniform(0, 2 * math.pi)
                 threading.Thread(target=self._bull, args=(round(mm * math.cos(w), 1), round(mm * math.sin(w), 1)),
                                  daemon=True).start()
-            elif typ == "einstellung" and a.get("schluessel") in ("thema", "auto_thema", "musik_quelle"):
+            elif typ == "einstellung" and a.get("schluessel") in ("thema", "auto_thema", "musik_quelle", "replay"):
                 self.einstellungen[a["schluessel"]] = a.get("wert")
                 json_speichern(EINSTELLUNGEN, self.einstellungen)
                 if a["schluessel"] == "musik_quelle":
@@ -1697,6 +1746,49 @@ def server_starten(app):
             except (BrokenPipeError, ConnectionResetError):
                 pass    # Browser hat die Verbindung vorher geschlossen (z. B. Seite neu geladen) - harmlos
 
+        def _dartbild(self, pfad):
+            """Kamerabilder eines Darts (aus seinem _roh-Ordner) fuer Replay und Korrektur:
+            /api/dartbild/<tag>/<name>/info  -> {kams: [{k, x, y}]} (Spitze in 0..1 des Bildes)
+            /api/dartbild/<tag>/<name>/<k>_<vorher|nachher>.jpg"""
+            import re as _re
+            mt = _re.fullmatch(r"/api/dartbild/(\d{4}-\d{2}-\d{2})/([A-Za-z0-9_\-]+)/(info|(\d)_(vorher|nachher)\.jpg)", pfad)
+            if not mt:
+                return self._senden(404, b"", "text/plain")
+            basis = os.path.join(HIER, "protokoll_kameras")
+            roh = os.path.join(basis, mt.group(1), mt.group(2) + "_roh")
+            if not os.path.isdir(roh):          # schon korrigiert: liegt dann (auch) im Ordner "korrigiert"
+                import glob as _g
+                treffer = sorted(_g.glob(os.path.join(basis, "korrigiert", mt.group(2) + "__*_roh")))
+                roh = treffer[-1] if treffer else roh
+            for _ in range(15):                 # Rohbilder werden im Hintergrund geschrieben: kurz warten
+                if os.path.isfile(os.path.join(roh, "info.json")):
+                    break
+                time.sleep(0.2)
+            try:
+                if mt.group(3) == "info":
+                    with open(os.path.join(roh, "info.json")) as f:
+                        info = json.load(f)
+                    import mehrkamera as _mk
+                    kams = []
+                    for k, e in sorted(info.get("kalibrierung", {}).items()):
+                        if not e.get("modell") or not os.path.isfile(os.path.join(roh, f"kam{k}_nachher.jpg")):
+                            continue
+                        mo = _mk.Modell.aus_dict(e["modell"])
+                        x, y = mo.board_zu_bild([info["punkt"]])[0]
+                        kams.append(dict(k=int(k), x=float(x) / mo.w, y=float(y) / mo.h))
+                    kams.sort(key=lambda c: not (0.05 < c["x"] < 0.95 and 0.05 < c["y"] < 0.95))   # Spitze im Bild zuerst
+                    return self._senden(200, json.dumps(dict(kams=kams, feld=info.get("feld"))).encode(), "application/json")
+                import cv2
+                bild = cv2.imread(os.path.join(roh, f"kam{mt.group(4)}_{mt.group(5)}.jpg"))
+                if bild is None:
+                    return self._senden(404, b"", "text/plain")
+                bild = cv2.resize(bild, (960, int(960 * bild.shape[0] / bild.shape[1])), interpolation=cv2.INTER_AREA)
+                ok, jpg = cv2.imencode(".jpg", bild, [cv2.IMWRITE_JPEG_QUALITY, 84])
+                return self._senden(200, jpg.tobytes(), "image/jpeg")
+            except Exception as e:
+                print("Dartbild:", e)
+                return self._senden(404, b"", "text/plain")
+
         def do_GET(self):
             pfad = self.path.split("?")[0]
             if pfad.startswith("/api/spotify_suche"):
@@ -1756,6 +1848,8 @@ def server_starten(app):
                 ok, jpg = cv2.imencode(".jpg", cv2.resize(bild, (960, int(960 * bild.shape[0] / bild.shape[1]))),
                                        [cv2.IMWRITE_JPEG_QUALITY, 80])
                 return self._senden(200, jpg.tobytes(), "image/jpeg")
+            if pfad.startswith("/api/dartbild/"):
+                return self._dartbild(pfad)
             if pfad == "/api/sicherungen":
                 return self._senden(200, json.dumps(sicherung.liste()).encode(), "application/json")
             if pfad == "/api/export":
@@ -1905,6 +1999,7 @@ def kamera_schleife(app, indizes=None):
             if ereignis[0] == "dart":
                 _, mm, (haupt, alt), n = ereignis[:4]
                 bilddatei = ereignis[4] if len(ereignis) > 4 else None
+                unsicher = ereignis[5] if len(ereignis) > 5 else None
                 name = haupt[0]
                 ring = None
                 if name.isdigit():
@@ -1914,6 +2009,10 @@ def kamera_schleife(app, indizes=None):
                 d["pos"] = [round(mm[0], 1), round(mm[1], 1)]
                 if bilddatei:
                     d["bild"] = bilddatei
+                if unsicher:
+                    d["unsicher"] = unsicher
+                if alt:
+                    d["alt"] = alt[0]
                 with app.lock:
                     app.alternative = alt[0] if alt else None
                 print(f"Dart: {name} bei ({mm[0]:.0f}, {mm[1]:.0f}) mm, gesehen von {n} Kamera(s)")

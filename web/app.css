@@ -851,3 +851,126 @@ html[data-turnier="qs"] .kar-e,html[data-turnier="qs"] .chip:not(.an){color:var(
 .schatten-karte .sch-name{font-weight:800;font-size:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-karte.schatten-karte{position:relative;border:1px dashed var(--schatten)}
 .chip.an.sch{background:var(--schatten);border-color:var(--schatten);color:#0b0f0e}
+
+/* ---------- Verlauf: alle Legs untereinander, einzelne Darts antippen */
+.vl-box{width:min(600px,96vw)!important}
+.vl-liste{display:flex;flex-direction:column;gap:8px;max-height:64vh;overflow:auto;padding-right:2px}
+.vl-leg{display:flex;justify-content:space-between;align-items:center;padding:10px 2px 0}
+.vl-leg .lab{font-size:12px}
+.vl-sieg{font-size:13px;color:var(--accent);font-weight:600}
+.vl-leer{font-size:14px;color:var(--dim);padding:4px 2px}
+.vl-auf{display:grid;grid-template-columns:96px minmax(0,1fr) 58px;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.vl-auf.sieg{border-color:rgba(61,255,138,.5);background:var(--tint)}
+.vl-w{font-family:var(--num);font-weight:700;font-size:19px;letter-spacing:1px;color:#C9D3CE;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vl-w small{display:block;font:400 11px var(--sans);color:var(--dim);letter-spacing:0;text-transform:none}
+.vl-chips{display:flex;gap:6px}
+.vl-chip{flex:1;min-height:44px;font-family:var(--num);font-weight:700;font-size:21px;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--text)}
+.vl-chip:hover:not(:disabled){border-color:var(--accent)}
+.vl-chip.d{color:var(--accent)}
+.vl-chip.u{border-color:#6a5220;background:#1F1A10;color:var(--amber)}
+.vl-chip.gew{outline:2px solid var(--accent);outline-offset:1px}
+.vl-chip.leer{color:var(--dim);border-style:dashed}
+.vl-chip.leer:disabled{border-color:transparent;background:transparent}
+.vl-sum{text-align:right;font-family:var(--num);font-weight:700;font-size:21px}
+.vl-sum small{display:block;font:400 11px var(--sans);color:var(--dim)}
+.vl-hint{font-size:13px;color:var(--muted);text-align:center}
+/* Einen Dart ändern */
+.da-box{width:min(460px,96vw)!important;gap:12px!important}
+.da-box.sieg{border:2px solid var(--amber)}
+.da-kopf{display:flex;gap:12px;align-items:center}
+.da-thumb{flex:0 0 76px;height:76px;border-radius:8px;border:1px solid var(--line);background:#000 no-repeat;position:relative}
+.da-thumb.da::after,.sd-thumb.da::after{content:'';position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid var(--accent);border-radius:50%;box-shadow:0 0 8px rgba(61,255,138,.7)}
+.da-titel{font-family:var(--num);font-weight:800;font-size:32px;letter-spacing:1px;line-height:1.1}
+.da-vorschlag{min-height:44px;border-radius:8px;border:1px solid #4A3A1A;background:#1F1A10;color:var(--amber);font-size:15px}
+.da-vorschlag b{font-family:var(--num);font-size:20px;letter-spacing:1px}
+.da-seg{display:flex;background:var(--panel2);border-radius:10px;padding:3px;gap:3px}
+.da-seg button{flex:1;min-height:40px;border:none;border-radius:8px;background:transparent;color:var(--muted);font-weight:600;font-size:15px}
+.da-seg button.an{background:var(--accent);color:var(--ink)}
+.da-raster{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.da-f{min-height:44px;font-family:var(--num);font-weight:700;font-size:20px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;color:var(--text)}
+.da-f.an{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+.da-raster .da-f:last-child{grid-column:span 3}
+.da-vgl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.da-vgl>div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:13px;color:var(--muted);line-height:1.45}
+.da-vgl b{display:block;font-family:var(--num);font-size:19px;color:var(--text);letter-spacing:1px}
+.da-vgl .neu{border-color:rgba(61,255,138,.5)}.da-vgl .neu b{color:var(--accent)}
+.da-folge{font-size:13px;color:var(--amber);background:#1F1A10;border-radius:8px;padding:8px 11px}
+.da-knoepfe{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.da-ok{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--ink)!important;font-weight:700}
+.da-ok:disabled{opacity:.35}
+/* Siegdart-Karte am Handy */
+.sd-box{width:min(420px,94vw)!important}
+.sd-feld{font-family:var(--num);font-weight:800;font-size:60px;line-height:1;color:var(--accent)}
+.sd-warn{font-size:14px;color:var(--amber);background:#1F1A10;border:1px solid #4A3A1A;border-radius:8px;padding:9px 12px}
+.sd-thumbs{display:flex;gap:6px}
+.sd-thumb{flex:1;aspect-ratio:1;border-radius:8px;border:1px solid var(--line);background:#000 no-repeat;position:relative}
+.sd-ok{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--ink)!important;font-weight:700}
+.sd-falsch{background:#1F1A10!important;border-color:#4A3A1A!important;color:var(--amber)!important;font-weight:600}
+/* unsichere Darts in der laufenden Aufnahme */
+.dk.u{border-color:#6a5220!important}.dk.u .w{color:var(--amber)!important}.dk.u .l{color:var(--amber)}
+.r-tile.u{border-color:#6a5220}.r-tile.u .k-wert{color:var(--amber)}
+/* Rückmeldung */
+#meldung{position:fixed;left:50%;bottom:28px;z-index:80;transform:translate(-50%,30px);opacity:0;pointer-events:none;display:flex;gap:12px;align-items:center;width:max-content;max-width:min(680px,92vw);padding:14px 20px;border-radius:12px;background:var(--accent);color:var(--ink);font-weight:600;font-size:17px;box-shadow:0 12px 40px rgba(0,0,0,.5);transition:opacity .25s,transform .25s}
+#meldung.an{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#meldung.fehler{background:#3A1717;color:#FFB3AB;border:1px solid #6A2A2A}
+#meldung b{font-size:20px}
+/* ---------- Siegdart-Replay (TV) */
+#replay{position:fixed;inset:0;z-index:60;display:none;overflow:hidden}
+#replay.los{display:block}
+.rp-buehne{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0}
+.rp-dimm{position:absolute;inset:-400px;background:radial-gradient(ellipse at 50% 45%,rgba(5,10,8,.84),rgba(3,6,5,.97));opacity:0}
+.rp-streifen{position:absolute;left:-20%;top:0;width:28%;height:100%;background:linear-gradient(90deg,transparent,rgba(61,255,138,.9) 50%,transparent);transform:skewX(-18deg) translateX(-120%);opacity:0;mix-blend-mode:screen}
+.rp-titel{position:absolute;left:96px;top:86px;display:flex;align-items:flex-end;gap:26px}
+.rp-gs{font-family:var(--num);font-weight:800;font-size:132px;line-height:.82;letter-spacing:4px;color:var(--accent);clip-path:inset(0 100% 0 0)}
+.rp-info{padding-bottom:10px;opacity:0;transform:translateX(-20px)}
+.rp-wer{font-family:var(--num);font-weight:800;font-size:46px;letter-spacing:2px;line-height:1;text-transform:uppercase}
+.rp-was{font-size:19px;color:var(--muted);margin-top:6px;letter-spacing:1px}
+.rp-balken{position:absolute;left:0;bottom:-18px;height:5px;width:0;background:var(--accent)}
+.rp-panels{position:absolute;left:96px;right:96px;top:300px;display:flex;gap:28px;justify-content:center}
+.rp-panel{position:relative;flex:0 1 456px;aspect-ratio:16/9;clip-path:polygon(0 0,0 0,0 100%,0 100%);background:#000}
+.rp-img{position:absolute;inset:0;overflow:hidden}
+.rp-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:var(--ox) var(--oy)}
+.rp-img img.rp-nach{opacity:0}
+.rp-blitz{position:absolute;inset:0;background:#fff;opacity:0}
+.rp-ring{position:absolute;left:var(--ox);top:var(--oy);width:70px;height:70px;margin:-35px 0 0 -35px;border:4px solid var(--accent);border-radius:50%;box-shadow:0 0 22px rgba(61,255,138,.8),inset 0 0 12px rgba(61,255,138,.5);opacity:0;transform:scale(2.4)}
+.rp-kam{position:absolute;left:44px;top:12px;font:600 12px var(--sans);letter-spacing:3px;color:#fff;background:rgba(0,0,0,.55);padding:5px 9px;border-radius:3px;opacity:0}
+.rp-feld{position:absolute;left:50%;top:640px;transform:translateX(-50%);display:flex;align-items:center;gap:22px;opacity:0;white-space:nowrap}
+.rp-fz{font-family:var(--num);font-weight:800;font-size:96px;line-height:1;background:var(--accent);color:var(--ink);padding:4px 30px 0;border-radius:6px;letter-spacing:3px}
+.rp-fz.u{background:var(--amber)}
+.rp-ft{font-family:var(--num);font-weight:700;font-size:40px;letter-spacing:3px;color:var(--text)}
+.rp-ft small{display:block;font:400 17px var(--sans);letter-spacing:1px;color:var(--muted);margin-top:4px}
+#replay.unsicher .rp-ft small{color:var(--amber)}
+.rp-falsch{position:absolute;right:96px;bottom:70px;display:flex;align-items:center;gap:16px;padding:14px 22px 14px 16px;background:#1F1A10;border:1px solid #4A3A1A;border-radius:10px;opacity:0;transform:translateY(20px);text-align:left;color:inherit}
+.rp-uhr{width:46px;height:46px}.rp-uhr circle{fill:none;stroke-width:4}
+.rp-falsch b{font-family:var(--num);font-weight:800;font-size:30px;letter-spacing:2px;color:var(--amber);display:block;line-height:1}
+.rp-falsch span{font-size:15px;color:var(--muted)}
+#replay.los .rp-dimm{animation:rpDimm 9.8s linear forwards}
+@keyframes rpDimm{0%{opacity:0}4%{opacity:1}94%{opacity:1}100%{opacity:0}}
+#replay.unsicher .rp-dimm{animation-duration:12.5s}
+#replay.los .rp-streifen{animation:rpStreif .8s cubic-bezier(.6,0,.3,1) .1s forwards}
+@keyframes rpStreif{0%{opacity:1;transform:skewX(-18deg) translateX(-120%)}100%{opacity:1;transform:skewX(-18deg) translateX(560%)}}
+#replay.los .rp-gs{animation:rpWisch .55s cubic-bezier(.7,0,.2,1) .35s forwards}
+@keyframes rpWisch{to{clip-path:inset(0 0 0 0)}}
+#replay.los .rp-info{animation:rpRein .5s ease-out .75s forwards}
+@keyframes rpRein{to{opacity:1;transform:none}}
+#replay.los .rp-balken{animation:rpBalk .7s cubic-bezier(.7,0,.2,1) .45s forwards}
+@keyframes rpBalk{to{width:100%}}
+#replay.los .rp-panel{animation:rpPanel .6s cubic-bezier(.75,0,.2,1) calc(.8s + var(--i) * .15s) forwards}
+@keyframes rpPanel{to{clip-path:polygon(7% 0,100% 0,93% 100%,0 100%)}}
+#replay.los .rp-kam{animation:rpRein .3s 1.5s forwards}
+#replay.los .rp-img img{animation:rpZoom 2.2s cubic-bezier(.65,0,.25,1) 2.7s forwards}
+#replay.los .rp-img img.rp-nach{animation:rpSchnitt .01s calc(2.1s + var(--i) * .08s) forwards,rpZoom 2.2s cubic-bezier(.65,0,.25,1) 2.7s forwards}
+@keyframes rpSchnitt{to{opacity:1}}
+@keyframes rpZoom{to{transform:scale(3.4)}}
+#replay.los .rp-blitz{animation:rpBlitz .45s ease-out calc(2.1s + var(--i) * .08s)}
+@keyframes rpBlitz{0%{opacity:.9}100%{opacity:0}}
+#replay.los .rp-ring{animation:rpRing .5s cubic-bezier(.2,1.4,.4,1) 4.7s forwards,rpPuls 1.4s ease-in-out 5.2s infinite}
+@keyframes rpRing{to{opacity:1;transform:scale(1)}}
+@keyframes rpPuls{50%{box-shadow:0 0 40px rgba(61,255,138,1),inset 0 0 20px rgba(61,255,138,.8)}}
+#replay.los .rp-feld{animation:rpFeld .5s cubic-bezier(.2,1.2,.4,1) 5s forwards}
+@keyframes rpFeld{0%{opacity:0;transform:translateX(-50%) translateY(30px)}100%{opacity:1;transform:translateX(-50%)}}
+#replay.los .rp-falsch{animation:rpRein .4s ease-out 5.6s forwards}
+#replay.los .rp-lauf{animation:rpUhr 3.6s linear 5.7s forwards}
+#replay.unsicher .rp-lauf{animation-duration:6.4s}
+@keyframes rpUhr{to{stroke-dashoffset:138}}
+@media (prefers-reduced-motion:reduce){#replay.los *{animation-duration:.01s!important;animation-delay:0s!important}}

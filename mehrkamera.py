@@ -1081,6 +1081,14 @@ class MehrkameraSystem:
                 for i, k in kandidaten.items()}, kandidaten=kandidaten))
         if len(neue) > 1:
             neue = self._nach_einschlag_ordnen(neue)
+        mehr = self._mehr_darts_als_gefunden(ergebnisse, len(neue))
+        for d in neue:
+            if mehr:
+                d["unsicher"] = "mehrere"
+            elif d["n"] < 2:
+                d["unsicher"] = "eine_kamera"
+        if mehr:
+            print(f"Achtung: Board sieht nach etwa {mehr} neuen Darts aus, erkannt wurden {len(neue)} - als unsicher markiert")
         self._zeiten_loggen(t_start, len(neue), bilder)
         for i, b in bilder.items():
             self.erk[i].ref = b.copy()
@@ -1089,8 +1097,33 @@ class MehrkameraSystem:
                 self.letzte_spitzen.setdefault(i, []).append(tuple(k["px"]))
             self.darts.append(d)
             haupt, alt = feld_mit_alternative(*d["punkt"])
-            self.warteschlange.append(("dart", (float(d["punkt"][0]), float(d["punkt"][1])), (haupt, alt), d["n"], d.get("datei")))
+            self.warteschlange.append(("dart", (float(d["punkt"][0]), float(d["punkt"][1])), (haupt, alt), d["n"], d.get("datei"),
+                                       d.get("unsicher")))
         return self.warteschlange.pop(0) if self.warteschlange else None
+
+    def _mehr_darts_als_gefunden(self, ergebnisse, gefunden):
+        """Hat sich am Board deutlich mehr veraendert, als die gefundenen Darts erklaeren? (Typisch: zwei oder
+        drei Darts kamen zwischen zwei Pruefungen dazu und verdecken sich gegenseitig.) Vergleicht die
+        geaenderte Flaeche jeder Kamera mit ihrer ueblichen Flaeche fuer EINEN Dart. Gibt die geschaetzte Zahl
+        neuer Darts zurueck, wenn sie groesser ist als die gefundene, sonst 0."""
+        typ = getattr(self, "_flaeche_ein_dart", None)
+        if typ is None:
+            typ = self._flaeche_ein_dart = {}
+        verh = []
+        for i, (ks, gesamt) in ergebnisse.items():
+            liste = typ.get(i) or []
+            basis = float(np.median(liste)) if len(liste) >= 5 else 2000.0 * self.erk[i].skala
+            if basis > 0:
+                verh.append(gesamt / basis)
+        schaetzung = float(np.median(verh)) if len(verh) >= 2 else 0.0
+        if 1 <= gefunden < 3 and schaetzung >= 1.9 and round(schaetzung) > gefunden:
+            return max(gefunden + 1, min(3, int(round(schaetzung))))
+        if gefunden == 1:
+            for i, (ks, gesamt) in ergebnisse.items():      # uebliche Flaeche fuer einen Dart weiterlernen
+                if gesamt > 0:
+                    typ.setdefault(i, []).append(gesamt)
+                    del typ[i][:-25]
+        return 0
 
     def _parallel(self, f, werte):
         """Pro Kamera dieselbe Rechnung gleichzeitig (OpenCV rechnet dann auf mehreren Kernen)."""

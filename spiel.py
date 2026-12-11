@@ -26,6 +26,14 @@ def dart(label, ring=None):
     return dict(label=name, wert=m * s, mult=m, seg=s, ring=r)
 
 
+def bild_id(pfad):
+    """Kurzer Schluessel fuers Kamerabild eines Darts ("2026-12-10/203031_dart053_D20"), fuer /api/dartbild."""
+    if not pfad:
+        return None
+    import os
+    return os.path.basename(os.path.dirname(pfad)) + "/" + os.path.basename(pfad)[:-4]
+
+
 def ist_double(d):
     return d["mult"] == 2
 
@@ -364,18 +372,23 @@ class Match:
                 break
         return True
 
+    def _verlauf_eintrag(self, k, e):
+        sp = e["spieler"]
+        return dict(index=k, name=e.get("werfer") or self.spieler[sp]["name"], spieler=sp, out=self.spieler[sp]["out"],
+                    darts=[d["label"] for d in e["darts"]], pos=[d.get("pos") for d in e["darts"]],
+                    unsicher=[d.get("unsicher") for d in e["darts"]], alt=[d.get("alt") for d in e["darts"]],
+                    bilder=[bild_id(d.get("bild")) for d in e["darts"]],
+                    punkte=e["punkte"], bust=e["bust"], rest=e["rest"], rest_vorher=e["zustand"]["rest"][sp])
+
     def vorleg_info(self):
         L = self._letztes_leg
         if not L:
             return None
-        return dict(leg_nr=L["leg_nr"], set_nr=L["set_nr"], sieger=L["sieger"], verlauf=[
-            dict(index=k, name=e.get("werfer") or self.spieler[e["spieler"]]["name"], darts=[d["label"] for d in e["darts"]],
-                 punkte=e["punkte"], bust=e["bust"], rest=e["rest"],
-                 rest_vorher=e["zustand"]["rest"][e["spieler"]]) for k, e in enumerate(L["historie"])])
+        return dict(leg_nr=L["leg_nr"], set_nr=L["set_nr"], sieger=L["sieger"],
+                    verlauf=[self._verlauf_eintrag(k, e) for k, e in enumerate(L["historie"])])
 
     def verlauf_leg(self):
-        return [dict(index=k, name=e.get("werfer") or self.spieler[e["spieler"]]["name"], darts=[d["label"] for d in e["darts"]],
-                     pos=[d.get("pos") for d in e["darts"]], punkte=e["punkte"], bust=e["bust"], rest=e["rest"]) for k, e in enumerate(self._historie)]
+        return [self._verlauf_eintrag(k, e) for k, e in enumerate(self._historie or [])]
 
     def _abschliessen(self):
         """Aufnahme beenden (Darts gezogen). Fehlende Darts zaehlen als daneben.
@@ -618,6 +631,7 @@ class Match:
                     leg_nr=self.leg_nr, set_nr=self.set_nr,
                     aufnahme=[d["label"] for d in self.aufnahme], summe=e["punkte"],
                     aufnahme_pos=[d.get("pos") for d in self.aufnahme],
+                    aufnahme_unsicher=[d.get("unsicher") for d in self.aufnahme],
                     bust=e["bust"], gewonnen=e["gewonnen"], checkout=weg, checkout_alt=alt, checkout_grund=grund, overlay=self.overlay,
                     sieger=self.sieger, stand=self.stand_text(), beginner=self.beginner,
                     ziel_legs=self.lps if self.einheit == "sets" else self.ziel(self.anzahl),

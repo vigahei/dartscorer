@@ -131,7 +131,7 @@ function turnierSub() {
   return '';
 }
 
-let letzteTvStat = null, letzterStatwert = null, statwertBis = 0;
+let letzteTvStat = null, letzterStatwert = null, statwertBis = 0, letzterReplay = null, letzteMeldung = null;
 // Statistik-Tafel wie im TV: fliegt von links rein, 12 Sekunden, Taste oder Klick schliesst
 function tvStatZeigen(t) {
   if (!t || !Z || Z.bildschirm !== 'spiel') return;
@@ -160,10 +160,18 @@ function uebernehmen(z) {
   if (!z || z.fehler) return;
   const erst = Z === null;
   Z = z;
-  if (erst) { letzterEffekt = z.effekt && z.effekt.id; letzteEinbl = z.einblendung && z.einblendung.id; letzteTvStat = z.tv_stat && z.tv_stat.id; letzterStatwert = z.statwert && z.statwert.id; }
+  if (erst) { letzterEffekt = z.effekt && z.effekt.id; letzteEinbl = z.einblendung && z.einblendung.id; letzteTvStat = z.tv_stat && z.tv_stat.id; letzterStatwert = z.statwert && z.statwert.id; letzterReplay = z.replay && z.replay.id; letzteMeldung = z.meldung && z.meldung.id; }
   if (z.tv_stat && z.tv_stat.id !== letzteTvStat) { letzteTvStat = z.tv_stat.id; if (!REMOTE) setTimeout(() => tvStatZeigen(z.tv_stat), 5800); }
   if (z.statwert && z.statwert.id !== letzterStatwert) { letzterStatwert = z.statwert.id; statwertBis = Date.now() + 5000; setTimeout(rendern, 5100); }
   if (z.effekt && z.effekt.id !== letzterEffekt) { letzterEffekt = z.effekt.id; if (!REMOTE) effektZeigen(z.effekt); }
+  if (z.meldung && z.meldung.id !== letzteMeldung) { letzteMeldung = z.meldung.id; meldungZeigen(z.meldung); }
+  if (z.replay && z.replay.id !== letzterReplay) {
+    letzterReplay = z.replay.id;
+    const r = z.replay;
+    if (!REMOTE && r.bild && (z.einstellungen || {}).replay !== false) replayStarten(r);
+    if (REMOTE && r.mensch && r.einsehen) setTimeout(() => { if (Z && Z.replay && Z.replay.id === r.id) siegdartKarte(r); }, 1800);
+  }
+  if (!z.replay && !$modal.hidden && document.getElementById('sd-ok')) $modal.hidden = true;
   if (z.einblendung && z.einblendung.id !== letzteEinbl) {
     letzteEinbl = z.einblendung.id;
     setTimeout(() => { einblBis = Date.now() + 4500; rendern(); setTimeout(rendern, 4600); }, 1200);
@@ -175,7 +183,7 @@ setInterval(laden, 300);
 laden();
 
 function skalieren() {
-  document.querySelectorAll('.sb, .buehne2, #tafel .tf').forEach((b) => {
+  document.querySelectorAll('.sb, .buehne2, #tafel .tf, .rp-buehne').forEach((b) => {
     const s = Math.min(innerWidth / 1600, innerHeight / 900);
     b.style.transform = `translate(${(innerWidth - 1600 * s) / 2}px, ${(innerHeight - 900 * s) / 2}px) scale(${s})`;
   });
@@ -866,46 +874,185 @@ function pauseZeigen() {
   el.querySelector('#p-menue').onclick = verlassenDialog;
 }
 
-// ============================================================ Verlauf (Rückgängig über Aufnahmen)
+// ============================================================ Verlauf & Korrigieren (einzelne Darts)
+function dartWert(l) {
+  l = String(l || '').toUpperCase();
+  if (l === 'BULL') return 50; if (l === '25') return 25;
+  const n = parseInt(l.replace(/^[TD]/, ''), 10) || 0;
+  return l[0] === 'T' ? 3 * n : l[0] === 'D' ? 2 * n : n;
+}
+const istDoppel = (l) => /^D/.test(l) || l === 'BULL';
+const dartbildUrl = (id, k, art) => `/api/dartbild/${id}/${k}_${art}.jpg`;
+const _bildInfo = {};
+function bildInfo(id) {
+  if (!id) return Promise.resolve(null);
+  if (!_bildInfo[id]) _bildInfo[id] = fetch(`/api/dartbild/${id}/info`, { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).catch(() => null);
+  return _bildInfo[id];
+}
+// Quadratischer Ausschnitt um die Spitze (Bild ist 16:9)
+function ausschnitt(el, id, kam, zoom = 4) {
+  const W = zoom, H = zoom * 9 / 16;
+  const px = Math.max(0, Math.min(100, (kam.x * W - 0.5) / (W - 1) * 100)), py = Math.max(0, Math.min(100, (kam.y * H - 0.5) / (H - 1) * 100));
+  el.style.backgroundImage = `url(${dartbildUrl(id, kam.k, 'nachher')})`;
+  el.style.backgroundSize = `${W * 100}% auto`;
+  el.style.backgroundPosition = `${px.toFixed(1)}% ${py.toFixed(1)}%`;
+  el.classList.add('da');
+}
+function thumbsFuellen(root) {
+  root.querySelectorAll('[data-bildid]').forEach(async (el) => {
+    const info = await bildInfo(el.dataset.bildid);
+    const kam = info && info.kams[+(el.dataset.kam || 0)];
+    if (kam) ausschnitt(el, el.dataset.bildid, kam); else el.remove();
+  });
+}
+function legEintraege() {
+  const sp = Z.spiel, imSpiel = Z.bildschirm === 'spiel';
+  const gruppen = [];
+  if (imSpiel) gruppen.push({ vor: false, titel: `Leg ${sp.leg_nr}`, sieger: null, v: sp.leg_verlauf || [] });
+  if (sp.vorleg) gruppen.push({ vor: true, titel: `Leg ${sp.vorleg.leg_nr}`, sieger: sp.vorleg.sieger, v: sp.vorleg.verlauf });
+  return gruppen;
+}
 function verlaufDialog(startTab, nurBearbeiten) {
   if (!Z || !Z.spiel || (Z.bildschirm !== 'spiel' && Z.bildschirm !== 'ende')) return;
-  const sp = Z.spiel, vl = sp.vorleg, imSpiel = Z.bildschirm === 'spiel';
-  let tab = startTab || (imSpiel ? 'jetzt' : 'vor');
+  if (nurBearbeiten && Z.spiel.vorleg) {
+    const v = Z.spiel.vorleg.verlauf, e = v[v.length - 1];
+    return dartAendern(e, e.darts.length - 1, true, null);
+  }
   const liste = () => {
-    const vor = tab === 'vor' && vl;
-    const v = vor ? vl.verlauf : (sp.leg_verlauf || []);
-    const tabs = (imSpiel && vl) ? `<div class="chips"><button type="button" class="chip${tab === 'jetzt' ? ' an' : ''}" data-vt="jetzt">Leg ${sp.leg_nr} (läuft)</button><button type="button" class="chip${tab === 'vor' ? ' an' : ''}" data-vt="vor" style="${tab === 'vor' ? 'background:var(--amber);border-color:var(--amber);color:#1A1206' : 'border-color:var(--amber);color:var(--amber)'}">Leg ${vl.leg_nr} · ${esc(vl.sieger)} hat gewonnen</button></div>` : '';
-    const letzte = v.length - 1;
-    $modal.innerHTML = `<div class="card box" style="width:min(760px,94vw)">${tabs}
-      <div style="display:flex;justify-content:space-between"><div class="lab">${vor ? `Leg ${vl.leg_nr} · gewonnen von ${esc(vl.sieger)}` : 'Verlauf · Leg ' + sp.leg_nr}</div><span style="font-size:13px;color:var(--muted)">${v.length} Aufnahmen</span></div>
-      <div style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto">${v.length ? v.map((e, i) => `<button type="button" class="vz" data-v="${e.index}" style="${vor && i === letzte ? 'border:2px solid var(--amber);background:#1F1A10' : ''}"><span class="num" style="font-weight:700;font-size:22px;text-transform:uppercase">${esc(e.name)}</span><span style="color:#C9D3CE">${e.darts.map(esc).join(' · ')}</span><span style="color:${vor && i === letzte ? 'var(--accent)' : 'var(--muted)'};font-weight:700">${e.bust ? 'BUST' : e.punkte}${vor && i === letzte ? ' ✓' : ''}</span><span style="color:var(--muted)">${e.rest}</span></button>`).join('')
-        : '<div style="color:var(--muted)">In diesem Leg gibt es noch keine abgeschlossene Aufnahme.</div>'}</div>
-      ${vor && imSpiel ? `<div style="padding:12px 16px;border-radius:8px;background:#1F1A10;color:var(--amber);font-size:14px;line-height:1.5">Wird eine Aufnahme aus Leg ${vl.leg_nr} geändert, wird Leg ${vl.leg_nr} wieder geöffnet. Leg ${sp.leg_nr} wird dabei verworfen${(sp.leg_verlauf || []).length ? ` (bisher ${(sp.leg_verlauf || []).length} Aufnahmen)` : ''}.</div>` : ''}
-      ${vor && !imSpiel ? '<div style="padding:12px 16px;border-radius:8px;background:#1F1A10;color:var(--amber);font-size:14px;line-height:1.5">War die Siegeraufnahme falsch, wird das Match wieder geöffnet. Ergebnis, Statistik und Turnierbaum werden zurückgenommen und erst gezählt, wenn das Match wirklich zu Ende ist.</div>' : ''}
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="font-size:13px;color:var(--muted)">Aufnahme antippen, um sie zu korrigieren. Alles danach wird neu berechnet.</span><button type="button" class="knopf klein" id="v-zu">Schließen</button></div></div>`;
+    const gruppen = legEintraege();
+    const zeile = (e, g, letzte) => {
+      const sieg = g.vor && letzte;
+      const chips = [0, 1, 2].map((k) => {
+        const w = e.darts[k];
+        if (w === undefined) return `<button type="button" class="vl-chip leer" ${sieg ? 'disabled' : `data-vi="${e.index}" data-vk="${k}" data-vv="${g.vor ? 1 : 0}"`} aria-label="Dart ${k + 1} nachtragen">${sieg ? '' : '+'}</button>`;
+        const u = e.unsicher && e.unsicher[k];
+        return `<button type="button" class="vl-chip${istDoppel(w) ? ' d' : ''}${u ? ' u' : ''}${sieg && k === e.darts.length - 1 ? ' gew' : ''}" data-vi="${e.index}" data-vk="${k}" data-vv="${g.vor ? 1 : 0}">${esc(w)}${u ? '?' : ''}</button>`;
+      }).join('');
+      return `<div class="vl-auf${sieg ? ' sieg' : ''}"><div class="vl-w">${esc(e.name)}<small>Aufn. ${Math.floor(e.index / Math.max(1, Z.spiel.spieler.length)) + 1}</small></div><div class="vl-chips">${chips}</div><div class="vl-sum">${e.bust ? '<span style="color:#FF8A80">BUST</span>' : e.punkte}<small>Rest ${e.rest}</small></div></div>`;
+    };
+    const html = gruppen.map((g) => `<div class="vl-leg"><span class="lab">${esc(g.titel)}${g.vor ? '' : ' · läuft'}</span>${g.sieger ? `<span class="vl-sieg">🏆 ${esc(g.sieger)}</span>` : ''}</div>` +
+      (g.v.length ? g.v.slice().reverse().map((e) => zeile(e, g, e.index === g.v.length - 1)).join('') : '<div class="vl-leer">Noch keine abgeschlossene Aufnahme</div>')).join('');
+    $modal.innerHTML = `<div class="card box vl-box"><div style="display:flex;justify-content:space-between;align-items:center"><div class="lab">Verlauf</div><button type="button" class="knopf klein" id="v-zu">Schließen</button></div>
+      <div class="vl-liste">${html}</div>
+      <div class="vl-hint">Dart antippen zum Ändern${gruppen.some((g) => g.v.some((e) => (e.unsicher || []).some(Boolean))) ? ' · <span style="color:var(--amber)">gelb = Kamera war unsicher</span>' : ''}</div></div>`;
     $modal.hidden = false;
     document.getElementById('v-zu').onclick = () => { $modal.hidden = true; };
-    $modal.querySelectorAll('[data-vt]').forEach((el) => el.onclick = () => { tab = el.dataset.vt; liste(); });
-    $modal.querySelectorAll('[data-v]').forEach((el) => el.onclick = () => bearbeiten(v.find((e) => e.index === +el.dataset.v), vor));
+    $modal.querySelectorAll('[data-vi]').forEach((el) => el.onclick = () => {
+      const g = gruppen.find((x) => x.vor === (el.dataset.vv === '1'));
+      const e = g && g.v.find((x) => x.index === +el.dataset.vi);
+      if (e) dartAendern(e, +el.dataset.vk, g.vor, liste);
+    });
   };
-  const bearbeiten = (e, vor) => {
-    const sieg = vor && e.index === vl.verlauf.length - 1;
-    $modal.innerHTML = `<div class="card box" style="width:min(640px,94vw);${vor ? 'border:2px solid var(--amber)' : ''}"><div style="display:flex;justify-content:space-between"><div class="lab" style="color:var(--amber)">${sieg ? 'Siegeraufnahme korrigieren' : 'Aufnahme korrigieren'}</div><span style="font-size:13px;color:var(--muted)">${esc(e.name)}${e.rest_vorher !== undefined ? ' · Rest vorher ' + e.rest_vorher : ''}</span></div>
-      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${[0, 1, 2].map((k) => `<input data-k="${k}" value="${esc(e.darts[k] || '')}" placeholder="${k ? '–' : 'z. B. T20'}" autocomplete="off" style="text-align:center">`).join('')}</div>
-      <div style="font-size:13px;color:var(--muted)">Erlaubt: T20, D16, 5, 25, BULL, 0. Leer lassen = kein Dart.</div>
-      ${sieg && !imSpiel ? '<div style="font-size:14px;color:#C9D3CE;line-height:1.5">War das kein Checkout, wird das Match wieder geöffnet und läuft weiter.</div>' : ''}
-      <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="knopf klein" id="v-zurueck">${nurBearbeiten ? 'Abbrechen' : 'Zurück'}</button><button type="button" class="knopf klein" id="v-ok" style="background:${vor ? 'var(--amber)' : 'var(--accent)'};border-color:${vor ? 'var(--amber)' : 'var(--accent)'};color:var(--ink);font-weight:700">Übernehmen</button></div></div>`;
+  liste();
+}
+function dartAendern(e, k, vor, zurueck) {
+  const sp = Z.spiel, vl = sp.vorleg;
+  const sieg = vor && vl && e.index === vl.verlauf.length - 1;
+  const alt = e.darts[k];
+  let mult = alt && alt[0] === 'T' ? 3 : alt && alt[0] === 'D' && alt !== 'BULL' ? 2 : 1, wahl = alt;
+  const out = e.out || 'double';
+  const status = (darts) => {
+    let r = e.rest_vorher;
+    if (r === undefined) return null;
+    for (const d of darts) {
+      r -= dartWert(d);
+      if (r === 0) return (out === 'straight' || istDoppel(d) || (out === 'master' && d[0] === 'T')) ? { t: 'Checkout', s: `Leg ${vor ? vl.leg_nr : sp.leg_nr} gewonnen`, sieg: true } : { t: 'Überworfen', s: `Rest bleibt ${e.rest_vorher}` };
+      if (r < 0 || (r === 1 && out !== 'straight')) return { t: 'Überworfen', s: `Rest bleibt ${e.rest_vorher}` };
+    }
+    return { t: `Rest ${r}`, s: '' };
+  };
+  const zeichnen = () => {
+    const neu = e.darts.slice(); if (wahl === null) neu.splice(k, 1); else neu[k] = wahl;
+    const jetzt = status(e.darts), danach = status(neu);
+    let folge = '';
+    if (danach && jetzt) {
+      if (sieg && !danach.sieg) folge = Z.bildschirm === 'ende' ? 'Match wird wieder geöffnet, es geht weiter' : `Leg ${vl.leg_nr} wird wieder geöffnet${(sp.leg_verlauf || []).length ? `, Leg ${sp.leg_nr} wird verworfen` : ''}`;
+      else if (!vor && e.index < (sp.leg_verlauf || []).length - 1) folge = 'Alles danach wird neu berechnet';
+      else if (vor && !sieg) folge = `Leg ${vl.leg_nr} wird ab hier neu berechnet`;
+    }
+    const geaendert = wahl !== alt;
+    const f = (w, t) => `<button type="button" class="da-f${wahl === w ? ' an' : ''}" data-w="${w}">${t || w}</button>`;
+    const pre = mult === 3 ? 'T' : mult === 2 ? 'D' : '';
+    $modal.innerHTML = `<div class="card box da-box${sieg ? ' sieg' : ''}">
+      <div class="da-kopf">${e.bilder && e.bilder[k] ? `<div class="da-thumb" data-bildid="${e.bilder[k]}"></div>` : ''}<div style="flex:1;min-width:0"><div class="lab" style="font-size:11px">${esc(e.name)} · ${vor ? 'Leg ' + vl.leg_nr : 'Leg ' + sp.leg_nr} · Dart ${k + 1}${sieg && k === e.darts.length - 1 ? ' · Siegdart' : ''}</div>
+        <div class="da-titel">${alt ? esc(alt) : 'neu'} <span style="color:var(--dim)">→</span> <span style="color:${geaendert ? 'var(--accent)' : 'var(--dim)'}">${wahl === null ? 'weg' : esc(wahl || '?')}</span></div></div></div>
+      ${e.alt && e.alt[k] && e.alt[k] !== alt ? `<button type="button" class="da-vorschlag" data-w="${esc(e.alt[k])}">Knapp – vielleicht <b>${esc(e.alt[k])}</b>?</button>` : ''}
+      <div class="da-seg">${[1, 2, 3].map((m) => `<button type="button" data-m="${m}" class="${mult === m ? 'an' : ''}">${['Einfach', 'Doppel', 'Triple'][m - 1]}</button>`).join('')}</div>
+      <div class="da-raster">${Array.from({ length: 20 }, (_, i) => f(pre + (i + 1), String(i + 1))).join('')}${f('25')}${f('BULL', 'Bull')}${f('0', '0 · daneben')}</div>
+      ${danach ? `<div class="da-vgl"><div><b>Jetzt</b>${esc(jetzt.t)}${jetzt.s ? '<br>' + esc(jetzt.s) : ''}</div><div class="${geaendert ? 'neu' : ''}"><b>Danach</b>${geaendert ? esc(danach.t) + (danach.s ? '<br>' + esc(danach.s) : '') : '–'}</div></div>` : ''}
+      ${geaendert && folge ? `<div class="da-folge">${esc(folge)}</div>` : ''}
+      <div class="da-knoepfe">${alt && e.darts.length > 1 && !(sieg && k === e.darts.length - 1) ? '<button type="button" class="knopf klein" id="da-weg">Dart entfernen</button>' : '<span></span>'}<div style="display:flex;gap:8px"><button type="button" class="knopf klein" id="da-zurueck">${zurueck ? 'Zurück' : 'Abbrechen'}</button><button type="button" class="knopf klein da-ok" id="da-ok" ${geaendert ? '' : 'disabled'}>Ändern</button></div></div></div>`;
     $modal.hidden = false;
-    $modal.querySelector('[data-k="0"]').focus();
-    document.getElementById('v-zurueck').onclick = nurBearbeiten ? () => { $modal.hidden = true; } : liste;
-    document.getElementById('v-ok').onclick = () => {
-      const darts = [...$modal.querySelectorAll('[data-k]')].map((el) => el.value.trim().toUpperCase()).filter(Boolean);
-      if (darts.length) aktion(vor ? 'vorleg_korrigieren' : 'verlauf_korrigieren', { index: e.index, darts });
+    thumbsFuellen($modal);
+    $modal.querySelectorAll('[data-m]').forEach((el) => el.onclick = () => { mult = +el.dataset.m; if (wahl && /^[TD]?\d+$/.test(wahl) && wahl !== '25' && wahl !== '0') wahl = (mult === 3 ? 'T' : mult === 2 ? 'D' : '') + wahl.replace(/^[TD]/, ''); zeichnen(); });
+    $modal.querySelectorAll('[data-w]').forEach((el) => el.onclick = () => { wahl = el.dataset.w; zeichnen(); });
+    const weg = document.getElementById('da-weg'); if (weg) weg.onclick = () => { wahl = null; zeichnen(); };
+    document.getElementById('da-zurueck').onclick = zurueck || (() => { $modal.hidden = true; });
+    document.getElementById('da-ok').onclick = () => {
+      const darts = e.darts.slice(); if (wahl === null) darts.splice(k, 1); else darts[k] = wahl;
+      if (!darts.length) return;
       $modal.hidden = true;
+      aktion(vor ? 'vorleg_korrigieren' : 'verlauf_korrigieren', { index: e.index, darts });
     };
   };
-  if (nurBearbeiten && vl) bearbeiten(vl.verlauf[vl.verlauf.length - 1], true);
-  else liste();
+  zeichnen();
+}
+// Kurze Rückmeldung (nach einer Korrektur)
+function meldungZeigen(m) {
+  let el = document.getElementById('meldung');
+  if (!el) { el = document.createElement('div'); el.id = 'meldung'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.className = 'an' + (m.ok ? '' : ' fehler');
+  el.innerHTML = `<b>${m.ok ? '✓' : '!'}</b><span>${esc(m.text)}</span>`;
+  clearTimeout(el._t); el._t = setTimeout(() => { el.className = ''; }, m.ok ? 4500 : 6500);
+  el.onclick = () => { el.className = ''; };
+}
+// Handy: direkt nach dem Leg den Siegdart zeigen, mit "Checkout falsch?"
+function siegdartKarte(r) {
+  if (!$modal.hidden && !document.getElementById('sd-ok')) return;
+  $modal.innerHTML = `<div class="card box sd-box"><div class="lab">${r.typ === 'match' ? 'Match' : 'Leg ' + r.leg_nr} · ${esc(r.name)}</div>
+    <div style="display:flex;align-items:baseline;gap:12px"><span class="sd-feld">${esc(r.feld)}</span><span style="color:var(--muted)">${r.finish} gecheckt${r.darts.length > 1 ? ' · ' + r.darts.map(esc).join(' · ') : ''}</span></div>
+    ${r.unsicher ? '<div class="sd-warn">Die Kamera war bei diesem Dart unsicher – kurz prüfen.</div>' : ''}
+    ${r.bild ? `<div class="sd-thumbs">${[0, 1, 2].map((k) => `<div class="sd-thumb" data-bildid="${r.bild}" data-kam="${k}"></div>`).join('')}</div>` : ''}
+    <button type="button" class="knopf sd-ok" id="sd-ok">Passt</button>
+    <button type="button" class="knopf sd-falsch" id="sd-falsch">Checkout falsch? Ändern</button></div>`;
+  $modal.hidden = false;
+  thumbsFuellen($modal);
+  document.getElementById('sd-ok').onclick = () => { $modal.hidden = true; };
+  document.getElementById('sd-falsch').onclick = () => siegdartAendern(r);
+}
+function siegdartAendern(r) {
+  const vl = Z && Z.spiel && Z.spiel.vorleg;
+  if (!vl || vl.leg_nr !== r.leg_nr || !vl.verlauf[r.index]) { meldungZeigen({ ok: false, text: 'Das Leg ist schon weiter – bitte im Verlauf ändern' }); $modal.hidden = true; return; }
+  const e = vl.verlauf[r.index];
+  dartAendern(e, Math.min(r.dart, e.darts.length - 1), true, null);
+}
+// TV: Siegdart-Replay mit den Kamerabildern (wie eine TV-Einblendung)
+async function replayStarten(r) {
+  const e0 = Date.now();
+  while (!$ov.hidden && Date.now() - e0 < 15000) await new Promise((ok) => setTimeout(ok, 200));
+  if (!Z || !Z.replay || Z.replay.id !== r.id) return;        // inzwischen korrigiert oder weitergespielt
+  const info = await bildInfo(r.bild);
+  if (!info || !info.kams.length) return;
+  const kams = info.kams.slice(0, 3);
+  const laden = (src) => new Promise((ok) => { const i = new Image(); i.onload = i.onerror = () => ok(); i.src = src; setTimeout(ok, 3000); });
+  await Promise.all(kams.flatMap((c) => [laden(dartbildUrl(r.bild, c.k, 'vorher')), laden(dartbildUrl(r.bild, c.k, 'nachher'))]));
+  if (!Z || !Z.replay || Z.replay.id !== r.id || !$ov.hidden) return;
+  const name = { D: 'Doppel', T: 'Triple' }[r.feld[0]];
+  const feldText = r.feld === 'BULL' ? 'BULLSEYE' : r.feld === '25' ? 'SINGLE BULL' : name ? `${name} ${r.feld.slice(1)}`.toUpperCase() : `SINGLE ${r.feld}`;
+  let el = document.getElementById('replay');
+  if (!el) { el = document.createElement('div'); el.id = 'replay'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="rp-buehne"><div class="rp-dimm"></div><div class="rp-streifen"></div>
+    <div class="rp-titel"><div class="rp-gs">GAME SHOT</div><div class="rp-info"><div class="rp-wer">${esc(r.name)}</div><div class="rp-was">gewinnt ${r.typ === 'match' ? 'das Match' : r.typ === 'set' ? 'das Set' : 'Leg ' + r.leg_nr} · ${r.finish} Checkout</div></div><div class="rp-balken"></div></div>
+    <div class="rp-panels">${kams.map((c, i) => `<div class="rp-panel" style="--ox:${(c.x * 100).toFixed(2)}%;--oy:${(c.y * 100).toFixed(2)}%;--i:${i}"><div class="rp-img"><img alt="" src="${dartbildUrl(r.bild, c.k, 'vorher')}"><img alt="Kamera ${c.k + 1}" class="rp-nach" src="${dartbildUrl(r.bild, c.k, 'nachher')}"></div><div class="rp-blitz"></div><div class="rp-ring"></div><div class="rp-kam">KAMERA ${c.k + 1}</div></div>`).join('')}</div>
+    <div class="rp-feld"><div class="rp-fz${r.unsicher ? ' u' : ''}">${esc(r.feld)}</div><div class="rp-ft">${feldText}<small>${r.unsicher ? 'Kamera war unsicher – bitte prüfen' : 'Kamerabilder vom Siegdart'}</small></div></div>
+    <button type="button" class="rp-falsch" id="rp-falsch"><svg class="rp-uhr" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="22" stroke="#3A2E14"/><circle class="rp-lauf" cx="25" cy="25" r="22" stroke="#FFB547" stroke-dasharray="138" transform="rotate(-90 25 25)"/></svg><div><b>CHECKOUT FALSCH?</b><span>Am Handy oder hier antippen</span></div></button></div>`;
+  el.className = 'los' + (r.unsicher ? ' unsicher' : '');
+  skalieren();
+  const weg = () => { el.className = ''; el.innerHTML = ''; document.removeEventListener('keydown', weg, true); clearTimeout(el._t); };
+  el.onclick = weg;
+  document.addEventListener('keydown', weg, true);
+  document.getElementById('rp-falsch').onclick = (ev) => { ev.stopPropagation(); weg(); siegdartAendern(r); };
+  clearTimeout(el._t); el._t = setTimeout(weg, r.unsicher ? 12500 : 9800);
 }
 
 // ============================================================ TV-Scoreboard
@@ -968,7 +1115,8 @@ function tvRendern() {
   const kacheln = [0, 1, 2].map((k) => {
     const w = g.aufnahme[k];
     const cls = w !== undefined ? 'f' : (k === g.aufnahme.length && !g.bust && !g.gewonnen ? 'a' : '');
-    return `<div class="dk ${cls}"><div class="l">DART ${k + 1}</div><div class="w">${w ?? '–'}</div></div>`;
+    const u = w !== undefined && (g.aufnahme_unsicher || [])[k];
+    return `<div class="dk ${cls}${u ? ' u' : ''}"><div class="l">DART ${k + 1}${u ? ' · PRÜFEN' : ''}</div><div class="w">${w ?? '–'}</div></div>`;
   }).join('');
   const fc = (t) => `<div class="fc ${t[0] === 'T' ? 't' : (t[0] === 'D' || t === 'BULL' ? 'd' : '')}">${esc(t)}</div>`;
   let co;
@@ -1276,7 +1424,7 @@ function remoteRendern() {
     return;
   }
   const g = Z.spiel, p = g.spieler[g.dran];
-  const tiles = [0, 1, 2].map((k) => { const w = g.aufnahme[k]; return `<button type="button" class="r-tile${rSel === k ? ' sel' : ''}" data-tile="${k}" ${w === undefined ? 'disabled' : ''}><span class="k-lab">DART ${k + 1}</span><span class="k-wert">${w ?? '–'}</span></button>`; }).join('');
+  const tiles = [0, 1, 2].map((k) => { const w = g.aufnahme[k]; return `<button type="button" class="r-tile${rSel === k ? ' sel' : ''}${w !== undefined && (g.aufnahme_unsicher || [])[k] ? ' u' : ''}" data-tile="${k}" ${w === undefined ? 'disabled' : ''}><span class="k-lab">DART ${k + 1}</span><span class="k-wert">${w ?? '–'}</span></button>`; }).join('');
   const banner = Z.banner ? `<div class="banner" style="flex-direction:column;align-items:stretch;font-size:15px"><b>${esc(Z.banner.text)}</b>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="knopf klein" id="eintragen" style="background:var(--amber);border-color:var(--amber);color:#1A1206">Unten eintippen</button><button type="button" class="knopf klein" id="null">Daneben (0)</button></div></div>` : '';
   const alt = Z.alternative ? `<button type="button" class="knopf klein" id="alt" style="border-color:var(--amber);color:var(--amber)">Knapp! Doch ${esc(Z.alternative)}?</button>` : '';
@@ -1634,6 +1782,7 @@ function menueRendern() {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Caller, MC & Effekt-Sounds</span><div class="chips"><button type="button" class="chip${Z.ansagen ? ' an' : ''}" id="e-an">An</button><button type="button" class="chip${Z.ansagen ? '' : ' an'}" id="e-aus">Aus</button></div></div>
       ${musikBox}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Kamera <span style="color:var(--muted);font-size:14px">(${esc(Z.kamera || '')})</span></span><button type="button" class="knopf klein" id="e-kal">Kameras kalibrieren</button></div>
+      <label style="display:flex;align-items:center;gap:10px;font-size:15px"><input type="checkbox" id="e-replay" ${(Z.einstellungen || {}).replay !== false ? 'checked' : ''}> Siegdart-Replay auf dem TV <span style="color:var(--muted);font-size:14px">(Kamerabilder vom Checkout-Dart nach jedem Leg)</span></label>
       <div style="display:flex;flex-direction:column;gap:8px"><span>Farbthema für normale Spiele</span><div class="chips">${Object.entries(THEMEN).map(([k, n]) => `<button type="button" class="chip${(Z.einstellungen || {}).thema === k ? ' an' : ''}" data-thema="${k}">${n}</button>`).join('')}</div>
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)"><input type="checkbox" id="e-auto" ${(Z.einstellungen || {}).auto_thema !== false ? 'checked' : ''}> WM in Gold und Liga in Lila (automatisch je Wettbewerb)</label></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Walk-ons <span style="color:var(--muted);font-size:14px">(eigene Spieler und Profis anhören und einstellen)</span></span><button type="button" class="knopf klein" id="e-profi">Öffnen</button></div>
@@ -1651,6 +1800,7 @@ function menueRendern() {
     document.getElementById('e-profi').onclick = walkonListe;
     $modal.querySelectorAll('[data-thema]').forEach((el) => el.onclick = () => { Z.einstellungen = Object.assign({}, Z.einstellungen, { thema: el.dataset.thema }); themaAnwenden(); aktion('einstellung', { schluessel: 'thema', wert: el.dataset.thema }); $modal.querySelectorAll('[data-thema]').forEach((x) => x.classList.toggle('an', x === el)); });
     document.getElementById('e-auto').onchange = (ev) => aktion('einstellung', { schluessel: 'auto_thema', wert: ev.target.checked });
+    document.getElementById('e-replay').onchange = (ev) => aktion('einstellung', { schluessel: 'replay', wert: ev.target.checked });
     $modal.querySelectorAll('[data-mq]').forEach((el) => el.onclick = async () => {
       await aktion('einstellung', { schluessel: 'musik_quelle', wert: el.dataset.mq });
       songs = null; songsLaden(); setTimeout(einst, 300);
