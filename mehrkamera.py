@@ -899,6 +899,18 @@ class MehrkameraSystem:
         self.bewegt = False
         self.letzter_check = time.time()
         self._diff_cache = {}           # Veraenderungsmasken pro Kamera, nur fuer diesen Schritt
+        # Kurze Bewegung bei noch nicht voller Aufnahme = fast immer ein Wurf: zuerst nach dem neuen Dart
+        # schauen und erst wenn keiner da ist pruefen, ob gezogen wurde / einer rausgefallen ist. Spart beim
+        # 2. und 3. Dart die Zieh-Pruefung (ca. 0,3 s auf aelteren Laptops).
+        seit = getattr(self, "_bewegung_seit", None)
+        if self.darts and len(self.darts) < 3 and seit and time.time() - seit < 1.5 \
+                and not getattr(self, "_teilweg", None) and not getattr(self, "_weg_seit", None) \
+                and not getattr(self, "_alleweg_seit", None):
+            vorher_anzahl = len(self.darts)
+            r = self._neue_darts(bilder)
+            if r or len(self.darts) != vorher_anzahl:
+                return r
+            self._bewegung_seit = seit
         # 1) Darts gezogen? Fuer jeden erkannten Dart pruefen, ob er an seiner Stelle noch steckt
         if self.darts:
             weg = [self._dart_weg(d, bilder) for d in self.darts]
