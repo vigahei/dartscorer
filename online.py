@@ -1,7 +1,8 @@
 """Online-Duell: zwei Dart-Scorer spielen ueber das Internet gegeneinander.
 
-Jeder spielt an seinem eigenen Board mit eigenen Kameras. Uebertragen werden nur die Spielzuege
-(Dart, Korrektur, Darts gezogen, Ausbullen), keine Bilder. Beide Rechner rechnen denselben
+Jeder spielt an seinem eigenen Board mit eigenen Kameras. Uebertragen werden die Spielzuege
+(Dart, Korrektur, Darts gezogen, Ausbullen) und nach einem Checkout die Kamerabilder des Siegdarts
+(fuers Replay auf dem TV des Gegners, eine Nachricht pro Kamera). Beide Rechner rechnen denselben
 Spielstand nach, deshalb reicht ein oeffentlicher MQTT-Broker als Briefkasten, ohne Konto.
 Jeder Zug hat eine laufende Nummer; fehlt einer, wird der komplette Verlauf neu geschickt."""
 import hashlib
@@ -199,6 +200,9 @@ class Duell:
             elif typ == "pong":
                 if d.get("t0"):
                     self.rtt = max(0.0, time.time() - float(d["t0"]))
+            elif typ == "replaybild":
+                # Kamerabilder vom Checkout des Gegners (nicht im Spielverlauf, nur fuers TV-Replay)
+                threading.Thread(target=self.app.online_replaybild, args=(d,), daemon=True).start()
             elif typ == "reaktion":
                 self.reaktion = dict(id=time.time(), text=str(d.get("text", ""))[:40],
                                      name=(self.gegner or {}).get("name", ""))

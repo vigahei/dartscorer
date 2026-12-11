@@ -124,6 +124,7 @@ class App:
         self.online = None           # online.Duell, wenn ein Online-Duell laeuft
         self.replay = None           # Siegdart des letzten Legs (Kamerabilder fuers TV, "Checkout falsch?" am Handy)
         self.meldung = None          # kurze Rueckmeldung nach einer Korrektur (TV und Handy)
+        self._online_replay_wartet = {}  # (leg, set) -> Bilder vom Gegner, die vor seinem Checkout-Zug ankamen
         self.pairs = pairs.laden()   # laufende Pairs-WM oder None
         self.pairs_match = None      # {runde, index, teil, rundenname, art} waehrend eines Pairs-WM-Matches
 
@@ -650,8 +651,92 @@ class App:
                                finish=e["zustand"]["rest"][e["spieler"]], bild=bild_id(d.get("bild")),
                                unsicher=d.get("unsicher"), mensch=not (sp.get("bot") or sp.get("bot_avg")),
                                einsehen=not (self.online and e["spieler"] != self.online.ich))
+            if self.online and e["spieler"] == self.online.ich and d.get("bild"):
+                threading.Thread(target=self._replay_senden, args=(d["bild"], L["leg_nr"], L.get("set_nr", 1)),
+                                 daemon=True).start()
+            elif self.online:
+                ok = self._online_replay_wartet.pop((L["leg_nr"], L.get("set_nr", 1)), None)
+                if ok:
+                    self.replay["bild"] = ok
         except Exception as ex:
             print("Replay nicht gemerkt:", ex)
+
+    def _replay_senden(self, bilddatei, leg_nr, set_nr):
+        """Online: Kamerabilder des eigenen Siegdarts an den Gegner schicken (eine Nachricht pro Kamera),
+        damit sein TV das Replay auch zeigt."""
+        import base64
+        import cv2
+        import mehrkamera as _mk
+        roh = bilddatei[:-4] + "_roh"
+        for _ in range(25):
+            if os.path.isfile(os.path.join(roh, "info.json")):
+                break
+            time.sleep(0.2)
+        try:
+            with open(os.path.join(roh, "info.json")) as f:
+                info = json.load(f)
+            kams = []
+            for k, e in sorted(info.get("kalibrierung", {}).items()):
+                if e.get("modell") and os.path.isfile(os.path.join(roh, f"kam{k}_nachher.jpg")):
+                    mo = _mk.Modell.aus_dict(e["modell"])
+                    x, y = mo.board_zu_bild([info["punkt"]])[0]
+                    kams.append(dict(k=int(k), x=float(x) / mo.w, y=float(y) / mo.h))
+            kams.sort(key=lambda c: not (0.05 < c["x"] < 0.95 and 0.05 < c["y"] < 0.95))
+            kams = kams[:3]
+            rid = "%d_%s" % (int(time.time()), os.urandom(3).hex())
+            for kam in kams:
+                bilder = {}
+                for art in ("vorher", "nachher"):
+                    b = cv2.imread(os.path.join(roh, f"kam{kam['k']}_{art}.jpg"))
+                    b = cv2.resize(b, (768, 432), interpolation=cv2.INTER_AREA)
+                    ok, jpg = cv2.imencode(".jpg", b, [cv2.IMWRITE_JPEG_QUALITY, 74])
+                    bilder[art] = base64.b64encode(jpg.tobytes()).decode()
+                if not self.online:
+                    return
+                self.online.senden("replaybild", rid=rid, leg_nr=leg_nr, set_nr=set_nr, kam=kam, anzahl=len(kams),
+                                   feld=info.get("feld"), **bilder)
+        except Exception as ex:
+            print("Online: Replay-Bilder nicht gesendet:", ex)
+
+    def online_replaybild(self, d):
+        """Online: Kamerabilder vom Checkout des Gegners empfangen und fuers Replay ablegen."""
+        import base64
+        import re as _re
+        try:
+            rid = str(d.get("rid", ""))
+            if not _re.fullmatch(r"[0-9]+_[0-9a-f]{6}", rid):
+                return
+            basis = os.path.join(HIER, "protokoll_kameras", "online")
+            ordner = os.path.join(basis, rid + "_roh")
+            os.makedirs(ordner, exist_ok=True)
+            kam = d.get("kam") or {}
+            k = int(kam.get("k", 0))
+            if not 0 <= k <= 9:
+                return
+            for art in ("vorher", "nachher"):
+                with open(os.path.join(ordner, f"kam{k}_{art}.jpg"), "wb") as f:
+                    f.write(base64.b64decode(d.get(art) or ""))
+            with self.lock:
+                pfad = os.path.join(ordner, "info.json")
+                info = json.load(open(pfad)) if os.path.isfile(pfad) else dict(kams=[], feld=d.get("feld"))
+                info["kams"] = [c for c in info["kams"] if c["k"] != k] + [dict(k=k, x=float(kam.get("x", .5)), y=float(kam.get("y", .5)))]
+                with open(pfad, "w") as f:
+                    json.dump(info, f)
+                if len(info["kams"]) < int(d.get("anzahl", 1)):
+                    return
+                bild = "online/" + rid
+                r = self.replay
+                schluessel = (d.get("leg_nr"), d.get("set_nr", 1))
+                if r and (r.get("leg_nr"), r.get("set_nr", 1)) == schluessel and not r.get("bild"):
+                    self.replay = dict(r, bild=bild, id=time.time())     # neue id: TV startet das Replay
+                    self._geaendert()
+                else:
+                    self._online_replay_wartet[schluessel] = bild        # Zug kommt noch
+            alte = sorted(x for x in os.listdir(basis) if x.endswith("_roh"))
+            for x in alte[:-12]:
+                shutil.rmtree(os.path.join(basis, x), ignore_errors=True)
+        except Exception as ex:
+            print("Online: Replay-Bilder nicht empfangen:", ex)
 
     def _meldung_korrektur(self, alte, neue, ok, vorher_leg=None, war_ende=False):
         """Klare Rueckmeldung nach einer Korrektur, auf TV und Handy (und online bei beiden)."""
@@ -1751,7 +1836,7 @@ def server_starten(app):
             /api/dartbild/<tag>/<name>/info  -> {kams: [{k, x, y}]} (Spitze in 0..1 des Bildes)
             /api/dartbild/<tag>/<name>/<k>_<vorher|nachher>.jpg"""
             import re as _re
-            mt = _re.fullmatch(r"/api/dartbild/(\d{4}-\d{2}-\d{2})/([A-Za-z0-9_\-]+)/(info|(\d)_(vorher|nachher)\.jpg)", pfad)
+            mt = _re.fullmatch(r"/api/dartbild/(\d{4}-\d{2}-\d{2}|online)/([A-Za-z0-9_\-]+)/(info|(\d)_(vorher|nachher)\.jpg)", pfad)
             if not mt:
                 return self._senden(404, b"", "text/plain")
             basis = os.path.join(HIER, "protokoll_kameras")
@@ -1768,6 +1853,9 @@ def server_starten(app):
                 if mt.group(3) == "info":
                     with open(os.path.join(roh, "info.json")) as f:
                         info = json.load(f)
+                    if "kams" in info:          # Bilder vom Gegner (online): Spitze schon umgerechnet
+                        kams = sorted(info["kams"], key=lambda c: not (0.05 < c["x"] < 0.95 and 0.05 < c["y"] < 0.95))
+                        return self._senden(200, json.dumps(dict(kams=kams, feld=info.get("feld"))).encode(), "application/json")
                     import mehrkamera as _mk
                     kams = []
                     for k, e in sorted(info.get("kalibrierung", {}).items()):
