@@ -649,7 +649,8 @@ class App:
                                leg_nr=L["leg_nr"], set_nr=L.get("set_nr", 1), index=len(L["historie"]) - 1,
                                dart=len(e["darts"]) - 1, darts=[x["label"] for x in e["darts"]],
                                finish=e["zustand"]["rest"][e["spieler"]], bild=bild_id(d.get("bild")),
-                               unsicher=d.get("unsicher"), mensch=not (sp.get("bot") or sp.get("bot_avg")),
+                               unsicher=d.get("unsicher"), korrigiert=bool(d.get("korrigiert")),
+                               mensch=not (sp.get("bot") or sp.get("bot_avg")),
                                einsehen=not (self.online and e["spieler"] != self.online.ich))
             if self.online and e["spieler"] == self.online.ich and d.get("bild"):
                 threading.Thread(target=self._replay_senden, args=(d["bild"], L["leg_nr"], L.get("set_nr", 1)),
@@ -1439,7 +1440,17 @@ class App:
                 k_ = int(a.get("index", -1))
                 hist = getattr(self.match, "_historie", None) or []
                 alte_d = hist[k_]["darts"] if 0 <= k_ < len(hist) and isinstance(hist[k_], dict) else []
+                for i_, d_ in enumerate(neue):      # Kamerabilder behalten (fuers Replay), Feld ist jetzt von Hand
+                    if i_ < len(alte_d) and alte_d[i_].get("bild"):
+                        d_["bild"] = alte_d[i_]["bild"]
+                        if d_["label"] != alte_d[i_]["label"]:
+                            d_["korrigiert"] = True
+                leg_vorher = (getattr(self.match, "set_nr", 1), getattr(self.match, "leg_nr", 0))
                 ok_ = self.match.aufnahme_korrigieren(k_, neue)
+                if ok_ and isinstance(self.match, Match) and \
+                        (getattr(self.match, "set_nr", 1), getattr(self.match, "leg_nr", 0)) != leg_vorher:
+                    # Erst die Korrektur hat das Leg entschieden (Checkout nicht erkannt): Replay trotzdem zeigen
+                    self._replay_merken(self.match, "match" if self.match.sieger is not None else "leg")
                 if ok_ and not self.wm_match and not self.online and not self.karriere_match:
                     self._spielstand_speichern()
                 self._fehlerbilder(alte_d, neue)

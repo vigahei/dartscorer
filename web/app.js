@@ -1044,9 +1044,9 @@ async function replayStarten(r) {
   el.innerHTML = `<div class="rp-buehne"><div class="rp-dimm"></div><div class="rp-streifen"></div>
     <div class="rp-titel"><div class="rp-gs">GAME SHOT</div><div class="rp-info"><div class="rp-wer">${esc(r.name)}</div><div class="rp-was">gewinnt ${r.typ === 'match' ? 'das Match' : r.typ === 'set' ? 'das Set' : 'Leg ' + r.leg_nr} · ${r.finish} Checkout</div></div><div class="rp-balken"></div></div>
     <div class="rp-panels">${kams.map((c, i) => `<div class="rp-panel" style="--ox:${(c.x * 100).toFixed(2)}%;--oy:${(c.y * 100).toFixed(2)}%;--i:${i}"><div class="rp-img"><img alt="" src="${dartbildUrl(r.bild, c.k, 'vorher')}"><img alt="Kamera ${c.k + 1}" class="rp-nach" src="${dartbildUrl(r.bild, c.k, 'nachher')}"></div><div class="rp-blitz"></div><div class="rp-ring"></div><div class="rp-kam">KAMERA ${c.k + 1}</div></div>`).join('')}</div>
-    <div class="rp-feld"><div class="rp-fz${r.unsicher ? ' u' : ''}">${esc(r.feld)}</div><div class="rp-ft">${feldText}<small>${r.unsicher ? 'Kamera war unsicher – bitte prüfen' : 'Kamerabilder vom Siegdart'}</small></div></div>
+    <div class="rp-feld"><div class="rp-fz${r.unsicher ? ' u' : ''}">${esc(r.feld)}</div><div class="rp-ft">${feldText}<small>${r.korrigiert ? 'Von Hand eingetragen – Kamerabilder vom Siegdart' : r.unsicher ? 'Kamera war unsicher – bitte prüfen' : 'Kamerabilder vom Siegdart'}</small></div></div>
     <button type="button" class="rp-falsch" id="rp-falsch"><svg class="rp-uhr" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="22" stroke="#3A2E14"/><circle class="rp-lauf" cx="25" cy="25" r="22" stroke="#FFB547" stroke-dasharray="138" transform="rotate(-90 25 25)"/></svg><div><b>CHECKOUT FALSCH?</b><span>Am Handy oder hier antippen</span></div></button></div>`;
-  el.className = 'los' + (r.unsicher ? ' unsicher' : '');
+  el.className = 'los' + (r.unsicher ? ' unsicher' : '') + (r.korrigiert ? ' korr' : '');
   skalieren();
   const weg = () => { el.className = ''; el.innerHTML = ''; document.removeEventListener('keydown', weg, true); clearTimeout(el._t); };
   el.onclick = weg;

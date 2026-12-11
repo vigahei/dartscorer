@@ -974,3 +974,8 @@ html[data-turnier="qs"] .kar-e,html[data-turnier="qs"] .chip:not(.an){color:var(
 #replay.unsicher .rp-lauf{animation-duration:6.4s}
 @keyframes rpUhr{to{stroke-dashoffset:138}}
 @media (prefers-reduced-motion:reduce){#replay.los *{animation-duration:.01s!important;animation-delay:0s!important}}
+
+/* Siegdart erst per Korrektur eingetragen: erkannte Stelle stimmt nicht, also kein Ring und kein Zoom */
+#replay.korr .rp-ring{display:none}
+#replay.korr .rp-img img,#replay.korr .rp-img img.rp-nach{animation-name:rpSchnitt;animation-duration:.01s}
+#replay.korr .rp-img img:not(.rp-nach){animation:none}
