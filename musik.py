@@ -29,6 +29,17 @@ def liste():
     return _b().liste()
 
 
+def aufwaermen():
+    """Musik-App schon vor dem Walk-on starten und die Walk-on-Playlist einmal laden. Beim ersten Walk-on
+    nach dem Start dauerte das sonst so lange, dass der Song zu spaet oder gar nicht kam."""
+    if _quelle != "apple" or sys.platform != "darwin":
+        return
+    import threading
+    threading.Thread(target=lambda: musik_apple._osa(
+        f'tell application "Music"\n launch\n try\n count tracks of playlist "{PLAYLIST}"\n end try\nend tell',
+        timeout=30), daemon=True).start()
+
+
 def abspielen(song_id, start=0, lautstaerke=80):
     return _b().abspielen(song_id, start, lautstaerke)
 

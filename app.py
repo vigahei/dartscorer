@@ -111,6 +111,7 @@ class App:
         self._intros = {}
         self.einstellungen = json_laden(EINSTELLUNGEN, dict(thema="klassik", auto_thema=True))
         musik.quelle_setzen(self.einstellungen.get("musik_quelle"))
+        musik.aufwaermen()
         self.rekorde = json_laden(REKORDE, {})
         self.wm_match = None         # {runde, index, ids} wenn gerade ein WM-Match laeuft
         self.liga = liga.laden()     # laufende Liga (Speicherstand) oder None
@@ -1019,7 +1020,8 @@ class App:
                     return False
                 threading.Thread(target=self.ausbullen_wurf, args=(op["x"], op["y"]), daemon=True).start()
                 return True
-            if self.ausbullen or self.bildschirm != "spiel":
+            if self.ausbullen or (self.bildschirm != "spiel" and not
+                                  (op.get("typ") == "vorleg_korrigieren" and self.bildschirm == "ende")):
                 return False
             self.aktion(dict(op, _online=True))
             return True
@@ -1046,7 +1048,8 @@ class App:
                     m.leg_starter = m.set_starter = s0
                     m._neues_leg(s0)
                 for o in log:
-                    if o.get("typ") != "bull" and self.bildschirm == "spiel":
+                    if o.get("typ") != "bull" and (self.bildschirm == "spiel" or
+                                                   (o.get("typ") == "vorleg_korrigieren" and self.bildschirm == "ende")):
                         self.aktion(dict(o, _online=True))
                 self.effekt = self.einblendung = None
                 self.tv_stat = self.statwert = None
@@ -1251,6 +1254,7 @@ class App:
                 self.walkon_abbruch = True
                 self.wm_match = self.liga_match = self.pairs_match = None
                 self.bildschirm, self.match, self.banner = "setup", None, None
+                musik.aufwaermen()
             elif typ == "revanche" and self.config:
                 self.neues_spiel(self.config)
             elif typ == "kalibrieren":
@@ -1300,8 +1304,8 @@ class App:
                     self.liga_match = self.karriere_match = self.pairs_match = None
             elif typ == "verlauf_korrigieren" and self.match and self.bildschirm == "spiel":
                 if self.online and not a.get("_online"):
-                    if not self._mein_zug():
-                        return
+                    # Korrigieren darf jeder, auch wenn gerade der andere wirft (meist ist es die eigene,
+                    # eben beendete Aufnahme) – der Zug geht an beide Rechner
                     self.online.zug(dict(typ=typ, index=a.get("index"), darts=a.get("darts", [])))
                 neue = [dart(w) for w in a.get("darts", []) if dart(w)]
                 k_ = int(a.get("index", -1))
@@ -1314,13 +1318,15 @@ class App:
                 if self.match.sieger is not None:
                     self._match_buchen(self.match)
                     self.bildschirm = "ende"
-            elif typ == "vorleg_korrigieren" and self.match and isinstance(self.match, Match) and not self.online \
+            elif typ == "vorleg_korrigieren" and self.match and isinstance(self.match, Match) \
                     and self.bildschirm in ("spiel", "ende"):
                 m = self.match
                 neue = [dart(w) for w in a.get("darts", []) if dart(w)]
                 war_ende = self.bildschirm == "ende" and m.sieger is not None
                 if war_ende and not getattr(self, "_vor_ende", None):
                     return
+                if self.online and not a.get("_online"):
+                    self.online.zug(dict(typ=typ, index=a.get("index"), darts=a.get("darts", [])))
                 ll = getattr(m, "_letztes_leg", None) or {}
                 k_ = int(a.get("index", -1))
                 alte_d = ll["historie"][k_].get("darts", []) if 0 <= k_ < len(ll.get("historie") or []) else []
