@@ -979,3 +979,56 @@ html[data-turnier="qs"] .kar-e,html[data-turnier="qs"] .chip:not(.an){color:var(
 #replay.korr .rp-ring{display:none}
 #replay.korr .rp-img img,#replay.korr .rp-img img.rp-nach{animation-name:rpSchnitt;animation-duration:.01s}
 #replay.korr .rp-img img:not(.rp-nach){animation:none}
+
+/* ---------- Handy: Spiel im Turnier-Design, beide Spieler, iPad quer zweispaltig */
+.r-spiel{gap:10px}
+.r-links,.r-rechts{display:flex;flex-direction:column;gap:10px;min-width:0}
+.r-rechts{flex:1}
+.r-oben{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.r-oben .knopf{min-height:40px}
+.r-badge{font-family:var(--num);font-weight:800;font-size:16px;letter-spacing:1.5px;text-transform:uppercase;white-space:nowrap;padding:5px 9px;border-radius:4px;background:var(--accent);color:var(--ink)}
+html[data-turnier="qs"] .r-badge{background:#16181D;color:#fff}
+.r-zeilen{display:flex;flex-direction:column;gap:6px}
+.r-sp{display:grid;grid-template-columns:minmax(0,1fr) 40px 84px;background:var(--panel);border:1px solid var(--line);border-radius:var(--t-radius,6px);overflow:hidden;min-height:46px}
+.r-sp.akt{background:var(--panel2);border:var(--t-rand-akt,2px solid var(--accent));min-height:62px}
+.r-sp .n{align-self:center;padding:0 12px;font-family:var(--num);font-weight:800;font-size:22px;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-sp.akt .n{font-size:30px;color:var(--text)}
+.r-sp .n small{display:block;font:400 11px var(--sans);text-transform:none;color:var(--dim);margin-top:-2px}
+.r-sp .l{display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--num);font-weight:700;font-size:21px;border-left:1px solid var(--line);color:var(--muted);line-height:1}
+.r-sp .l small{font-size:13px;color:var(--dim)}
+.r-sp .r{display:flex;align-items:center;justify-content:center;font-family:var(--num);font-weight:800;font-size:30px;background:var(--t-rest,var(--panel2));color:var(--text)}
+.r-sp.akt .r{font-size:44px;background:var(--t-rest-akt,var(--accent));color:var(--t-co-text,var(--ink))}
+.r-co{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;border-radius:var(--t-radius,6px);background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--muted)}
+.r-co b{font-family:var(--num);font-size:21px;letter-spacing:1px;color:var(--accent)}
+.r-verlauf{display:none}
+.r-info{font-size:13px;color:var(--muted)}
+.r-tile.frei{border:var(--t-rand-akt,2px solid var(--accent))}
+.r-weiter{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--ink)!important;font-weight:700}
+html[data-turnier] .remote .knopf:not(.r-weiter){background:var(--panel);border-color:var(--line);color:var(--text)}
+html[data-turnier] .remote .pad button,html[data-turnier] .remote .pad3 button,html[data-turnier] .remote .mult button:not(.an){background:var(--t-panel,var(--panel2))}
+html[data-turnier="qs"] .remote .pad button,html[data-turnier="qs"] .remote .pad3 button,html[data-turnier="qs"] .remote .mult button:not(.an){background:#FFFFFF}
+html[data-turnier] .r-tile{border-radius:var(--t-radius,6px)}
+@media (min-width:900px) and (orientation:landscape){
+  .remote.r-spiel{max-width:1200px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;align-items:stretch}
+  .r-spiel .r-sp{grid-template-columns:minmax(0,1fr) 60px 130px;min-height:80px}
+  .r-spiel .r-sp.akt{min-height:104px}
+  .r-spiel .r-sp .n{font-size:30px}.r-spiel .r-sp.akt .n{font-size:44px}
+  .r-spiel .r-sp .r{font-size:46px}.r-spiel .r-sp.akt .r{font-size:68px}
+  .r-spiel .r-sp .l{font-size:30px}
+  .r-spiel .r-co{padding:12px 14px;font-size:15px}.r-spiel .r-co b{font-size:28px}
+  .r-spiel .r-verlauf{display:flex;flex-direction:column;gap:8px;flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--t-radius,6px);padding:12px 14px}
+  .r-vz{display:grid;grid-template-columns:120px minmax(0,1fr) 56px 50px;gap:8px;align-items:center;font-size:15px;color:var(--muted)}
+  .r-vz b{font-family:var(--num);font-size:20px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .r-vz .c{font-family:var(--num);font-size:19px;color:var(--text)}
+  .r-vz .h{color:var(--accent);font-family:var(--num);font-size:19px}
+  .r-spiel .pad button,.r-spiel .pad3 button{min-height:66px;font-size:26px}
+  .r-spiel .r-tile{height:92px}
+}
+/* ---------- TV-Fenster */
+html.tvmodus #sb-pause,html.tvmodus #sb-menue,html.tvmodus #m-handy,html.tvmodus #m-einst2{display:none!important}
+html.ohnemaus,html.ohnemaus *{cursor:none!important}
+#tv-vollbild{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:4px;align-items:center;padding:16px 26px;border-radius:14px;border:2px solid var(--accent);background:rgba(10,15,13,.92);color:#F2F5F3;font-size:15px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+#tv-vollbild[hidden]{display:none}
+#tv-vollbild b{font-size:20px;color:#3DFF8A}
+#tv-vollbild span{color:#9AA8A1}
+html[data-turnier="qs"] .remote{padding-left:26px}

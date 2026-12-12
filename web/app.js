@@ -6,6 +6,8 @@ window.addEventListener('error', (e) => {
 });
 'use strict';
 const REMOTE = location.pathname.startsWith('/remote');
+// TV-Fenster (eigenes Fenster nur zum Anzeigen, per AirPlay als zweiter Bildschirm auf dem TV)
+const TVMODUS = !REMOTE && new URLSearchParams(location.search).has('tv');
 const $app = document.getElementById('app');
 const $ov = document.getElementById('overlay');
 const $modal = document.getElementById('modal');
@@ -104,8 +106,8 @@ function themaAnwenden() {
     else if (Z.liga_match || b === 'liga' || b === 'liga_setup') t = 'lila';
   }
   if (document.documentElement.dataset.thema !== t) document.documentElement.dataset.thema = t;
-  // Turnier-Design (WM, Pairs-WM, Karriere-Turniere) nur auf dem TV, das Handy bleibt bei seiner Fernbedienung
-  const d = !REMOTE && Z.design && TURNIERE[Z.design] ? Z.design : '';
+  // Turnier-Design (WM, Pairs-WM, Karriere-Turniere) auf TV und Handy
+  const d = Z.design && TURNIERE[Z.design] && (!REMOTE || Z.bildschirm === 'spiel') ? Z.design : '';
   if ((document.documentElement.dataset.turnier || '') !== d) {
     if (d) document.documentElement.dataset.turnier = d; else delete document.documentElement.dataset.turnier;
   }
@@ -1041,7 +1043,8 @@ async function replayStarten(r) {
   const kams = info.kams.slice(0, 3);
   const laden = (src) => new Promise((ok) => { const i = new Image(); i.onload = i.onerror = () => ok(); i.src = src; setTimeout(ok, 3000); });
   await Promise.all(kams.flatMap((c) => [laden(dartbildUrl(r.bild, c.k, 'vorher')), laden(dartbildUrl(r.bild, c.k, 'nachher'))]));
-  if (!Z || !Z.replay || Z.replay.id !== r.id || !$ov.hidden) return;
+  if (!Z || !Z.replay || Z.replay.id !== r.id) return;
+  if (!$ov.hidden) { $ov.hidden = true; clearTimeout(fxTimer); }
   const name = { D: 'Doppel', T: 'Triple' }[r.feld[0]];
   const feldText = r.feld === 'BULL' ? 'BULLSEYE' : r.feld === '25' ? 'SINGLE BULL' : name ? `${name} ${r.feld.slice(1)}`.toUpperCase() : `SINGLE ${r.feld}`;
   let el = document.getElementById('replay');
@@ -1429,24 +1432,37 @@ function remoteRendern() {
     return;
   }
   const g = Z.spiel, p = g.spieler[g.dran];
-  const tiles = [0, 1, 2].map((k) => { const w = g.aufnahme[k]; return `<button type="button" class="r-tile${rSel === k ? ' sel' : ''}${w !== undefined && (g.aufnahme_unsicher || [])[k] ? ' u' : ''}" data-tile="${k}" ${w === undefined ? 'disabled' : ''}><span class="k-lab">DART ${k + 1}</span><span class="k-wert">${w ?? '–'}</span></button>`; }).join('');
+  const tiles = [0, 1, 2].map((k) => { const w = g.aufnahme[k]; return `<button type="button" class="r-tile${rSel === k ? ' sel' : ''}${w !== undefined && (g.aufnahme_unsicher || [])[k] ? ' u' : ''}${w === undefined && k === g.aufnahme.length && !g.bust && !g.gewonnen ? ' frei' : ''}" data-tile="${k}" ${w === undefined ? 'disabled' : ''}><span class="k-lab">DART ${k + 1}</span><span class="k-wert">${w ?? '–'}</span></button>`; }).join('');
   const banner = Z.banner ? `<div class="banner" style="flex-direction:column;align-items:stretch;font-size:15px"><b>${esc(Z.banner.text)}</b>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="knopf klein" id="eintragen" style="background:var(--amber);border-color:var(--amber);color:#1A1206">Unten eintippen</button><button type="button" class="knopf klein" id="null">Daneben (0)</button></div></div>` : '';
   const alt = Z.alternative ? `<button type="button" class="knopf klein" id="alt" style="border-color:var(--amber);color:var(--amber)">Knapp! Doch ${esc(Z.alternative)}?</button>` : '';
   const info = rSel !== null ? `Dart ${rSel + 1} korrigieren: Feld antippen` : (g.aufnahme.length < 3 && !g.bust && !g.gewonnen ? 'Fehlender Dart? Einfach Feld antippen' : 'Dart antippen zum Korrigieren');
-  $app.innerHTML = `<div class="remote">
-    <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="knopf klein" id="r-verlauf" style="min-height:40px">Verlauf</button><button type="button" class="knopf klein" id="r-pause" style="min-height:40px">${Z.pause ? '▶ Weiter' : '❚❚ Pause'}</button><button type="button" class="knopf klein" id="r-menue" style="min-height:40px">Menü</button></div>
+  const tur = Z.design && TURNIERE[Z.design] ? TURNIERE[Z.design][0] : null;
+  const restLab = g.modus && g.modus !== 'x01' ? REST_LABEL[g.modus] : 'Rest';
+  const mitSets = g.einheit === 'sets';
+  const zeilen = g.spieler.map((s, k) => {
+    const akt = k === g.dran;
+    const zusatz = [akt ? 'am Wurf' : '', Number(s.avg) > 0 ? 'Ø ' + Number(s.avg).toFixed(1) : '', s.bot ? 'CPU' : ''].filter(Boolean).join(' · ');
+    return `<div class="r-sp${akt ? ' akt' : ''}"><div class="n">${esc(s.name)}<small>${esc(zusatz)}</small></div><div class="l">${mitSets ? `${s.sets}<small>${s.legs}</small>` : s.legs}</div><div class="r">${s.rest}</div></div>`;
+  }).join('');
+  const verlauf = (g.leg_verlauf || []).slice(-6).reverse().map((e) => `<div class="r-vz"><b>${esc(e.name)}</b><span class="c">${e.darts.map(esc).join(' · ')}</span><span class="${e.punkte >= 180 ? 'h' : ''}">${e.bust ? 'BUST' : e.punkte}</span><span>${e.rest}</span></div>`).join('');
+  $app.innerHTML = `<div class="remote r-spiel">
+   <div class="r-links">
+    <div class="r-oben">${tur ? `<span class="r-badge">${esc(tur)}</span>` : `<span class="lab" style="font-size:11px">${esc(g.format)}</span>`}<div style="display:flex;gap:6px"><button type="button" class="knopf klein" id="r-verlauf">Verlauf</button><button type="button" class="knopf klein" id="r-pause" aria-label="${Z.pause ? 'Weiter' : 'Pause'}">${Z.pause ? '▶' : '❚❚'}</button><button type="button" class="knopf klein" id="r-menue">Menü</button></div></div>
     ${Z.pause ? '<div class="banner" style="border-color:var(--accent)"><b style="color:var(--accent)">Pause</b><span>Spiel ist angehalten</span></div>' : ''}
-    <div class="r-kopf"><div><div class="lab" style="font-size:11px">${esc(g.format)}</div><div class="titel" style="font-size:36px">${esc(p.name)}</div></div>
-      <div style="text-align:right"><div class="lab" style="font-size:11px">${g.modus && g.modus !== 'x01' ? REST_LABEL[g.modus] : 'Rest'}</div><div class="num" style="font-weight:800;font-size:48px;line-height:1;color:var(--accent)">${p.rest}</div></div></div>
+    <div class="r-zeilen" aria-label="${esc(restLab)}">${zeilen}</div>
+    ${g.checkout ? `<div class="r-co"><span>${p.bot ? 'Checkout' : 'Dein Checkout'}</span><b>${g.checkout.join(' · ')}</b></div>` : ''}
+    <div class="r-verlauf"><div class="lab" style="font-size:11px">Letzte Aufnahmen</div>${verlauf || '<div style="color:var(--dim);font-size:14px">Noch keine Aufnahmen in diesem Leg</div>'}</div>
+   </div>
+   <div class="r-rechts">
     <div class="r-tiles">${tiles}</div>
-    ${g.checkout ? `<div style="font-size:14px;color:var(--amber)">Checkout: ${g.checkout.join(' · ')}</div>` : ''}
     ${p.bot || (Z.online && g.dran !== Z.online.ich) ? `<div class="banner" style="border-color:var(--line)"><b style="color:var(--accent)">${esc(p.name)} wirft${Z.online && !p.bot ? ' (online)' : ''} …</b></div>` : ''}${banner}${alt}
-    <div style="font-size:13px;color:var(--muted)">${info}</div>
+    <div class="r-info">${info}</div>
     <div class="mult">${[1, 2, 3].map((m) => `<button type="button" data-mult="${m}" class="${rMult === m ? 'an' : ''}">${['Single', 'Double', 'Triple'][m - 1]}</button>`).join('')}</div>
     <div class="pad">${Array.from({ length: 20 }, (_, i) => `<button type="button" data-feld="${i + 1}">${i + 1}</button>`).join('')}</div>
     <div class="pad3"><button type="button" data-feld="25">25</button><button type="button" data-feld="BULL">Bull</button><button type="button" data-feld="0">0</button></div>
-    <div class="r-unten"><button type="button" class="knopf" id="zurueck">Rückgängig</button><button type="button" class="knopf" id="weiter" style="background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700">Darts gezogen · Weiter</button></div>
+    <div class="r-unten"><button type="button" class="knopf" id="zurueck">Rückgängig</button><button type="button" class="knopf r-weiter" id="weiter">Darts gezogen · Weiter</button></div>
+   </div>
   </div>`;
   $app.querySelectorAll('[data-tile]').forEach((el) => el.onclick = () => { const k = +el.dataset.tile; rSel = rSel === k ? null : k; remoteRendern(); });
   $app.querySelectorAll('[data-mult]').forEach((el) => el.onclick = () => { rMult = +el.dataset.mult; remoteRendern(); });
@@ -1463,6 +1479,36 @@ function remoteRendern() {
   const n0 = document.getElementById('null'); if (n0) n0.onclick = () => aktion('fehlt_null');
   const ein = document.getElementById('eintragen'); if (ein) ein.onclick = () => aktion('banner_weg');
   const a = document.getElementById('alt'); if (a) a.onclick = () => aktion('alternative');
+}
+
+// ============================================================ TV-Fenster
+async function tvFensterOeffnen() {
+  let lage = 'popup=yes,width=1280,height=720';
+  try {   // Chrome/Edge: Fenster direkt auf den zweiten Bildschirm (TV) legen
+    if ('getScreenDetails' in window) {
+      const sd = await window.getScreenDetails();
+      const tv = sd.screens.find((x) => x !== sd.currentScreen) || null;
+      if (tv) lage += `,left=${tv.availLeft},top=${tv.availTop},width=${tv.availWidth},height=${tv.availHeight}`;
+    }
+  } catch (e) { /* ohne Erlaubnis: normales Fenster */ }
+  const w = window.open('/?tv=1', 'dartscorer_tv', lage);
+  if (!w) meldungZeigen({ ok: false, text: 'Fenster wurde blockiert – bitte Pop-ups für diese Seite erlauben' });
+}
+if (TVMODUS) {
+  document.documentElement.classList.add('tvmodus');
+  const hinweis = document.createElement('button');
+  hinweis.type = 'button'; hinweis.id = 'tv-vollbild';
+  hinweis.innerHTML = '<b>📺 Auf den TV ziehen, dann hier klicken</b><span>Das Fenster geht in den Vollbildmodus. Beenden mit Esc.</span>';
+  document.body.appendChild(hinweis);
+  const zeigen = () => { hinweis.hidden = !!(document.fullscreenElement || document.webkitFullscreenElement); };
+  hinweis.onclick = () => {
+    const el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  };
+  document.addEventListener('fullscreenchange', zeigen); document.addEventListener('webkitfullscreenchange', zeigen);
+  let maus;   // Mauszeiger auf dem TV ausblenden
+  document.addEventListener('mousemove', () => { document.documentElement.classList.remove('ohnemaus'); clearTimeout(maus); maus = setTimeout(() => document.documentElement.classList.add('ohnemaus'), 2000); });
+  document.title = 'Dart Scorer · TV';
 }
 
 // ============================================================ Tastatur
@@ -1730,7 +1776,7 @@ function menueRendern() {
   $app.innerHTML = `<div class="seite" style="padding-bottom:90px">
     <div style="display:flex;align-items:center;justify-content:space-between;min-height:48px">
       <div style="display:flex;align-items:center;gap:14px">${LOGO}<div class="num" style="font-weight:800;font-size:30px;letter-spacing:5px">DART SCORER</div></div>
-      <div style="display:flex;gap:10px"><button type="button" class="knopf klein" id="m-handy" style="border-radius:999px">📱 Handy verbinden${Z.handys ? ` · ${Z.handys}` : ''}</button>
+      <div style="display:flex;gap:10px">${TVMODUS ? '' : '<button type="button" class="knopf klein" id="m-tv" style="border-radius:999px">📺 TV-Fenster öffnen</button>'}<button type="button" class="knopf klein" id="m-handy" style="border-radius:999px">📱 Handy verbinden${Z.handys ? ` · ${Z.handys}` : ''}</button>
       <button type="button" aria-label="Einstellungen" id="m-einst2" style="width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:center">${ICON.einst.replace('width="34" height="34"', 'width="22" height="22"')}</button></div></div>
     ${Z.gespeichert ? `<button type="button" class="hero fort" id="m-fort"><svg aria-hidden="true" width="54" height="54" viewBox="0 0 54 54"><circle cx="27" cy="27" r="25" fill="none" stroke="#3DFF8A" stroke-width="3"/><path d="M22 17 L37 27 L22 37 Z" fill="#3DFF8A"/></svg>
       <span style="display:flex;flex-direction:column;gap:6px;flex:1;text-align:left"><span class="lab" style="color:var(--accent)">Spiel fortsetzen</span><span class="num hero-t" style="font-size:40px">${esc(Z.gespeichert.namen.join(' vs '))} · ${esc(Z.gespeichert.stand)}</span><span style="font-size:14px;color:var(--muted)">${esc(Z.gespeichert.format)} · gespeichert ${esc(Z.gespeichert.zeit)}</span></span>
@@ -1817,6 +1863,7 @@ function menueRendern() {
   };
   b('m-einst', einst); b('m-einst2', einst);
   b('m-handy', handyDialog);
+  b('m-tv', tvFensterOeffnen);
   b('m-fort', () => aktion('fortsetzen'));
   b('m-liga', () => aktion('liga_oeffnen'));
   b('m-profil', () => aktion('profile_oeffnen'));
