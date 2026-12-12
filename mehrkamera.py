@@ -426,10 +426,22 @@ class KameraErkenner:
     def bewegung(self, bild):
         k = cv2.GaussianBlur(cv2.cvtColor(cv2.resize(bild, (self.kb, self.kh)), cv2.COLOR_BGR2GRAY), (3, 3), 0).astype(np.int16)
         if self.prev is not None:
-            d = k - self.prev
+            prev = self.prev
+            # Kamera schwingt nach dem Einschlag nach (Ring am Board): das ganze Bild verschiebt sich um ein bis
+            # zwei Pixel und jeder Draht sieht nach Bewegung aus. Verschiebung schaetzen und ausgleichen.
+            try:
+                (dx, dy), _ = cv2.phaseCorrelate(prev.astype(np.float32), k.astype(np.float32))
+                if 0.3 < abs(dx) + abs(dy) and abs(dx) < 4 and abs(dy) < 4:
+                    prev = cv2.warpAffine(prev, np.float32([[1, 0, dx], [0, 1, dy]]), (self.kb, self.kh),
+                                          borderMode=cv2.BORDER_REPLICATE)
+            except cv2.error:
+                pass
+            d = k - prev
             # Licht, das insgesamt heller/dunkler wird (Fernseher, Lampe, Wolke), ist keine Bewegung
             d -= np.int16(np.median(d[self.stich_klein]))
             bewegt = (np.abs(d) > 22) & (self.roi_klein > 0)
+            # Duenne Linien (Draehte, die beim Nachschwingen leicht flimmern) sind keine Bewegung, ein Dart schon
+            bewegt = cv2.morphologyEx(bewegt.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)) > 0
             n = int(bewegt.sum())
             self.ruhig = 0 if n > max(3, self.roi_klein.sum() * 0.0015) else self.ruhig + 1
             if self.ruhig == 0:
