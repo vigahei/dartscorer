@@ -44,6 +44,9 @@ from spiel import Match, dart, checkout, bild_id
 HIER = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HIER, "web")
 PORT = 8080
+# Aendert sich bei jedem Neustart der App: offene Seiten (TV, Handy) laden sich dann neu und holen so die
+# aktuelle Oberflaeche (sonst laeuft in einem alten Tab nach einem Update weiter der alte Code)
+SERVER_ID = str(int(time.time()))
 
 
 # ------------------------------------------------------------------ App-Zustand
@@ -141,7 +144,7 @@ class App:
                      karriere=karriere.uebersicht(self.karriere) if self.karriere else None,
                      karriere_match=self.karriere_match,
                      pairs=pairs.uebersicht(self.pairs) if self.pairs else None, pairs_match=self.pairs_match,
-                     replay=self.replay, meldung=self.meldung,
+                     replay=self.replay, meldung=self.meldung, server_id=SERVER_ID,
                      ende_korrigierbar=bool(self.bildschirm == "ende" and self.match and getattr(self, "_vor_ende", None)),
                      online=self.online.zustand() if self.online else None,
                      ausbullen=self._ausbullen_zustand(), pause=self.pause, gespeichert=self._spielstand_info(),

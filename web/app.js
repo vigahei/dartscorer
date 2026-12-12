@@ -156,8 +156,13 @@ function tvStatZeigen(t) {
   clearTimeout(el._t); el._t = setTimeout(weg, 12000);
 }
 
+let serverId = null;
 function uebernehmen(z) {
   if (!z || z.fehler) return;
+  if (z.server_id) {
+    if (serverId && z.server_id !== serverId) { location.reload(); return; }   // App wurde neu gestartet (Update)
+    serverId = z.server_id;
+  }
   const erst = Z === null;
   Z = z;
   if (erst) { letzterEffekt = z.effekt && z.effekt.id; letzteEinbl = z.einblendung && z.einblendung.id; letzteTvStat = z.tv_stat && z.tv_stat.id; letzterStatwert = z.statwert && z.statwert.id; letzterReplay = z.replay && z.replay.id; letzteMeldung = z.meldung && z.meldung.id; }
