@@ -20,4 +20,9 @@ if [ ! -f .icon_gesetzt ] && [ -f web/icon/icon.icns ]; then
     >/dev/null 2>&1 && touch .icon_gesetzt
 fi
 
-python3.13 app.py "$@"
+# Rechner ohne Kamerasystem (z. B. nur zum Mitspielen mit Handy-Eingabe): Datei .ohne_kamera anlegen
+if [ -f .ohne_kamera ]; then
+  python3.13 app.py --ohne-kamera "$@"
+else
+  python3.13 app.py "$@"
+fi

@@ -28,3 +28,5 @@ sicherungen/
 
 # Gespeicherte Spiele
 *.pkl
+
+.ohne_kamera
