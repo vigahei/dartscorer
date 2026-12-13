@@ -2209,6 +2209,13 @@ def main():
     print("\nDart-Scorer laeuft!")
     print(f"  Fernseher/Laptop:  http://localhost:{PORT}")
     print(f"  Handy-Fernbedienung (gleiches WLAN):  {app.remote_url}\n")
+    if "--ohne-kamera" not in args:
+        try:
+            import cv2  # noqa: F401  (Bilderkennung; auf manchen aelteren Macs laeuft OpenCV nicht)
+        except Exception as e:
+            print(f"\nKamera-Erkennung nicht verfuegbar ({str(e).splitlines()[0][:120]})")
+            print("Starte ohne Kameras – Eingabe per Handy oder Laptop.\n")
+            args.append("--ohne-kamera")
     if "--ohne-kamera" in args:
         app.kamera = "Ohne Kamera (nur Handeingabe)"
         print("Ohne Kamera gestartet. Beenden mit Ctrl + C.")
