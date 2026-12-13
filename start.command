@@ -25,10 +25,12 @@ fi
 if [ -f .ohne_kamera ]; then
   python3.13 app.py --ohne-kamera "$@"
 else
-  # Noch nie kalibriert (z. B. Rechner ohne Dart-Kameras)? Dann ohne Kamera starten, Eingabe per Handy/Laptop.
-if [ $# -eq 0 ] && [ ! -f kalibrierung.json ]; then
-  echo "Keine Kamera-Kalibrierung gefunden - starte ohne Kameras (Eingabe per Handy/Laptop)."
-  set -- --ohne-kamera
+  # Aeltere Macs: laeuft OpenCV unter Python 3.13 nicht, aber unter einem installierten Python 3.12, dann das nehmen
+PY=python3.13
+if ! python3.13 -c "import cv2" >/dev/null 2>&1 && command -v python3.12 >/dev/null 2>&1 \
+   && python3.12 -c "import cv2" >/dev/null 2>&1; then
+  PY=python3.12
+  echo "Nutze Python 3.12 (dort laeuft die Kamera-Erkennung auf diesem Mac)."
 fi
-python3.13 app.py "$@"
+$PY app.py "$@"
 fi
