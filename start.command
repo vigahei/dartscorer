@@ -10,7 +10,8 @@ else
 fi
 echo
 # Neue Pakete (z. B. fuers Online-Duell) nachinstallieren – dauert nur beim ersten Mal etwas
-python3.13 -m pip install -q -r requirements.txt >/dev/null 2>&1 || true
+# Nur fertige Pakete (aeltere Macs: sonst versucht pip OpenCV stundenlang selbst zu bauen)
+python3.13 -m pip install -q --only-binary=:all: -r requirements.txt >/dev/null 2>&1 || true
 
 # Einmalig: das Dart-Scorer-Icon auf diese Startdatei setzen
 if [ ! -f .icon_gesetzt ] && [ -f web/icon/icon.icns ]; then
@@ -24,5 +25,10 @@ fi
 if [ -f .ohne_kamera ]; then
   python3.13 app.py --ohne-kamera "$@"
 else
-  python3.13 app.py "$@"
+  # Noch nie kalibriert (z. B. Rechner ohne Dart-Kameras)? Dann ohne Kamera starten, Eingabe per Handy/Laptop.
+if [ $# -eq 0 ] && [ ! -f kalibrierung.json ]; then
+  echo "Keine Kamera-Kalibrierung gefunden - starte ohne Kameras (Eingabe per Handy/Laptop)."
+  set -- --ohne-kamera
+fi
+python3.13 app.py "$@"
 fi
