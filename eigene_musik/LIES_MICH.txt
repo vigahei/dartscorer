@@ -1,0 +1,12 @@
+Eigene Musik fuer den Dartscorer
+================================
+
+endsong.ogg (oder endsong.mp3 / endsong.wav) in diesen Ordner legen:
+Die App spielt die Datei nach einem Matchsieg selbst in Schleife ab,
+statt Apple Music oder Spotify anzusteuern. Das ist schneller und zuverlaessiger.
+
+Ohne Datei laeuft alles wie bisher ueber die Musik-App.
+
+Dateien hier werden NICHT ins Internet hochgeladen (nicht im Repository).
+Bitte nur eigene, gekaufte Dateien verwenden - Songs aus Apple Music/Spotify
+sind kopiergeschuetzt und funktionieren nicht.

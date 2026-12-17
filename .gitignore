@@ -30,3 +30,7 @@ sicherungen/
 *.pkl
 
 .ohne_kamera
+
+# Eigene Musikdateien (z. B. endsong.ogg) bleiben auf dem Rechner, nur die Anleitung geht mit
+eigene_musik/*
+!eigene_musik/LIES_MICH.txt
