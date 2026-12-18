@@ -21,8 +21,8 @@ LEVEL_MAX = 19
 SET = 3                                                      # Siege bis zum Speicherpunkt
 RICKY = dict(name="Ricky Evans", spitzname="Rapid", land="ENG")
 SONG = ("Merry Christmas Everyone", "Shakin' Stevens")
-# Standard: Song laeuft ab 1:47 einfach durch, waehrend der MC ansagt
-WALKON_STANDARD = dict(start=107, dauer=14, intro_modus="durch", intro_start=107, schleife=8)
+# Standard (Vincents Einstellung): Intro ab Songanfang, waehrend der MC ansagt, dann Sprung zum Refrain bei 1:47
+WALKON_STANDARD = dict(start=107, dauer=14, intro_modus="laufen", intro_start=0, schleife=8)
 # MC wie im Ally Pally, eigene Fassung nur fuer diesen Modus (normale Spiele behalten Rickys normales Intro)
 MC_INTRO = dict(intro="And now... it wouldn't be Christmas without him... Time to welcome... "
                       "the fastest player on this planet...",
