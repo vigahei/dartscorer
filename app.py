@@ -2344,7 +2344,8 @@ def kamera_schleife(app, indizes=None):
                 app.ereignis_rausgefallen(ereignis[1], ereignis[2])
             elif ereignis[0] == "unklar":
                 print("Unklar (Hand vor dem Board?)")
-        time.sleep(1 / 20)
+        # Waehrend Walk-ons wird nicht geworfen: Kameras langsamer, damit die Musik-App (AppleScript) schnell reagiert
+        time.sleep(0.3 if (app.walkon_laeuft or app.walkon_test) else 1 / 20)
 
 
 def walkon_wunschliste():

@@ -70,24 +70,30 @@ def _starten(song_id):
 end tell''', timeout=20)
 
 
-def _an_stelle_bringen(song_id, s, hoechstens=20.0):
-    """Wartet, bis wirklich DIESER Song laeuft (Cloud-Songs laden manchmal ein paar Sekunden), und setzt
-    ihn so lange auf Sekunde s, bis er dort steht. True, wenn der Song an der richtigen Stelle laeuft."""
+def _an_stelle_bringen(song_id, s, hoechstens=20.0, lautstaerke=80):
+    """Wartet (stumm), bis wirklich DIESER Song laeuft (Cloud-Songs laden manchmal ein paar Sekunden).
+    Dann in EINEM Aufruf: anhalten, auf Sekunde s setzen, laut stellen, abspielen. So beginnt der Walk-on
+    hoerbar genau bei s, egal wie lange die Musik-App zum Laden gebraucht hat."""
     beginn = time.time()
     ende = beginn + hoechstens
-    gesetzt, nochmal = 0.0, False
+    nochmal = False
     while time.time() < ende:
-        sid, spielt, pos = _zustand()
+        sid, spielt, _ = _zustand()
         if sid == song_id and spielt:
-            if s - 0.6 <= pos <= s + 4:
-                return True
-            if time.time() - gesetzt > 0.4:
+            _osa(f'''tell application "Music"
+  pause
+  set player position to {s}
+  set sound volume to {int(lautstaerke)}
+  play
+end tell''', timeout=6)
+            sid, spielt, pos = _zustand()
+            if sid == song_id and spielt and not (s - 0.6 <= pos <= s + 3):
                 _osa(f'tell application "Music" to set player position to {s}', timeout=4)
-                gesetzt = time.time()
-        elif sid != song_id and not nochmal and time.time() > beginn + 6:
+            return True
+        if sid != song_id and not nochmal and time.time() > beginn + 6:
             nochmal = True
             _starten(song_id)          # nach 6 s laeuft immer noch etwas anderes: nochmal anstossen
-        time.sleep(0.1)
+        time.sleep(0.15)
     return False
 
 
@@ -111,7 +117,7 @@ def abspielen(song_id, start=0, lautstaerke=80):
                 print("-> macOS blockiert die Steuerung. Systemeinstellungen > Datenschutz & Sicherheit > "
                       "Automation > Terminal: 'Musik' einschalten.")
             return False
-        ok = _an_stelle_bringen(song_id, start)
+        ok = _an_stelle_bringen(song_id, start, lautstaerke=lautstaerke)
         if not ok:
             print("Musik-App: Song startet nicht richtig (liegt er nur in der Cloud? In der Playlist laden).")
         sid, spielt, _ = _zustand()
