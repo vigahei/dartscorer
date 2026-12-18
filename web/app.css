@@ -1102,9 +1102,7 @@ html[data-turnier="xmas"] .sb{isolation:isolate}
 /* Level-Einblendung */
 .fx.rk-fx{background:radial-gradient(circle at 50% 50%,rgba(244,201,93,.22),rgba(6,13,24,.92) 60%)}
 /* Menue */
-.rk-kachel{border-color:rgba(244,201,93,.4)!important;background:linear-gradient(160deg,rgba(215,38,61,.18),rgba(30,107,74,.18))!important}
-.hero.rk-hero{background:linear-gradient(110deg,#5E0F1C 0%,#14284A 55%,#0E3B2A 100%);border-color:rgba(244,201,93,.45);margin-bottom:16px;width:100%;overflow:hidden}
-.rk-hero-fig{width:96px;flex-shrink:0;margin:-8px 0 -40px}
+.rk-kachel{position:relative;overflow:hidden;padding-top:30px!important;border-color:rgba(244,201,93,.4)!important;background:linear-gradient(160deg,rgba(215,38,61,.18),rgba(30,107,74,.18))!important}
 /* Weihnachts-Walk-on */
 .rk-wo .rk-spot{position:absolute;width:700px;height:1400px;left:450px;top:-500px;background:radial-gradient(ellipse 30% 50% at 50% 50%,rgba(255,240,200,.35),transparent 70%);opacity:0;transform-origin:50% 0;transition:opacity 1.2s}
 .rk-wo.licht .rk-spot{opacity:1;animation:rkSpot 6s ease-in-out infinite alternate}
@@ -1170,3 +1168,30 @@ html[data-turnier="xmas"] .sb{isolation:isolate}
 .rk-swo-mc{bottom:110px;left:200px;right:200px;padding:18px 30px;border-radius:14px;background:rgba(20,5,10,.82);border:1px solid rgba(244,201,93,.35)}
 .rk-swo.mc .rk-swo-mc{opacity:1;transform:none}
 .rk-swo.auf .rk-swo-mc{opacity:0;transition:opacity .3s}
+
+/* Menue-Banner Weihnachten */
+.rk-kappe{position:absolute;left:-10px;right:-10px;top:-6px;width:calc(100% + 20px);height:26px;z-index:3;pointer-events:none}
+.rk-hero{position:relative;display:flex;align-items:center;gap:26px;width:100%;height:190px;margin-bottom:16px;padding:0 34px 0 210px;border-radius:16px;overflow:hidden;border:2px solid rgba(244,201,93,.5);cursor:pointer;
+ background:radial-gradient(ellipse 50% 120% at 18% 100%,rgba(215,38,61,.35),transparent 70%),linear-gradient(110deg,#4A0B17 0%,#14284A 50%,#0C3324 100%);transition:transform .25s,box-shadow .25s;text-align:left;color:#fff;font:inherit}
+.rk-hero:hover{transform:translateY(-3px);box-shadow:0 14px 40px rgba(215,38,61,.35),0 0 0 3px rgba(244,201,93,.35)}
+.rk-lichter{position:absolute;left:0;top:6px;width:100%;height:40px;z-index:4;pointer-events:none}
+.rk-lp{animation:rkGlim 1.6s ease-in-out infinite}@keyframes rkGlim{50%{opacity:.35}}.rk-hero:hover .rk-lp{animation-duration:.6s}
+.rk-zw{position:absolute;top:0;z-index:2}.rk-zw.l{left:0}.rk-zw.r{right:0;transform:scaleX(-1)}
+.rk-hfig{position:absolute;left:28px;bottom:-60px;width:160px;z-index:2;transition:transform .35s cubic-bezier(.2,1.4,.4,1)}
+.rk-hfig svg{width:100%;height:auto;display:block}
+.rk-hdk{position:absolute;inset:0;opacity:0;transform:translateY(-60px);transition:all .35s}
+.rk-hero:hover .rk-hfig{transform:translateY(-10px) rotate(-3deg)}.rk-hero:hover .rk-hdk{opacity:1;transform:none}
+.rk-htxt{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;z-index:2}
+.rk-hlab{font-size:13px;letter-spacing:4px;text-transform:uppercase;color:#F4C95D;font-weight:700}
+.rk-ht{font-family:var(--num);font-weight:800;font-size:64px;line-height:.85;text-transform:uppercase;white-space:nowrap}
+.rk-ht span{background:linear-gradient(180deg,#FFE9A8,#F4C95D 55%,#C99A2E);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rk-hchips{display:flex;gap:8px;flex-wrap:wrap}.rk-hchip{padding:5px 12px;border-radius:999px;border:1px solid rgba(244,201,93,.3);background:rgba(7,16,29,.6);font-size:13px;color:#D6E2F2}.rk-hchip b{color:#fff}
+.rk-szene{position:absolute;right:236px;bottom:0;display:flex;align-items:flex-end;gap:2px;z-index:1}
+.rk-hkn{z-index:2;font-family:var(--num);font-weight:800;font-size:24px;letter-spacing:2px;text-transform:uppercase;padding:14px 26px;border-radius:10px;color:#fff;white-space:nowrap;
+ background:repeating-linear-gradient(135deg,#D7263D 0 14px,#B81E33 14px 28px);box-shadow:0 5px 0 #7E1020,0 0 0 3px #F7F3EE inset}
+.rk-hschnee{position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .4s}.rk-hero:hover .rk-hschnee{opacity:1}
+.rk-hfl{position:absolute;top:-10px;border-radius:50%;background:#fff;animation:rkHFall linear infinite;animation-play-state:paused}.rk-hero:hover .rk-hfl{animation-play-state:running}
+@keyframes rkHFall{to{transform:translate(var(--dx),230px)}}
+.rk-hboden{position:absolute;left:0;right:0;bottom:-2px;width:100%;height:26px;z-index:2;pointer-events:none}
+@media (max-width:1100px){.rk-szene{display:none}}
+@media (max-width:700px){.rk-hero{height:auto;min-height:170px;padding:40px 18px 30px 130px;flex-wrap:wrap;gap:12px}.rk-hfig{width:110px;left:10px}.rk-ht{font-size:40px}.rk-zw{display:none}}

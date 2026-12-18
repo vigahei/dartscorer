@@ -345,15 +345,32 @@ function rkSpielerAblauf(w) {
 function rickyKachel() {
   const r = Z.ricky || {};
   const baum = '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><path d="M17 2 L27 14 L22 14 L30 25 L4 25 L12 14 L7 14 Z" fill="#2E8F64"/><rect x="14" y="25" width="6" height="6" fill="#8B5A2B"/><circle cx="17" cy="3" r="2.5" fill="#F4C95D"/><circle cx="13" cy="18" r="1.8" fill="#D7263D"/><circle cx="21" cy="21" r="1.8" fill="#F4C95D"/></svg>';
-  return `<button type="button" class="mk rk-kachel" id="m-ricky"><span style="display:flex;justify-content:space-between;width:100%">${baum}<span class="pill" style="padding:4px 10px;font-size:12px;border-color:#F4C95D;color:#F4C95D">🎄 Weihnachten</span></span>
+  return `<button type="button" class="mk rk-kachel" id="m-ricky">${rkKappe()}<span style="display:flex;justify-content:space-between;width:100%">${baum}<span class="pill" style="padding:4px 10px;font-size:12px;border-color:#F4C95D;color:#F4C95D">🎄 Weihnachten</span></span>
     <span class="num mk-t">Beat Rapid Ricky</span><span class="mk-x">${r.rekord ? `Dein Rekord: Level ${r.rekord}${r.gespeichert > 1 ? ' · weiter ab Level ' + r.gespeichert : ''}` : 'Level für Level gegen Ricky Evans – wie weit kommst du?'}</span></button>`;
+}
+function rkKappe() {
+  return '<svg class="rk-kappe" viewBox="0 0 1220 26" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 H1220 V10 C1180 26 1150 12 1110 20 C1060 30 1030 12 980 18 C930 26 900 10 850 18 C800 26 770 12 720 20 C670 28 640 10 590 18 C540 26 510 12 460 20 C410 28 380 10 330 18 C280 26 250 12 200 20 C150 28 120 10 70 18 C40 24 20 16 0 20 Z" fill="#F7F3EE"/></svg>';
 }
 function rickyHero() {
   const m = new Date().getMonth();
   if (m !== 11 && m !== 0) return '';
   const r = Z.ricky || {}, top = (r.bestenliste || [])[0];
-  return `<button type="button" class="hero rk-hero" id="m-ricky2"><div class="rk-hero-fig">${RICKY_FIG.zeigt}</div>
-    <span style="display:flex;flex-direction:column;gap:8px;flex:1;text-align:left;min-width:0"><span class="lab" style="color:#F4C95D">🎄 Weihnachtsmodus</span>
-      <span class="num hero-t">Beat Rapid Ricky</span><span style="font-size:15px;color:#D6E2F2">${r.rekord ? `Dein Rekord: Level ${r.rekord}` : 'Ein Leg pro Level, Ricky wird immer stärker'}${top ? ` · Bestenliste: ${esc(top.name)} Level ${top.level}` : ''}</span></span>
-    <span class="hero-k" style="background:#D7263D;color:#fff">Spielen →</span></button>`;
+  const farben = ['#D7263D', '#F4C95D', '#3FBF7F', '#4FA3FF'];
+  const lampen = Array.from({ length: 21 }, (_, i) => `<circle class="rk-lp" cx="${30 + i * 58}" cy="${14 + 10 * (i % 2)}" r="7" fill="${farben[i % 4]}" style="animation-delay:${((i * 0.37) % 1.6).toFixed(2)}s"/>`).join('');
+  const kabel = 'M0 10 ' + Array.from({ length: 21 }, (_, i) => `Q${30 + i * 58 - 29} ${i % 2 === 0 ? 30 : 4} ${30 + i * 58} ${14 + 10 * (i % 2)}`).join(' ');
+  const zweig = '<g fill="#1E6B4A"><path d="M0 0 L120 0 C90 18 70 40 60 70 C46 44 24 26 0 20 Z"/><path d="M0 0 L60 0 C40 30 20 50 0 56 Z" fill="#2E8F64"/></g><circle cx="58" cy="30" r="8" fill="#D7263D"/><circle cx="70" cy="40" r="7" fill="#D7263D"/><circle cx="48" cy="44" r="7" fill="#B81E33"/>';
+  const baum = '<svg width="120" height="150" viewBox="0 0 120 150"><path d="M60 8 L98 64 L82 64 L110 112 L10 112 L38 64 L22 64 Z" fill="#2E8F64"/><path d="M60 8 L60 112 L10 112 L38 64 L22 64 Z" fill="#1E6B4A"/><rect x="52" y="112" width="16" height="18" fill="#8B5A2B"/><path d="M60 0 l4 9 10 1-8 6 3 10-9-6-9 6 3-10-8-6 10-1z" fill="#F4C95D"/><circle cx="48" cy="52" r="5" fill="#D7263D"/><circle cx="72" cy="80" r="5" fill="#F4C95D"/><circle cx="40" cy="98" r="5" fill="#4FA3FF"/><circle cx="84" cy="102" r="5" fill="#D7263D"/></svg>';
+  const geschenk = (f, b, w, h) => `<svg width="${w}" height="${h + 16}" viewBox="0 0 ${w} ${h + 16}"><rect y="16" width="${w}" height="${h}" rx="4" fill="${f}"/><rect x="${w / 2 - 6}" y="16" width="12" height="${h}" fill="${b}"/><rect y="${16 + h * 0.3}" width="${w}" height="10" fill="${b}"/><path d="M${w / 2} 18 C${w / 2 - 24} -4 ${w / 2 - 30} 18 ${w / 2} 18 C${w / 2 + 30} 18 ${w / 2 + 24} -4 ${w / 2} 18Z" fill="${b}"/></svg>`;
+  const flocken = Array.from({ length: 70 }, (_, i) => `<i class="rk-hfl" style="left:${(i * 53) % 1200}px;width:${2 + i % 4}px;height:${2 + i % 4}px;--dx:${(i % 7 - 3) * 8}px;animation-duration:${(3 + (i % 5) * 0.8).toFixed(1)}s;animation-delay:-${((i * 0.41) % 4).toFixed(2)}s;opacity:${(0.5 + (i % 3) * 0.2).toFixed(1)}"></i>`).join('');
+  return `<button type="button" class="rk-hero" id="m-ricky2">${rkKappe()}
+    <svg class="rk-lichter" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="${kabel}" stroke="#1A2A1E" stroke-width="2" fill="none"/>${lampen}</svg>
+    <svg class="rk-zw l" width="120" height="80" aria-hidden="true">${zweig}</svg><svg class="rk-zw r" width="120" height="80" aria-hidden="true">${zweig}</svg>
+    <div class="rk-hfig">${RICKY_FIG.zeigt}<div class="rk-hdk">${RICKY_DEKO}</div></div>
+    <span class="rk-htxt"><span class="rk-hlab">🎄 Weihnachtsmodus</span><span class="rk-ht">Beat <span>Rapid</span> Ricky</span>
+      <span class="rk-hchips">${r.rekord ? `<span class="rk-hchip">Dein Rekord: <b>Level ${r.rekord}</b></span>` : ''}${top ? `<span class="rk-hchip">🏆 ${esc(top.name)} · <b>Level ${top.level}</b></span>` : ''}<span class="rk-hchip">19 Level · Ricky Ø 25 → 115</span></span></span>
+    <span class="rk-szene" aria-hidden="true">${baum}${geschenk('#D7263D', '#F4C95D', 46, 38)}${geschenk('#2E8F64', '#F7F3EE', 38, 30)}${geschenk('#4F8FD6', '#D7263D', 30, 24)}</span>
+    <span class="rk-hkn">Spielen ▸</span>
+    <span class="rk-hschnee" aria-hidden="true">${flocken}</span>
+    <svg class="rk-hboden" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26 V14 C100 2 200 18 320 10 C440 2 560 20 700 12 C840 4 980 18 1200 8 V26 Z" fill="#F7F3EE" fill-opacity=".9"/></svg>
+  </button>`;
 }
