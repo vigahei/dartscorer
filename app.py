@@ -402,7 +402,7 @@ class App:
                 continue
             if zeigen and self.walkon and self.walkon.get("name") == name:
                 with self.lock:     # erst jetzt laeuft die Musik wirklich: Animation darf starten
-                    self.walkon = dict(self.walkon, laeuft=True)
+                    self.walkon = dict(self.walkon, laeuft=time.time())
                     self._geaendert()
             phase(name, "intro")
             time.sleep(1.2)
@@ -1306,8 +1306,8 @@ class App:
         if not so:
             self.ricky_song_fehlt = True
             return None
-        return dict(id=so["id"], titel=so["titel"], artist=so["artist"], start=0, dauer=14,
-                    intro_modus="laufen", intro_start=0, thema="xmas")
+        return dict(id=so["id"], titel=so["titel"], artist=so["artist"], start=107, dauer=14,
+                    intro_modus="laufen", intro_start=107, thema="xmas")     # ab 1:47
 
     def _ricky_match_starten(self):
         L = self.ricky_lauf

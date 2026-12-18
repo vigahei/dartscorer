@@ -294,9 +294,14 @@ function rkRickyWalkonHtml(w) {
     <div class="rk-wchips" id="rk-wchips">${Z.ricky_match ? `<span class="rk-chip">Level <b>${Z.ricky_match.level}</b></span><span class="rk-chip">Ricky Ø <b>${Z.ricky_match.avg}</b></span>` : ''}<span class="rk-chip">501 · <b>1 Leg</b></span></div>
     ${rkWarten}${rkWoKnoepfe}${RK_DRIFT}</div></div>`;
 }
+// Wie viel ist seit dem Musikstart (Serverzeit) schon vergangen? Gleicht die Abfrage-Verzoegerung aus.
+function rkVorlauf(w) {
+  const v = Date.now() - Number(w.laeuft) * 1000;
+  return (v > 0 && v < 4000 ? v : 250) + 150;
+}
 function rkRickyAblauf(w) {
-  const D = Math.max(6, w.mc_dauer || 10), t0 = 1200;
-  const zeit = (ms, f) => rkWoUhren.push(setTimeout(f, ms));
+  const D = Math.max(6, w.mc_dauer || 10), t0 = 1200, vor = rkVorlauf(w);
+  const zeit = (ms, f) => rkWoUhren.push(setTimeout(f, Math.max(0, ms - vor)));
   const an = (id, cls) => { const el = document.getElementById(id); if (el) el.classList.add(cls || 'an'); };
   const aus = (id) => { const el = document.getElementById(id); if (el) el.classList.remove('an'); };
   zeit(150, () => document.querySelector('.rk-wo') && document.querySelector('.rk-wo').classList.add('licht'));
@@ -332,8 +337,8 @@ function rkSpielerWalkonHtml(w) {
     ${rkWarten}${rkWoKnoepfe}${RK_DRIFT}</div></div>`;
 }
 function rkSpielerAblauf(w) {
-  const D = Math.max(5, w.mc_dauer || 8), t0 = 1200;
-  const zeit = (ms, f) => rkWoUhren.push(setTimeout(f, ms));
+  const D = Math.max(5, w.mc_dauer || 8), t0 = 1200, vor = rkVorlauf(w);
+  const zeit = (ms, f) => rkWoUhren.push(setTimeout(f, Math.max(0, ms - vor)));
   const st = () => document.querySelector('.rk-swo');
   zeit(100, () => st() && st().classList.add('baender'));
   zeit(t0, () => st() && st().classList.add('mc'));
