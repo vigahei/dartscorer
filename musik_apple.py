@@ -253,18 +253,26 @@ def position():
 
 
 def wechseln_weich(song_id, sekunde, aus=0.35, ein=0.25, lautstaerke=80):
-    """Vom Intro-Lied zum Walk-on-Song wechseln: kurz ausblenden, Song starten, erst wenn wirklich der
-    Walk-on-Song an der richtigen Stelle laeuft wieder einblenden. Die Lautstaerke kommt immer zurueck."""
+    """Vom Intro-Lied zum Walk-on-Song wechseln. Ausblenden und den neuen Song stumm starten passiert in
+    EINEM AppleScript-Aufruf (jeder einzelne Aufruf kostet mit laufenden Kameras spuerbar Zeit), danach
+    setzt _an_stelle_bringen den Song auf die Refrain-Stelle und macht in einem Rutsch wieder laut."""
     s = max(0, int(sekunde))
-    for i in range(4, -1, -1):
-        _lautstaerke(lautstaerke * i / 5)
-        time.sleep(aus / 5)
+    if not re.fullmatch(r"[0-9A-F]+", str(song_id)):
+        return
     try:
-        _starten(song_id)
-        if not _an_stelle_bringen(song_id, s):
+        _osa(f'''tell application "Music"
+  set v to sound volume
+  repeat with i from 1 to 4
+    set sound volume to (v * (4 - i) / 4)
+    delay {aus / 4:.3f}
+  end repeat
+  try
+    set shuffle enabled to false
+    set song repeat to off
+  end try
+  play (first track of playlist "{PLAYLIST}" whose persistent ID is "{song_id}")
+end tell''', timeout=20)
+        if not _an_stelle_bringen(song_id, s, lautstaerke=lautstaerke):
             print("Musik-App: Walk-on-Song kam nicht an der Refrain-Stelle an.")
     finally:
-        for i in range(1, 5):
-            _lautstaerke(lautstaerke * i / 4)
-            time.sleep(ein / 4)
-        _lautstaerke(lautstaerke)
+        _lautstaerke(lautstaerke)       # nie stumm haengen bleiben

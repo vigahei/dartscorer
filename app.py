@@ -429,7 +429,8 @@ class App:
                         time.sleep(0.2)
                 else:
                     # kurz vor dem Ende des Namens ausblenden, damit der Refrain genau danach einsetzt
-                    self.ansage.warten_bis_kurz_vor_ende(0.6 if mit_intro else 0.0)
+                    # beim Wechsel auf ein anderes Lied frueher anfangen: das Laden des neuen Songs dauert
+                    self.ansage.warten_bis_kurz_vor_ende(1.1 if lied else 0.6 if mit_intro else 0.0)
             if bis == "intro":
                 if not self.walkon_abbruch:
                     self.ansage.warten(5.0)
