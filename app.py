@@ -388,7 +388,8 @@ class App:
             intro_ab = float(w.get("intro_start") or 0)
             lied = modus == "lied" and w.get("intro_id")
             # mit Intro, wenn zwischen Intro-Start und Refrain genug Musik liegt (oder Schleife/eigenes Lied)
-            mit_intro = bool(lied) or modus == "schleife" or (refrain - intro_ab) >= 8
+            durch = modus == "durch"           # kein separates Intro: Song laeuft ab intro_start einfach weiter
+            mit_intro = not durch and (bool(lied) or modus == "schleife" or (refrain - intro_ab) >= 8)
             if lied:
                 ok = musik.abspielen(w["intro_id"], intro_ab)
                 if not ok:      # Intro-Lied will nicht: dann direkt der Walk-on-Song ab dem Refrain
@@ -396,7 +397,7 @@ class App:
                     lied, mit_intro = False, False
                     ok = musik.abspielen(w.get("id"), refrain)
             else:
-                ok = musik.abspielen(w.get("id"), intro_ab if mit_intro else refrain)
+                ok = musik.abspielen(w.get("id"), intro_ab if (mit_intro or durch) else refrain)
             if not ok:
                 print("Walk-on konnte nicht abgespielt werden:", name, "-", w.get("titel", ""))
                 continue
@@ -463,7 +464,7 @@ class App:
         time.sleep(0.4)                     # eine laufende Probe beendet sich
         self.walkon_abbruch = False
         import ansagen_erzeugen as _gen
-        intro = _gen.mc_intro(name) if profi else None
+        intro = beat_ricky.MC_INTRO if profi == "ricky" else _gen.mc_intro(name) if profi else None
         self._intros = dict(getattr(self, "_intros", None) or {}, **{name: intro})
         with self.lock:
             self.walkon_test = dict(name=name, phase="laden")
@@ -1288,6 +1289,11 @@ class App:
         def pruefen():
             try:
                 songs, _ = musik.liste()
+                eigen = (self.ricky.get("walkon") or {}).get("id")
+                if eigen and any(x["id"] == eigen for x in songs or []):
+                    self.ricky_song_fehlt = False      # eigener Ricky-Song gewaehlt und vorhanden
+                    self._geaendert()
+                    return
                 gefunden = musik.song_finden(songs, *beat_ricky.SONG)
                 if not gefunden and musik.quelle() == "spotify":
                     import musik_spotify
@@ -1302,12 +1308,14 @@ class App:
 
     def _ricky_walkon(self):
         songs, _ = musik.liste()
+        eigen = self.ricky.get("walkon")          # in der App bearbeitet
+        if isinstance(eigen, dict) and eigen.get("id") and any(x["id"] == eigen["id"] for x in songs or []):
+            return dict(eigen, thema="xmas")
         so = musik.song_finden(songs, *beat_ricky.SONG)
         if not so:
             self.ricky_song_fehlt = True
             return None
-        return dict(id=so["id"], titel=so["titel"], artist=so["artist"], start=107, dauer=14,
-                    intro_modus="laufen", intro_start=107, thema="xmas")     # ab 1:47
+        return dict(beat_ricky.WALKON_STANDARD, id=so["id"], titel=so["titel"], artist=so["artist"], thema="xmas")
 
     def _ricky_match_starten(self):
         L = self.ricky_lauf
@@ -1527,7 +1535,7 @@ class App:
             musik_w = a.get("walkon") or {}
             if musik_w.get("id"):
                 threading.Thread(target=self.walkon_testen, args=(a.get("name", "Spieler"), a.get("spitzname", ""),
-                                 musik_w, bool(a.get("profi")), a.get("bis")), daemon=True).start()
+                                 musik_w, a.get("profi"), a.get("bis")), daemon=True).start()
             return
         with self.lock:
             m = self.match
@@ -1842,6 +1850,15 @@ class App:
                 self.ricky_match = None if self.bildschirm != "spiel" else self.ricky_match
                 self._ricky_vorbereiten()
                 self.bildschirm = "ricky"
+            elif typ == "ricky_walkon":
+                w = a.get("walkon")
+                if isinstance(w, dict) and w.get("id"):
+                    self.ricky["walkon"] = {k: w.get(k) for k in ("id", "titel", "artist", "start", "dauer", "intro_modus",
+                                                                 "intro_start", "schleife", "intro_id", "intro_titel", "intro_artist")}
+                    self.ricky_song_fehlt = False
+                else:
+                    self.ricky.pop("walkon", None)
+                beat_ricky.speichern(self.ricky)
             elif typ == "ricky_spieler" and a.get("name"):
                 self.ricky["letzter"] = str(a["name"])[:40]
                 beat_ricky.speichern(self.ricky)
@@ -2210,7 +2227,8 @@ def server_starten(app):
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 import ansagen_erzeugen as _gen
                 name = q.get("name", "")
-                intro = _gen.mc_intro(name) if q.get("profi") == "1" else None
+                intro = (beat_ricky.MC_INTRO if q.get("profi") == "ricky" else
+                         _gen.mc_intro(name) if q.get("profi") == "1" else None)
                 d = app.ansage.mc_dauer(name, q.get("spitz", ""), intro)
                 return self._senden(200, json.dumps(dict(dauer=d)).encode(), "application/json")
             if pfad == "/api/wm_spieler":

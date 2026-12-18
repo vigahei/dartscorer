@@ -57,6 +57,7 @@ function rkStart(r) {
   const weiter = r.gespeichert > 1;
   return { schnee: 70, html: `
     <button type="button" class="knopf klein rk-zurueck" id="rk-menue">← Menü</button>
+    <button type="button" class="knopf klein" id="rk-wo-edit" style="position:absolute;right:40px;top:30px;z-index:4">♪ Rickys Walk-on</button>
     ${rkFig('zeigt', 440, 'position:absolute;left:70px;bottom:40px')}
     <div class="rk-blase" style="left:330px;top:120px;width:330px">Ho ho ho! Ich bin der Schnellste. Schaffst du alle ${r.level_max} Level?</div>
     <div style="position:absolute;left:720px;top:70px;right:70px">
@@ -232,6 +233,7 @@ function rkKnoepfe(r) {
   b('rk-revanche', () => aktion('ricky_revanche'));
   b('rk-zurueck', () => aktion(Z.bildschirm === 'ricky_baum' ? 'ricky_menue' : 'ricky_zurueck'));
   b('rk-korr', () => verlaufDialog());
+  b('rk-wo-edit', () => rickyWalkonBearbeiten(r));
 }
 
 // ------------------------------------------------------------ Scoreboard-Deko waehrend des Legs
@@ -378,4 +380,21 @@ function rickyHero() {
     <span class="rk-hschnee" aria-hidden="true">${flocken}</span>
     <svg class="rk-hboden" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26 V14 C100 2 200 18 320 10 C440 2 560 20 700 12 C840 4 980 18 1200 8 V26 Z" fill="#F7F3EE" fill-opacity=".9"/></svg>
   </button>`;
+}
+
+// Rickys Weihnachts-Walk-on: Song und Ablauf bearbeiten (gleicher Editor wie bei den Spielern)
+function rickyWalkonBearbeiten(r) {
+  const editor = (w, songLaenge) => walkonEditor({
+    name: 'Ricky Evans', spitz: 'Rapid', profi: true, ricky: true, kannSong: true, songLaenge, w,
+    onOk: (neu) => { $modal.hidden = true; aktion('ricky_walkon', { walkon: neu }); },
+    onZu: () => { $modal.hidden = true; },
+  });
+  const los = () => {
+    const alt = r.walkon;
+    if (alt && alt.id) return editor(Object.assign({}, alt));
+    const so = (songs || []).find((x) => /merry christmas everyone/i.test(x.titel || ''));
+    if (so) return editor(Object.assign({}, r.walkon_standard, { id: so.id, titel: so.titel, artist: so.artist }), so.dauer);
+    songWahl('Ricky Evans', null, (s2) => { if (s2) editor(Object.assign({}, r.walkon_standard, { id: s2.id, titel: s2.titel, artist: s2.artist }), s2.dauer); else $modal.hidden = true; }, () => { $modal.hidden = true; });
+  };
+  if (songs === null) songsLaden().then(los); else los();
 }

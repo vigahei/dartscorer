@@ -630,16 +630,16 @@ function walkonEditor(o) {
   const w = Object.assign({ start: 45, dauer: 22, intro_modus: 'laufen', intro_start: 0, schleife: 8 }, o.w);
   const st = { ziel: 'refrain', mc: 9, mcEcht: false };
   const lang = () => Math.max(30, o.songLaenge || ((songs || []).find((x) => x.id === w.id) || {}).dauer || 240);
-  fetch(`/api/mc_dauer?name=${encodeURIComponent(o.name)}&spitz=${encodeURIComponent(o.spitz || '')}&profi=${o.profi ? 1 : 0}`, { cache: 'no-store' })
+  fetch(`/api/mc_dauer?name=${encodeURIComponent(o.name)}&spitz=${encodeURIComponent(o.spitz || '')}&profi=${o.ricky ? 'ricky' : o.profi ? 1 : 0}`, { cache: 'no-store' })
     .then((r) => r.json()).then((d) => { if (d && d.dauer) { st.mc = d.dauer; st.mcEcht = true; zeichnen(); } }).catch(() => {});
   const probeW = () => ({ id: w.id, titel: w.titel, artist: w.artist, start: w.start, dauer: w.dauer, intro_modus: w.intro_modus,
     intro_start: w.intro_start, schleife: w.schleife, intro_id: w.intro_modus === 'lied' ? w.intro_id : null });
-  const testen = (bis) => aktion('walkon_testen', { name: o.name, spitzname: o.spitz || '', profi: !!o.profi, walkon: probeW(), bis });
+  const testen = (bis) => aktion('walkon_testen', { name: o.name, spitzname: o.spitz || '', profi: o.ricky ? 'ricky' : !!o.profi, walkon: probeW(), bis });
   const stopp = () => aktion('vorhoeren_stopp');
   let uhr = null;
   const zu = (f) => { clearInterval(uhr); stopp(); f && f(); };
   const zeichnen = () => {
-    const L = lang(), lied = w.intro_modus === 'lied';
+    const L = lang(), lied = w.intro_modus === 'lied', durch = w.intro_modus === 'durch';
     w.start = Math.max(0, Math.min(L - 5, w.start));
     w.intro_start = Math.max(0, w.intro_start || 0);
     const introLaenge = w.intro_modus === 'schleife' ? w.schleife : st.mc;
@@ -649,13 +649,13 @@ function walkonEditor(o) {
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / n * L;
       const h = Math.round(16 + Math.abs(Math.sin(i * 0.37 + (w.id || '').length)) * 40 + ((i * 7) % 13));
-      const kl = (!lied && t >= iA && t <= iE) ? 'intro' : (t >= w.start && t <= w.start + w.dauer) ? 'ref' : '';
+      const kl = durch ? (t >= iA && t <= iE ? 'intro' : (t > iE && t <= iE + w.dauer) ? 'ref' : '') : (!lied && t >= iA && t <= iE) ? 'intro' : (t >= w.start && t <= w.start + w.dauer) ? 'ref' : '';
       bars += `<i class="${kl}" data-t="${Math.round(t)}" style="height:${h}px"></i>`;
     }
     const skala = []; for (let s = 0; s < L - 20; s += 60) skala.push(zeit(s)); skala.push(zeit(L));
     const pct = (s) => Math.max(0, Math.min(92, s / L * 100)).toFixed(1);
     const introQuelle = lied ? (w.intro_titel ? `Intro-Lied „${esc(w.intro_titel)}“` : 'Intro-Lied (noch keins gewählt)') : 'Intro';
-    const schritt1 = lied ? `${introQuelle} ab ${zeit(w.intro_start)}` : w.intro_modus === 'schleife'
+    const schritt1 = durch ? `Song ab ${zeit(w.intro_start)}` : lied ? `${introQuelle} ab ${zeit(w.intro_start)}` : w.intro_modus === 'schleife'
       ? `ab ${zeit(w.intro_start)} · ${w.schleife} s in Schleife, bis der MC fertig ist` : `ab ${zeit(w.intro_start)} · solange der MC spricht`;
     const stepper = (art, wert, farbe) => `<div class="wo-step">${[-5, -1].map((d) => `<button type="button" data-${art}="${d}" aria-label="${-d} s früher">${d}</button>`).join('')}
       <div class="w" style="color:${farbe}">${zeit(wert)}</div>${[1, 5].map((d) => `<button type="button" data-${art}="${d}" aria-label="${d} s später">+${d}</button>`).join('')}</div>`;
@@ -667,29 +667,29 @@ function walkonEditor(o) {
           <button type="button" id="we-zu" aria-label="Schließen" style="width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:18px">✕</button></div></div>
       <div class="wo-zeit">
         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><div class="lab">Ablauf beim Walk-on</div>
-          <div style="font-size:14px;color:var(--muted)">Klick auf den Balken setzt ${st.ziel === 'intro' && !lied ? '<b style="color:var(--amber)">den Intro-Start</b>' : '<b style="color:var(--accent)">den Refrain</b>'}</div></div>
-        <div class="wo-marker">${lied ? '' : `<span style="left:${pct(iA)}%;color:var(--amber)">▼ Intro ${zeit(iA)}</span>`}<span style="left:${pct(w.start)}%;color:var(--accent)">▼ Refrain ${zeit(w.start)}</span></div>
+          <div style="font-size:14px;color:var(--muted)">Klick auf den Balken setzt ${durch ? '<b style="color:var(--amber)">den Song-Start</b>' : st.ziel === 'intro' && !lied ? '<b style="color:var(--amber)">den Intro-Start</b>' : '<b style="color:var(--accent)">den Refrain</b>'}</div></div>
+        <div class="wo-marker">${durch ? `<span style="left:${pct(iA)}%;color:var(--amber)">▼ Start ${zeit(iA)}</span>` : (lied ? '' : `<span style="left:${pct(iA)}%;color:var(--amber)">▼ Intro ${zeit(iA)}</span>`) + `<span style="left:${pct(w.start)}%;color:var(--accent)">▼ Refrain ${zeit(w.start)}</span>`}</div>
         <div class="wo-balken" id="we-balken">${bars}</div>
         <div class="wo-skala">${skala.map((x) => `<span>${x}</span>`).join('')}</div>
         <div class="wo-schritte">
-          <div class="wo-schritt s1"><div class="nr">1</div><div><div style="font-weight:600">Intro läuft, MC stellt vor</div><div class="u" style="color:#C9B48A">${schritt1} (Ansage ${st.mcEcht ? '' : 'ca. '}${String(st.mc).replace('.', ',')} s)</div></div></div>
-          <div class="wo-schritt s2"><div class="nr">2</div><div><div style="font-weight:600">Sprung</div><div class="u">genau mit dem Namen</div></div></div>
-          <div class="wo-schritt s3"><div class="nr">3</div><div><div style="font-weight:600">Refrain zum Einlaufen</div><div class="u" style="color:#8FC9A8">${zeit(w.start)} – ${zeit(w.start + w.dauer)} · ${w.dauer} s, dann ausblenden</div></div></div>
+          <div class="wo-schritt s1"><div class="nr">1</div><div><div style="font-weight:600">${durch ? 'Song läuft, MC stellt vor' : 'Intro läuft, MC stellt vor'}</div><div class="u" style="color:#C9B48A">${schritt1} (Ansage ${st.mcEcht ? '' : 'ca. '}${String(st.mc).replace('.', ',')} s)</div></div></div>
+          <div class="wo-schritt s2"><div class="nr">2</div><div><div style="font-weight:600">${durch ? 'Kein Sprung' : 'Sprung'}</div><div class="u">${durch ? 'der Song läuft einfach weiter' : 'genau mit dem Namen'}</div></div></div>
+          <div class="wo-schritt s3"><div class="nr">3</div><div><div style="font-weight:600">${durch ? 'Weiterlaufen zum Einlaufen' : 'Refrain zum Einlaufen'}</div><div class="u" style="color:#8FC9A8">${durch ? `nach dem Namen noch ${w.dauer} s, dann ausblenden` : `${zeit(w.start)} – ${zeit(w.start + w.dauer)} · ${w.dauer} s, dann ausblenden`}</div></div></div>
         </div></div>
       <div class="wo-spalten">
         <div class="wo-karte${st.ziel === 'intro' ? ' ziel-intro' : ''}" id="we-k-intro">
           <div class="lab" style="color:var(--amber)">1 · Intro</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">${[['laufen', 'Anfang des Songs'], ['schleife', 'Anfang in Schleife'], ['lied', 'Eigenes Intro-Lied']].map(([k, t]) => `<button type="button" class="wo-rund${w.intro_modus === k ? ' an-i' : ''}" data-im="${k}">${t}</button>`).join('')}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">${[['laufen', 'Anfang des Songs'], ['schleife', 'Anfang in Schleife'], ['lied', 'Eigenes Intro-Lied'], ['durch', 'Song durchlaufen lassen']].map(([k, t]) => `<button type="button" class="wo-rund${w.intro_modus === k ? ' an-i' : ''}" data-im="${k}">${t}</button>`).join('')}</div>
           ${lied ? `<div class="we-zeile"><div><div style="font-weight:600">Intro-Lied</div><div class="u">${w.intro_titel ? esc(w.intro_titel) + (w.intro_artist ? ' – ' + esc(w.intro_artist) : '') : 'noch keins gewählt'}</div></div><button type="button" class="knopf klein" id="we-il">${w.intro_id ? 'Ändern' : 'Lied wählen'}</button></div>` : ''}
-          <div class="we-zeile"><div><div style="font-weight:600">${lied ? 'Intro-Lied startet bei' : 'Intro startet bei'}</div><div class="u">z. B. Stille am Anfang überspringen</div></div>${stepper('is', w.intro_start, 'var(--amber)')}</div>
+          <div class="we-zeile"><div><div style="font-weight:600">${durch ? 'Song startet bei' : lied ? 'Intro-Lied startet bei' : 'Intro startet bei'}</div><div class="u">${durch ? 'ab hier läuft der Song ohne Sprung durch' : 'z. B. Stille am Anfang überspringen'}</div></div>${stepper('is', w.intro_start, 'var(--amber)')}</div>
           ${w.intro_modus === 'schleife' ? `<div class="we-zeile"><div><div style="font-weight:600">Länge der Schleife</div><div class="u">dieser Teil wiederholt sich, bis der MC fertig ist</div></div><div class="wo-step"><button type="button" data-sl="-1" aria-label="kürzer">−1</button><div class="w" style="color:var(--amber)">${w.schleife} s</div><button type="button" data-sl="1" aria-label="länger">+1</button></div></div>` : ''}
           <div style="margin-top:auto;display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="wo-k i" id="we-ih" ${lied && !w.intro_id ? 'disabled' : ''}>▶ Intro anhören</button><button type="button" class="wo-k" id="we-imc">▶ Intro mit MC-Ansage</button></div>
         </div>
         <div class="wo-karte${st.ziel === 'refrain' ? ' ziel-ref' : ''}" id="we-k-ref">
-          <div class="lab" style="color:var(--accent)">3 · Refrain</div>
-          <div class="we-zeile" style="border-top:0"><div><div style="font-weight:600">Refrain ab</div><div class="u">die Stelle, zu der die Musik springt</div></div>${stepper('rs', w.start, 'var(--accent)')}</div>
-          <div class="we-zeile"><div style="font-weight:600">Länge</div><div style="display:flex;gap:8px">${[...new Set([15, 22, 30, w.dauer])].sort((a, b) => a - b).map((d) => `<button type="button" class="wo-rund${w.dauer === d ? ' an-r' : ''}" data-dauer="${d}">${d} s</button>`).join('')}</div></div>
-          <div style="margin-top:auto;display:flex;gap:10px"><button type="button" class="wo-k r" id="we-rh">▶ Refrain anhören</button></div>
+          <div class="lab" style="color:var(--accent)">${durch ? '3 · Nach der Ansage' : '3 · Refrain'}</div>
+          ${durch ? '' : `<div class="we-zeile" style="border-top:0"><div><div style="font-weight:600">Refrain ab</div><div class="u">die Stelle, zu der die Musik springt</div></div>${stepper('rs', w.start, 'var(--accent)')}</div>`}
+          <div class="we-zeile"${durch ? ' style="border-top:0"' : ''}><div style="font-weight:600">${durch ? 'Weiterlaufen nach dem Namen' : 'Länge'}</div><div style="display:flex;gap:8px">${[...new Set([15, 22, 30, w.dauer])].sort((a, b) => a - b).map((d) => `<button type="button" class="wo-rund${w.dauer === d ? ' an-r' : ''}" data-dauer="${d}">${d} s</button>`).join('')}</div></div>
+          <div style="margin-top:auto;display:flex;gap:10px">${durch ? '' : '<button type="button" class="wo-k r" id="we-rh">▶ Refrain anhören</button>'}</div>
         </div>
       </div>
       <div class="wo-fuss">
@@ -706,7 +706,8 @@ function walkonEditor(o) {
     q('we-balken').onclick = (e) => {
       const el = e.target.closest('[data-t]'); if (!el) return;
       const t = +el.dataset.t;
-      if (st.ziel === 'intro' && !lied) w.intro_start = Math.max(0, Math.min(t, w.start - 4)); else w.start = t;
+      if (durch) w.intro_start = Math.max(0, Math.min(t, L - 10));
+      else if (st.ziel === 'intro' && !lied) w.intro_start = Math.max(0, Math.min(t, w.start - 4)); else w.start = t;
       zeichnen();
     };
     $modal.querySelectorAll('[data-im]').forEach((el) => el.onclick = () => { w.intro_modus = el.dataset.im; st.ziel = 'intro'; zeichnen(); });
@@ -721,11 +722,11 @@ function walkonEditor(o) {
     }, offen, 'Intro-Lied wählen'); };
     q('we-ih').onclick = () => aktion('vorhoeren', { id: lied ? w.intro_id : w.id, start: w.intro_start, dauer: Math.max(8, Math.ceil(introLaenge)) });
     q('we-imc').onclick = () => testen('intro');
-    q('we-rh').onclick = () => aktion('vorhoeren', { id: w.id, start: w.start, dauer: w.dauer });
+    if (q('we-rh')) q('we-rh').onclick = () => aktion('vorhoeren', { id: w.id, start: w.start, dauer: w.dauer });
     q('we-test').onclick = () => testen(null);
     q('we-stopp').onclick = stopp;
     if (q('we-kein')) q('we-kein').onclick = () => zu(o.onKein);
-    q('we-ok').onclick = () => zu(() => o.onOk(Object.assign({}, w, { intro_id: lied ? w.intro_id : (w.intro_id || null) })));
+    q('we-ok').onclick = () => zu(() => o.onOk(Object.assign({}, w, durch ? { start: w.intro_start } : {}, { intro_id: lied ? w.intro_id : (w.intro_id || null) })));
   };
   const offen = () => {
     $modal.hidden = false; zeichnen();
@@ -766,7 +767,7 @@ async function walkonListe() {
   try { profis = await (await fetch('/api/profi_walkons', { cache: 'no-store' })).json(); } catch (e) { profis = { spieler: [], fehler: 'Server nicht erreichbar', songs: [] }; }
   try { eigene = await (await fetch('/api/profile', { cache: 'no-store' })).json(); } catch (e) { eigene = []; }
   let tab = 'eigene', zuletzt = '', uhr = null;
-  const introText = (m, s) => ({ laufen: 'Anfang', schleife: 'Schleife', lied: 'Intro-Lied' }[m || 'laufen'] || 'Anfang') + ((m || 'laufen') !== 'lied' && s ? ' ab ' + zeit(s) : '');
+  const introText = (m, s) => ({ laufen: 'Anfang', schleife: 'Schleife', lied: 'Intro-Lied', durch: 'Durchlaufen' }[m || 'laufen'] || 'Anfang') + ((m || 'laufen') !== 'lied' && s ? ' ab ' + zeit(s) : '');
   const profiW = (p) => ({ id: p.id, titel: p.song, artist: p.artist, start: p.refrain, dauer: p.walkon_dauer || 24, intro_modus: p.intro_modus,
     intro_start: p.intro_start || 0, schleife: p.schleife || 8, intro_id: p.intro_id, intro_titel: p.intro_song, intro_artist: p.intro_artist });
   const reihen = () => tab === 'eigene'
@@ -1585,6 +1586,7 @@ function profilZeigen(p) {
 }
 function wmSetupStart() {
   wmProfisLaden();
+  profileLaden().then(() => { if (Z && Z.bildschirm === 'wm_setup' && $modal.hidden) wmSetupRendern(); });
   if (songs === null) songsLaden();
   wmCfg = { format: 'mittel', staerke: 'angepasst', niveau: 60, auslosung: 'gesetzt', groesse: 64, spieler: [{ name: '', spitzname: '', land: 'GER', walkon: null }],
     profis: wmProfis ? alleProfis().slice().sort((a, b) => b.avg - a.avg).map((p) => p.name) : null };
@@ -1602,6 +1604,8 @@ function wmSetupRendern() {
   const feld = (c.profis || []).slice(0, G - c.spieler.length).map(profiObj).filter(Boolean).map((p) => ({ name: p.name, spitz: p.spitzname, avg: anpass(p.avg), mensch: false, land: p.land }))
     .concat(c.spieler.map((p, i) => ({ name: p.name || 'Spieler ' + (i + 1), spitz: p.spitzname, avg: c.niveau, mensch: true })))
     .sort((a, b) => b.avg - a.avg);
+  const vergeben = new Set(c.spieler.map((p) => (p.name || '').trim().toLowerCase()));
+  const freieProfile = profilListe.map((p) => p.name).filter((n) => n && !vergeben.has(n.toLowerCase()));
   const woText = (p) => p.walkon ? `♪ ${esc(p.walkon.titel)} · ab ${zeit(p.walkon.start || 0)}` : '♪ Walk-on wählen';
   $app.innerHTML = `<div class="seite">
     <div class="seitenkopf"><div style="display:flex;flex-direction:column;gap:6px"><div class="lab" style="color:var(--amber)">Neue Weltmeisterschaft</div><div class="titel">${G} Spieler · ein Weltmeister</div></div>
@@ -1621,10 +1625,12 @@ function wmSetupRendern() {
           <div style="font-size:14px;color:var(--muted);line-height:1.5">${c.auslosung === 'zufall' ? 'Alle ' + G + ' Spieler werden frei zugelost – auch Littler gegen Humphries in Runde 1 ist möglich. Im Turnierbaum kannst du bis zum ersten Match neu auslosen.' : 'Die Stärksten treffen erst spät aufeinander, wie im echten Turnier.'}</div></div>
         <div class="gruppe"><div class="lab">Mitspieler</div>
           ${c.spieler.map((p, i) => `<div class="spielerzeile" style="grid-template-columns:30px minmax(120px,1fr) minmax(110px,.8fr) 44px">
-            <div class="nr">${i + 1}</div><label>NAME<input data-wname="${i}" value="${esc(p.name)}" placeholder="Spieler ${i + 1}" maxlength="16" autocomplete="off"></label>
+            <div class="nr">${i + 1}</div><label>NAME<input data-wname="${i}" value="${esc(p.name)}" placeholder="Spieler ${i + 1}" maxlength="16" autocomplete="off" list="wm-profilnamen"></label>
             <label>SPITZNAME<input data-wspitz="${i}" value="${esc(p.spitzname)}" placeholder="optional" maxlength="20" autocomplete="off" style="text-transform:none;font-size:20px"></label>
             <button type="button" class="x" data-wweg="${i}" aria-label="Mitspieler entfernen">✕</button>
-            ${songs && songs.length ? `<button type="button" class="wo-zeile${p.walkon ? '' : ' leer'}" data-wwalk="${i}">${woText(p)}</button>` : ''}</div>`).join('')}
+            ${songs && songs.length ? `<button type="button" class="wo-zeile${p.walkon ? '' : ' leer'}" data-wwalk="${i}">${woText(p)}</button>` : ''}
+            ${!(p.name || '').trim() && freieProfile.length ? `<div class="sp-profile" style="grid-column:1/-1"><span class="lab">Gespeicherte Spieler</span><div class="chips">${freieProfile.slice(0, 12).map((n) => `<button type="button" class="chip" data-wprofil="${i}" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>` : ''}</div>`).join('')}
+          <datalist id="wm-profilnamen">${profilListe.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>
           <button type="button" class="knopf" id="wm-plus" style="border-style:dashed">+ Freund hinzufügen</button>
           <div style="font-size:14px;color:var(--muted)">Weitere echte Spieler ersetzen die schwächsten Profis im Feld.</div></div>
       </div>
@@ -1647,7 +1653,11 @@ function wmSetupRendern() {
     wmSetupRendern();
   }));
   $app.querySelectorAll('[data-niv]').forEach((el) => el.onclick = () => { c.niveau = Math.max(20, Math.min(100, c.niveau + +el.dataset.niv)); wmSetupRendern(); });
-  $app.querySelectorAll('[data-wname]').forEach((el) => el.oninput = () => { c.spieler[+el.dataset.wname].name = el.value; });
+  $app.querySelectorAll('[data-wname]').forEach((el) => {
+    el.oninput = () => { c.spieler[+el.dataset.wname].name = el.value; };
+    el.onchange = () => { if (profilUebernehmen(c.spieler[+el.dataset.wname])) wmSetupRendern(); };
+  });
+  $app.querySelectorAll('[data-wprofil]').forEach((el) => el.onclick = () => { const p = c.spieler[+el.dataset.wprofil]; p.name = el.dataset.n; profilUebernehmen(p); wmSetupRendern(); });
   $app.querySelectorAll('[data-wspitz]').forEach((el) => el.oninput = () => { c.spieler[+el.dataset.wspitz].spitzname = el.value; });
   $app.querySelectorAll('[data-wweg]').forEach((el) => el.onclick = () => { if (c.spieler.length > 1) { c.spieler.splice(+el.dataset.wweg, 1); wmSetupRendern(); } });
   $app.querySelectorAll('[data-wwalk]').forEach((el) => el.onclick = () => pickerOeffnen(c.spieler[+el.dataset.wwalk], wmSetupRendern));

@@ -1238,3 +1238,4 @@ html[data-turnier="xmas"] .sb{isolation:isolate}
 .mk-ricky .mk-wz{filter:grayscale(1)}.mk-ricky:hover .mk-wz{filter:none;opacity:.4}
 .mk-ricky .mk-chip{top:30px}.mk-ricky .rk-kappe{opacity:.45;transition:opacity .35s}.mk-ricky:hover .rk-kappe{opacity:1}
 @media (max-width:480px){.mk-raster{gap:10px}.mk2{min-height:150px;padding:62px 14px 14px}.mk2 .mk-t{font-size:20px}.mk2 .mk-x{display:none}.mk-chip{left:14px;top:14px;width:36px;height:36px;padding:7px}.mk-wz{width:110px;height:110px;right:-20px;bottom:-20px;opacity:.06}.mk2.rk-kachel{padding-top:62px!important}.mk-ricky .mk-chip{top:22px}}
+html[data-turnier="xmas"] .wo-k.hell,html[data-turnier="xmas"] .wo-schritt.s2 .nr{color:#07101D}

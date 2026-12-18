@@ -21,6 +21,8 @@ LEVEL_MAX = 19
 SET = 3                                                      # Siege bis zum Speicherpunkt
 RICKY = dict(name="Ricky Evans", spitzname="Rapid", land="ENG")
 SONG = ("Merry Christmas Everyone", "Shakin' Stevens")
+# Standard: Song laeuft ab 1:47 einfach durch, waehrend der MC ansagt
+WALKON_STANDARD = dict(start=107, dauer=14, intro_modus="durch", intro_start=107, schleife=8)
 # MC wie im Ally Pally, eigene Fassung nur fuer diesen Modus (normale Spiele behalten Rickys normales Intro)
 MC_INTRO = dict(intro="And now... it wouldn't be Christmas without him... Time to welcome... "
                       "the fastest player on this planet...",
@@ -121,7 +123,8 @@ def uebersicht(d, lauf=None, profile=(), song_fehlt=False, online_status=None, o
     return dict(name=name, level_max=LEVEL_MAX, set=SET, avgs=[avg(n) for n in range(1, LEVEL_MAX + 1)],
                 gespeichert=e.get("level", 1), rekord=e.get("rekord", 0), sieg=bool(e.get("sieg")),
                 bestenliste=bestenliste(d, online), profile=list(profile), lauf=lauf, song_fehlt=song_fehlt,
-                online=online_status, song=dict(titel=SONG[0], artist=SONG[1]))
+                online=online_status, song=dict(titel=SONG[0], artist=SONG[1]),
+                walkon=d.get("walkon"), walkon_standard=WALKON_STANDARD)
 
 
 # ------------------------------------------------------------ geteilte Bestenliste (MQTT)
