@@ -77,7 +77,7 @@ def wurf(level, rest, darts_uebrig, inn_offen=False, out="double", rng=random):
 
 # Average -> Streuung (per Simulation ausgemessen), fuer frei waehlbare Staerken (z. B. WM-Profis)
 _KURVE = [(15.1, 60), (20.6, 45), (24.8, 35), (31.5, 28), (38.3, 22), (47.3, 18), (56.4, 15), (66.2, 12.5),
-          (73.1, 10.5), (82.8, 9.0), (91.2, 7.5), (98.7, 6.5), (105.9, 5.5), (113.0, 4.8)]
+          (73.1, 10.5), (82.8, 9.0), (91.2, 7.5), (98.7, 6.5), (105.9, 5.5), (113.0, 4.8), (116.6, 4.5)]
 
 
 def streuung_fuer_avg(avg):

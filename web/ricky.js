@@ -1,0 +1,318 @@
+// Weihnachtsmodus "Beat Rapid Ricky": Startseite, Levelbaum, Speicherpunkt, Niederlage, Gesamtsieg,
+// Weihnachts-Walk-on, Level-Einblendung und Deko auf dem Scoreboard.
+
+let rkSchluessel = null;
+const rkFig = (pose, breite, stil = '') => `<div class="rk-fig" style="width:${breite}px;${stil}">${RICKY_FIG[pose]}</div>`;
+
+function rkSchnee(n) {
+  let s = '';
+  for (let i = 0; i < n; i++) {
+    const g = 2 + Math.random() * 5;
+    s += `<i class="rk-flocke" style="left:${(Math.random() * 100).toFixed(1)}%;width:${g.toFixed(1)}px;height:${g.toFixed(1)}px;opacity:${(.3 + Math.random() * .6).toFixed(2)};animation-duration:${(6 + Math.random() * 8).toFixed(1)}s;animation-delay:-${(Math.random() * 14).toFixed(1)}s;--dx:${(Math.random() * 120 - 60).toFixed(0)}px"></i>`;
+  }
+  return `<div class="rk-schnee" aria-hidden="true">${s}</div>`;
+}
+function rkGirlande() {
+  let s = '<path d="M0 6 Q100 40 200 6 T400 6 T600 6 T800 6 T1000 6 T1200 6 T1400 6 T1600 6" fill="none" stroke="#1E6B4A" stroke-width="6"/>';
+  const c = ['#D7263D', '#F4C95D', '#2E8F64', '#4FA3FF'];
+  for (let i = 0; i < 32; i++) { const x = 25 + i * 50, y = 6 + 34 * Math.abs(Math.sin((x / 200) * Math.PI)); s += `<circle cx="${x}" cy="${(y + 8).toFixed(0)}" r="7" fill="${c[i % 4]}" style="filter:drop-shadow(0 0 8px ${c[i % 4]})"/>`; }
+  return `<svg class="rk-girlande" aria-hidden="true" viewBox="0 0 1600 60">${s}</svg>`;
+}
+const RK_DRIFT = '<svg class="rk-drift" aria-hidden="true" viewBox="0 0 1680 120" preserveAspectRatio="none"><path d="M0 80 C200 30 380 60 560 50 C760 40 900 80 1100 60 C1300 40 1480 70 1680 50 L1680 120 L0 120 Z" fill="#E9EEF5"/><path d="M0 95 C240 70 520 90 820 78 C1120 66 1400 90 1680 80 L1680 120 L0 120 Z" fill="#FFFFFF"/></svg>';
+function rkLevelBar(jetzt, max = 19, sp = 3) {
+  let s = '';
+  for (let n = 1; n <= max; n++) s += `<i class="${n < jetzt ? 'ok' : n === jetzt ? 'jetzt' : ''}${n % sp === 0 && n < max ? ' sp' : ''}"></i>`;
+  return `<div class="rk-lvbar">${s}</div>`;
+}
+function rkBestenliste(r, max = 5) {
+  const l = (r.bestenliste || []).slice(0, max);
+  if (!l.length) return '<div class="rk-bl-leer">Noch keine Rekorde – sei der Erste!</div>';
+  return l.map((e) => `<div class="rk-bl-z${e.hier && e.name === r.name ? ' ich' : ''}"><span class="p">${e.platz}</span><span>${e.sieg ? '⭐ ' : ''}${esc(e.name)}</span><span class="lv">Level ${e.level}</span><span class="d">${esc(e.wann || '')}</span></div>`).join('');
+}
+const rkOnline = (r) => r.online === 'live' ? '<span style="color:#6BE39B;font-size:14px">● live</span>' : r.online === 'fehler' || r.online === 'getrennt' ? '<span style="color:var(--dim);font-size:14px">offline – lokale Liste</span>' : '<span style="color:var(--dim);font-size:14px">verbinde …</span>';
+const rkSongHinweis = (r) => r.song_fehlt ? `<div class="rk-hinweis">🎵 Für Rickys Walk-on fehlt <b>„${esc(r.song.titel)}“ von ${esc(r.song.artist)}</b> in deiner Playlist „Walk-ons“${Z.musik_quelle === 'spotify' ? '' : ' – einmal in Apple Music hinzufügen'}. Ohne den Song startet das Spiel ohne Walk-on.</div>` : '';
+
+function rickyRendern() {
+  const r = Z.ricky;
+  if (!r) return;
+  const schl = JSON.stringify([Z.bildschirm, r, REMOTE, innerWidth > innerHeight]);
+  if (schl === rkSchluessel && $app.querySelector('.rk')) return;
+  rkSchluessel = schl;
+  const b = Z.bildschirm;
+  if (REMOTE) return rkHandy(r, b);
+  const seite = { ricky: rkStart, ricky_baum: rkBaum, ricky_pause: rkPause, ricky_verloren: rkVerloren, ricky_sieg: rkSieg }[b];
+  if (!seite) return;
+  const h = seite(r);
+  $app.innerHTML = `<div class="rk rk-rahmen"><div class="buehne2 rk-st">${h.girlande ? rkGirlande() : ''}${rkSchnee(h.schnee || 60)}${h.html}${RK_DRIFT}</div></div>`;
+  skalieren();
+  rkKnoepfe(r);
+}
+
+// ------------------------------------------------------------ Startseite
+function rkNamenWahl(r) {
+  const namen = [...new Set([...(r.profile || []), ...(r.name ? [r.name] : [])])];
+  return `<div class="rk-namen">${namen.map((n) => `<button type="button" class="rk-name${n === r.name ? ' an' : ''}" data-rkname="${esc(n)}">${esc(n)}</button>`).join('')}<button type="button" class="rk-name neu" id="rk-neuname">+ Name</button></div>`;
+}
+function rkStart(r) {
+  const weiter = r.gespeichert > 1;
+  return { schnee: 70, html: `
+    <button type="button" class="knopf klein rk-zurueck" id="rk-menue">← Menü</button>
+    ${rkFig('zeigt', 440, 'position:absolute;left:70px;bottom:40px')}
+    <div class="rk-blase" style="left:330px;top:120px;width:330px">Ho ho ho! Ich bin der Schnellste. Schaffst du alle ${r.level_max} Level?</div>
+    <div style="position:absolute;left:720px;top:70px;right:70px">
+      <div class="lab" style="color:var(--rk-gold)">🎄 Weihnachtsmodus</div>
+      <div class="rk-titel" style="font-size:116px;margin-top:8px">Beat <span class="rk-gold">Rapid</span><br>Ricky</div>
+      <div style="font-size:19px;color:var(--rk-muted);margin:14px 0 18px;line-height:1.5">1 Leg pro Level · Ricky wird jedes Leg stärker · du fängst an<br>Eine Niederlage = zurück auf Level 1 · alle ${r.set} Siege ein Speicherpunkt</div>
+      ${rkNamenWahl(r)}
+      <div class="rk-karte" style="padding:18px 22px;display:flex;align-items:center;justify-content:space-between;margin-top:14px">
+        <div><div class="lab">${r.name ? 'Speicherstand · ' + esc(r.name) : 'Wähle zuerst deinen Namen'}</div><div class="num" style="font-size:42px;font-weight:800;margin-top:4px">Level ${r.gespeichert} <span style="color:var(--rk-muted);font-size:27px">· Ricky Ø ${r.avgs[r.gespeichert - 1]}</span></div>
+          <div style="font-size:15px;color:var(--rk-muted)">${r.rekord ? `Dein Rekord: Level ${r.rekord}${r.sieg ? ' · ⭐ Gesamtsieger' : ''}` : 'Noch kein Rekord'}</div></div>
+        <div style="display:flex;gap:14px">${weiter ? '<button type="button" class="rk-knopf leise" id="rk-neu">Neu</button>' : ''}<button type="button" class="rk-knopf" id="rk-weiter"${r.name ? '' : ' disabled'}>${weiter ? 'Weiter ▸' : 'Start ▸'}</button></div>
+      </div>
+      <div class="rk-karte" style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 18px"><span class="lab">🏆 Bestenliste · alle Geräte</span>${rkOnline(r)}</div>
+        ${rkBestenliste(r, 4)}
+      </div>
+      ${rkSongHinweis(r)}
+    </div>` };
+}
+
+// ------------------------------------------------------------ Levelbaum
+function rkBaumSvg(r, jetzt) {
+  const cx = 860, max = r.level_max;
+  let h = '<path d="M860 80 L1130 330 L1050 330 L1220 560 L1130 560 L1300 820 L420 820 L590 560 L500 560 L670 330 L590 330 Z" fill="#1E6B4A"/><path d="M860 80 L1130 330 L1050 330 L1220 560 L1130 560 L1300 820 L860 820 Z" fill="#185A3E"/><rect x="825" y="820" width="70" height="60" fill="#6B4226"/>';
+  const pos = [];
+  for (let n = 1; n < max; n++) { const t = (n - 1) / (max - 2), y = 790 - t * 640, w = (1 - t) * 380 + 40; pos.push([cx + ((n % 2) ? -1 : 1) * w * 0.55 * (n % 4 < 2 ? 1 : 0.55), y, n]); }
+  h += `<path d="M${pos.map((p) => p[0].toFixed(0) + ' ' + p[1].toFixed(0)).join(' L')} L860 70" fill="none" stroke="#F4C95D" stroke-opacity=".35" stroke-width="4" stroke-dasharray="2 10" stroke-linecap="round"/>`;
+  const andere = (r.bestenliste || []).filter((e) => !(e.hier && e.name === r.name)).slice(0, 4);
+  const farben = ['#4FA3FF', '#B48CFF', '#6BE39B', '#FFB547'];
+  pos.forEach(([x, y, n]) => {
+    const ok = n < jetzt, akt = n === jetzt, rechts = x > cx, f = ok ? '#F4C95D' : akt ? '#D7263D' : '#2A3A55';
+    h += `<g${akt ? ` class="rk-puls" style="transform-origin:${x.toFixed(0)}px ${y.toFixed(0)}px"` : ''}><circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${akt ? 30 : 24}" fill="${f}" stroke="${ok ? '#FFE9A8' : akt ? '#FF8A9A' : '#3E5272'}" stroke-width="3"${akt ? ' style="filter:drop-shadow(0 0 16px #D7263D)"' : ''}/><rect x="${(x - 6).toFixed(0)}" y="${(y - (akt ? 38 : 32)).toFixed(0)}" width="12" height="9" rx="2" fill="#C9CDD4"/>
+      <text x="${x.toFixed(0)}" y="${(y + 8).toFixed(0)}" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="${akt ? 26 : 22}" fill="${ok ? '#3A2A06' : '#fff'}">${n}</text></g>`;
+    h += `<text x="${(x + (rechts ? 40 : -40)).toFixed(0)}" y="${(y + 7).toFixed(0)}" text-anchor="${rechts ? 'start' : 'end'}" font-family="Barlow Condensed" font-weight="700" font-size="20" fill="${ok || akt ? '#fff' : '#6F7F96'}">Ø ${r.avgs[n - 1]}</text>`;
+    if (n % r.set === 0 && n < max - 1) h += `<text x="${(x + (rechts ? -34 : 34)).toFixed(0)}" y="${(y - 20).toFixed(0)}" font-size="22" text-anchor="middle">🎁</text>`;
+    let versatz = 100;
+    andere.forEach((e, k) => {
+      if (Math.min(e.level, max - 1) !== n) return;
+      const bx = rechts ? x + versatz : x - versatz - 130;
+      h += `<rect x="${bx.toFixed(0)}" y="${(y - 16).toFixed(0)}" width="130" height="32" rx="16" fill="#0E1A2E" stroke="${farben[k]}"/><text x="${(bx + 65).toFixed(0)}" y="${(y + 6).toFixed(0)}" text-anchor="middle" font-family="Inter" font-weight="600" font-size="15" fill="${farben[k]}">${esc(e.name.slice(0, 12))} · Rekord</text>`;
+      versatz += 140;
+    });
+    if (akt) h += `<rect x="${(rechts ? x + 44 : x - 94).toFixed(0)}" y="${(y - 18).toFixed(0)}" width="50" height="36" rx="18" fill="#D7263D"/><text x="${(rechts ? x + 69 : x - 69).toFixed(0)}" y="${(y + 7).toFixed(0)}" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="22" fill="#fff">DU</text>`;
+  });
+  h += `<path d="M860 30 L872 62 L906 63 L879 84 L889 118 L860 98 L831 118 L841 84 L814 63 L848 62 Z" fill="#F4C95D" style="filter:drop-shadow(0 0 22px #F4C95D)"/><text x="920" y="80" font-family="Barlow Condensed" font-weight="800" font-size="26" fill="#F4C95D">${max} · Ø ${r.avgs[max - 1]} · GESAMTSIEG</text>`;
+  return `<svg class="rk-baum" aria-hidden="true" viewBox="0 0 1600 900">${h}</svg>`;
+}
+function rkBaum(r) {
+  const L = r.lauf || {}, lv = L.level || r.gespeichert, naechsterSp = Math.min(r.level_max, Math.ceil(lv / r.set) * r.set);
+  const top = (r.bestenliste || [])[0];
+  const spruch = lv >= 15 ? 'Jetzt wird\'s ernst. Ich werf\' gleich schneller als du gucken kannst!' : lv >= 8 ? `Level ${lv}? Langsam werde ich warm!` : `Level ${lv}? Da bin ich noch am Aufwärmen!`;
+  return { schnee: 50, html: `${rkBaumSvg(r, lv)}
+    ${rkFig('zeigt', 270, 'position:absolute;right:10px;bottom:20px')}
+    <div class="rk-blase" style="right:40px;top:150px;width:250px;font-size:21px">${esc(spruch)}</div>
+    <div style="position:absolute;left:70px;top:90px;width:430px">
+      <div class="lab" style="color:var(--rk-gold)">${esc(L.name || r.name)} · dein nächstes Level</div>
+      <div class="rk-titel rk-gold" style="font-size:150px;margin-top:6px;white-space:nowrap">Level ${lv}</div>
+      <div class="num" style="font-size:40px;font-weight:700;color:var(--rk-muted)">Ricky Ø ${r.avgs[lv - 1]}</div>
+      <div class="rk-karte" style="padding:18px 20px;margin-top:28px;font-size:19px;line-height:1.7;color:var(--rk-muted)">
+        🎁 Nächster Speicherpunkt: <b style="color:#fff">nach Level ${naechsterSp}</b><br>⭐ Dein Rekord: <b style="color:#fff">${r.rekord ? 'Level ' + r.rekord : '–'}</b>${top && !(top.hier && top.name === r.name) ? `<br>🏆 ${esc(top.name)} steht bei <b style="color:#fff">Level ${top.level}</b>` : ''}</div>
+      <div style="display:flex;gap:14px;margin-top:28px"><button type="button" class="rk-knopf" id="rk-los">Los geht's ▸</button><button type="button" class="rk-knopf leise" id="rk-zurueck">Zurück</button></div>
+    </div>` };
+}
+
+// ------------------------------------------------------------ Speicherpunkt
+function rkPause(r) {
+  const L = r.lauf || {}, e = L.ergebnis || {}, g = e.geschafft || [];
+  const kaestchen = g.map((n) => `<div class="rk-karte" style="flex:1;padding:16px;text-align:center"><div class="lab">Level ${n}</div><div class="num" style="font-size:40px;font-weight:800;color:var(--rk-gold)">✓ Ø ${r.avgs[n - 1]}</div></div>`).join('');
+  return { schnee: 80, girlande: true, html: `
+    ${rkFig('zeigt', 400, 'position:absolute;right:70px;bottom:30px')}
+    <div class="rk-blase" style="right:330px;top:140px;width:300px">Kurz Glühwein holen? Ich warte… schnell!</div>
+    <div style="position:absolute;left:90px;top:110px;width:840px">
+      <div class="lab" style="color:var(--rk-gold);font-size:18px">🎁 Speicherpunkt erreicht${e.neuer_rekord ? ' · ⭐ neuer Rekord' : ''}</div>
+      <div class="rk-titel" style="font-size:150px;margin-top:8px">Set <span class="rk-gold">geschafft</span></div>
+      <div style="display:flex;gap:18px;margin:26px 0">${kaestchen}</div>
+      <div style="font-size:24px;color:var(--rk-muted)">Als Nächstes: <b style="color:#fff">Level ${L.level} · Ricky Ø ${r.avgs[L.level - 1]}</b></div>
+      <div style="display:flex;gap:16px;margin-top:30px"><button type="button" class="rk-knopf" id="rk-fort">Weiter mit Level ${L.level} ▸</button><button type="button" class="rk-knopf leise" id="rk-speichern">Speichern &amp; ins Menü</button></div>
+      <div style="font-size:16px;color:var(--rk-dim);margin-top:18px">Gespeichert ist Level ${L.level}. Auch danach gilt: Ein verlorenes Leg bedeutet zurück auf Level 1.</div>
+    </div>` };
+}
+
+// ------------------------------------------------------------ Niederlage
+function rkVerloren(r) {
+  const L = r.lauf || {}, e = L.ergebnis || {};
+  const spruch = ['Zu langsam! Frohe Weihnachten 😉', 'Ho ho ho – nächstes Mal vielleicht!', 'Rapid war heute zu rapid für dich!'][(e.level || 0) % 3];
+  return { schnee: 90, html: `<div class="rk-glut"></div>
+    ${rkFig('frech', 460, 'position:absolute;left:90px;bottom:30px')}
+    <div class="rk-blase" style="left:380px;top:110px;width:290px">${esc(spruch)}</div>
+    <div style="position:absolute;left:700px;top:110px;right:80px">
+      <div class="lab" style="color:#FF8A9A;font-size:18px">Leg verloren</div>
+      <div class="rk-titel" style="font-size:118px;margin-top:8px">Ricky hat dich<br><span style="color:var(--rk-rot)">gestoppt</span></div>
+      ${e.neuer_rekord ? '<div class="rk-stempel num">⭐ NEUER REKORD</div>' : ''}
+      <div style="display:flex;gap:18px;margin:30px 0">
+        <div class="rk-karte" style="flex:1;padding:18px"><div class="lab">Erreicht</div><div class="num" style="font-size:56px;font-weight:800;color:var(--rk-gold)">Level ${e.level}</div></div>
+        <div class="rk-karte" style="flex:1;padding:18px"><div class="lab">Ricky hatte</div><div class="num" style="font-size:56px;font-weight:800">Ø ${e.avg}</div></div>
+        <div class="rk-karte" style="flex:1;padding:18px"><div class="lab">Bestenliste</div><div class="num" style="font-size:56px;font-weight:800">${e.platz ? 'Platz ' + e.platz : '–'}</div></div>
+      </div>
+      <div style="display:flex;gap:16px;align-items:center"><button type="button" class="rk-knopf" id="rk-revanche">Revanche ab Level 1</button><button type="button" class="rk-knopf leise" id="rk-zurueck">Menü</button></div>
+      <button type="button" class="rk-link" id="rk-korr">Erkennungsfehler? Würfe korrigieren</button>
+    </div>` };
+}
+
+// ------------------------------------------------------------ Gesamtsieg
+function rkSieg(r) {
+  const L = r.lauf || {};
+  return { schnee: 160, girlande: true, html: `<div class="rk-goldlicht"></div>
+    <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">
+      <svg width="170" height="170" viewBox="0 0 100 100" class="rk-puls" style="transform-origin:50% 50%"><path d="M50 4 L62 36 L96 37 L69 58 L79 92 L50 72 L21 92 L31 58 L4 37 L38 36 Z" fill="#F4C95D" stroke="#FFE9A8" stroke-width="2"/></svg>
+      <div class="lab" style="font-size:20px;color:var(--rk-gold);margin-top:16px">Alle ${r.level_max} Level · Ricky Ø ${r.avgs[r.level_max - 1]}</div>
+      <div class="rk-titel rk-gold" style="font-size:180px;margin-top:10px">Du hast Ricky<br>besiegt!</div>
+      <div style="font-size:24px;color:var(--rk-muted);margin-top:20px">⭐ ${esc(L.name || r.name)} · Gesamtsieger Weihnachten ${new Date().getFullYear()}</div>
+      <div style="display:flex;gap:16px;margin-top:30px"><button type="button" class="rk-knopf" id="rk-revanche">Nochmal von vorn</button><button type="button" class="rk-knopf leise" id="rk-zurueck">Menü</button></div>
+    </div>
+    ${rkFig('jubelt', 230, 'position:absolute;right:20px;bottom:20px;transform:scaleX(-1)')}` };
+}
+
+// ------------------------------------------------------------ Handy
+function rkHandy(r, b) {
+  const L = r.lauf || {}, e = L.ergebnis || {};
+  let inhalt = '';
+  if (b === 'ricky') {
+    inhalt = `${rkFig('zeigt', 170, 'margin:0 auto')}
+      <div class="rk-titel" style="font-size:52px;text-align:center">Beat <span class="rk-gold">Rapid</span> Ricky</div>
+      <div style="text-align:center;color:var(--rk-muted);font-size:14px">1 Leg pro Level · Niederlage = Level 1</div>
+      ${rkNamenWahl(r)}
+      <div class="rk-karte" style="padding:14px 16px"><div class="lab">Speicherstand</div><div class="num" style="font-size:32px;font-weight:800">Level ${r.gespeichert} <span style="color:var(--rk-muted);font-size:20px">· Ø ${r.avgs[r.gespeichert - 1]}</span></div>
+        <div style="display:flex;gap:10px;margin-top:10px">${r.gespeichert > 1 ? '<button type="button" class="rk-knopf leise klein" id="rk-neu">Neu</button>' : ''}<button type="button" class="rk-knopf klein" id="rk-weiter" style="flex:1"${r.name ? '' : ' disabled'}>${r.gespeichert > 1 ? 'Weiter ▸' : 'Start ▸'}</button></div></div>
+      <div class="rk-karte"><div style="display:flex;justify-content:space-between;padding:10px 14px"><span class="lab">🏆 Bestenliste</span>${rkOnline(r)}</div>${rkBestenliste(r, 5)}</div>
+      ${rkSongHinweis(r)}
+      <button type="button" class="rk-knopf leise klein" id="rk-menue">← Menü</button>`;
+  } else if (b === 'ricky_baum') {
+    const lv = L.level || r.gespeichert;
+    inhalt = `${rkLevelBar(lv, r.level_max, r.set)}<div class="lab" style="color:var(--rk-gold);text-align:center;margin-top:20px">${esc(L.name || r.name)} · nächstes Level</div>
+      <div class="rk-titel rk-gold" style="font-size:96px;text-align:center">Level ${lv}</div><div class="num" style="font-size:28px;text-align:center;color:var(--rk-muted)">Ricky Ø ${r.avgs[lv - 1]}</div>
+      ${rkFig('zeigt', 160, 'margin:10px auto')}<button type="button" class="rk-knopf" id="rk-los">Los geht's ▸</button><button type="button" class="rk-knopf leise klein" id="rk-zurueck">Zurück</button>`;
+  } else if (b === 'ricky_pause') {
+    inhalt = `<div class="lab" style="color:var(--rk-gold);text-align:center;margin-top:30px">🎁 Speicherpunkt erreicht</div><div class="rk-titel" style="font-size:64px;text-align:center">Set <span class="rk-gold">geschafft</span></div>
+      ${rkFig('zeigt', 170, 'margin:10px auto')}<div style="text-align:center;color:var(--rk-muted)">Als Nächstes: <b style="color:#fff">Level ${L.level} · Ø ${r.avgs[L.level - 1]}</b></div>
+      <button type="button" class="rk-knopf" id="rk-fort">Weiter mit Level ${L.level} ▸</button><button type="button" class="rk-knopf leise klein" id="rk-speichern">Speichern &amp; ins Menü</button>`;
+  } else if (b === 'ricky_verloren') {
+    inhalt = `${rkFig('frech', 220, 'margin:30px auto 0')}<div class="lab" style="color:#FF8A9A;text-align:center">Leg verloren</div>
+      <div class="rk-titel" style="font-size:58px;text-align:center">Ricky hat dich <span style="color:var(--rk-rot)">gestoppt</span></div>
+      <div class="num" style="font-size:44px;font-weight:800;color:var(--rk-gold);text-align:center">Level ${e.level}</div>
+      <div style="text-align:center;color:var(--rk-muted);font-size:15px">${e.neuer_rekord ? '⭐ Neuer Rekord · ' : ''}${e.platz ? 'Platz ' + e.platz : ''}</div>
+      <div style="flex:1"></div><button type="button" class="rk-knopf" id="rk-revanche">Revanche ab Level 1</button>
+      <button type="button" class="rk-knopf leise klein" id="rk-korr">Würfe korrigieren</button><button type="button" class="rk-knopf leise klein" id="rk-zurueck">Menü</button>`;
+  } else if (b === 'ricky_sieg') {
+    inhalt = `<div class="rk-titel rk-gold" style="font-size:72px;text-align:center;margin-top:60px">Du hast Ricky besiegt!</div>${rkFig('jubelt', 200, 'margin:20px auto')}
+      <div style="text-align:center;color:var(--rk-muted)">⭐ Alle ${r.level_max} Level geschafft</div><button type="button" class="rk-knopf" id="rk-revanche">Nochmal von vorn</button><button type="button" class="rk-knopf leise klein" id="rk-zurueck">Menü</button>`;
+  }
+  $app.innerHTML = `<div class="rk rk-handy">${rkSchnee(30)}<div class="rk-handy-in">${inhalt}</div></div>`;
+  rkKnoepfe(r);
+}
+
+function rkKnoepfe(r) {
+  const b = (id, f) => { const el = document.getElementById(id); if (el) el.onclick = f; };
+  document.querySelectorAll('[data-rkname]').forEach((el) => { el.onclick = () => aktion('ricky_spieler', { name: el.dataset.rkname }); });
+  b('rk-neuname', () => {
+    $modal.innerHTML = `<div class="card box"><div class="lab">Dein Name</div><input id="rk-nm" maxlength="30" style="font-size:22px;padding:12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text)" placeholder="z. B. Vincent">
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="knopf klein" id="rk-nm-ab">Abbrechen</button><button type="button" class="knopf klein haupt" id="rk-nm-ok">Übernehmen</button></div></div>`;
+    $modal.hidden = false;
+    const inp = document.getElementById('rk-nm'); inp.focus();
+    const ok = () => { const v = inp.value.trim(); $modal.hidden = true; if (v) aktion('ricky_spieler', { name: v }); };
+    document.getElementById('rk-nm-ok').onclick = ok; inp.onkeydown = (ev) => { if (ev.key === 'Enter') ok(); };
+    document.getElementById('rk-nm-ab').onclick = () => { $modal.hidden = true; };
+  });
+  b('rk-menue', () => aktion('ricky_zurueck', { ziel: 'menue' }));
+  b('rk-weiter', () => aktion('ricky_start', { name: r.name }));
+  b('rk-neu', () => aktion('ricky_start', { name: r.name, neu: true }));
+  b('rk-los', () => aktion('ricky_los'));
+  b('rk-fort', () => aktion('ricky_weiter'));
+  b('rk-speichern', () => aktion('ricky_zurueck', { ziel: 'menue' }));
+  b('rk-revanche', () => aktion('ricky_revanche'));
+  b('rk-zurueck', () => aktion(Z.bildschirm === 'ricky_baum' ? 'ricky_menue' : 'ricky_zurueck'));
+  b('rk-korr', () => verlaufDialog());
+}
+
+// ------------------------------------------------------------ Scoreboard-Deko waehrend des Legs
+function rickySpielDeko() {
+  const R = Z.ricky_match, sb = document.querySelector('.sb');
+  if (!R || !sb || sb.querySelector('.rk-spiel-deko')) return;
+  const d = document.createElement('div');
+  d.className = 'rk-spiel-deko';
+  d.innerHTML = `${rkSchnee(30)}<div class="rk-spiel-bar"><span class="rk-chip">🎄 Level <b>${R.level}</b>/${R.level_max} · Ricky Ø <b>${R.avg}</b></span>${rkLevelBar(R.level, R.level_max, R.set)}<span class="rk-kerzen" title="Siege bis zum Speicherpunkt">${[0, 1, 2].map((k) => `<i class="${k < R.im_set ? 'an' : ''}"></i>`).join('')}</span></div>`;
+  sb.prepend(d);
+}
+function rickyHandySpielDeko() {
+  const R = Z.ricky_match, oben = document.querySelector('.r-links .r-oben');
+  if (!R || !oben || document.querySelector('.rk-handy-bar')) return;
+  const d = document.createElement('div');
+  d.className = 'rk-handy-bar';
+  d.innerHTML = `<span class="rk-chip">Level ${R.level}/${R.level_max} · Ricky Ø ${R.avg}</span>${rkLevelBar(R.level, R.level_max, R.set)}`;
+  oben.after(d);
+}
+const rickySub = () => { const R = Z.ricky_match; return R ? `Level ${R.level} / ${R.level_max} · Ricky Ø ${R.avg} · Speicherpunkt ${'●'.repeat(R.im_set)}${'○'.repeat(R.set - R.im_set)}` : 'Weihnachtsmodus'; };
+
+// ------------------------------------------------------------ Level-Einblendung (Effekt)
+function rickyLevelEffekt(e) {
+  return `<div class="lab" style="font-size:20px;color:#F4C95D">✓ Level ${e.geschafft} geschafft</div>
+    <div class="gross rk-gold" style="font-size:300px">Level ${e.level}</div>
+    <div class="num" style="font-size:52px;font-weight:700">Ricky Ø ${e.avg} <span style="color:var(--muted)">· gleich geht's los</span></div>
+    <div style="width:900px;margin-top:36px">${rkLevelBar(e.level, e.level_max, 3)}</div>`;
+}
+
+// ------------------------------------------------------------ Weihnachts-Walk-on
+let rkWoUhren = [];
+function rickyWalkonRendern(w) {
+  const vorhanden = document.getElementById('rk-wo');
+  if (vorhanden && vorhanden.dataset.nr === String(w.nr)) return;
+  rkWoUhren.forEach(clearTimeout); rkWoUhren = [];
+  $app.innerHTML = `<div class="rk rk-rahmen wo-xmas" id="rk-wo" data-nr="${w.nr}"><div class="buehne2 rk-st rk-wo">
+    <div class="rk-spot"></div>${rkGirlande()}${rkSchnee(140)}
+    <div class="rk-wo-fig">${RICKY_FIG.jubelt}${RICKY_DEKO}</div>
+    <div class="rk-mc" id="rk-mc1"><small>MC</small>„And now… it wouldn't be Christmas without him.“</div>
+    <div class="rk-mc" id="rk-mc2"><small>MC</small>„Time to welcome… the fastest player on this planet.“</div>
+    <div class="rk-its" id="rk-its">IIIIIIIIIIIT'S</div>
+    <div class="rk-rapid" id="rk-rapid">Rapid…</div>
+    <div class="rk-wname" id="rk-wname">Ricky Evans</div>
+    <div class="rk-song" id="rk-song">♪ <b>${esc(w.titel)}</b> · ${esc(w.artist)}</div>
+    <div class="rk-wchips" id="rk-wchips">${Z.ricky_match ? `<span class="rk-chip">Level <b>${Z.ricky_match.level}</b></span><span class="rk-chip">Ricky Ø <b>${Z.ricky_match.avg}</b></span>` : ''}<span class="rk-chip">501 · <b>1 Leg</b></span></div>
+    <div style="position:absolute;right:56px;top:70px;display:flex;gap:10px;z-index:5"><button type="button" class="knopf klein" id="wo-menue">Menü</button><button type="button" class="knopf klein" id="skip">Überspringen (Leertaste)</button></div>
+    ${RK_DRIFT}</div></div>`;
+  skalieren();
+  document.getElementById('skip').onclick = () => aktion('walkon_skip');
+  document.getElementById('wo-menue').onclick = verlassenDialog;
+  // Ablauf nach der Laenge der MC-Ansage (startet ca. 1,2 s nach dem Song)
+  const D = Math.max(6, w.mc_dauer || 10), t0 = 1200;
+  const zeit = (ms, f) => rkWoUhren.push(setTimeout(f, ms));
+  const an = (id, cls) => { const el = document.getElementById(id); if (el) el.classList.add(cls || 'an'); };
+  const aus = (id) => { const el = document.getElementById(id); if (el) el.classList.remove('an'); };
+  zeit(150, () => document.querySelector('.rk-wo') && document.querySelector('.rk-wo').classList.add('licht'));
+  zeit(t0, () => an('rk-mc1'));
+  zeit(t0 + D * 340, () => { aus('rk-mc1'); an('rk-mc2'); });
+  zeit(t0 + D * 640, () => { aus('rk-mc2'); an('rk-its'); });
+  zeit(t0 + D * 820, () => {
+    aus('rk-its'); an('rk-rapid'); an('rk-wname');
+    const st = document.querySelector('.rk-wo'); if (st) { st.classList.add('knall'); }
+    an('rk-wo', 'fig-da');
+  });
+  zeit(t0 + D * 820 + 1300, () => an('rk-wo', 'deko-da'));
+  zeit(t0 + D * 820 + 2000, () => { an('rk-song'); an('rk-wchips'); });
+}
+
+// ------------------------------------------------------------ Menue
+function rickyKachel() {
+  const r = Z.ricky || {};
+  const baum = '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><path d="M17 2 L27 14 L22 14 L30 25 L4 25 L12 14 L7 14 Z" fill="#2E8F64"/><rect x="14" y="25" width="6" height="6" fill="#8B5A2B"/><circle cx="17" cy="3" r="2.5" fill="#F4C95D"/><circle cx="13" cy="18" r="1.8" fill="#D7263D"/><circle cx="21" cy="21" r="1.8" fill="#F4C95D"/></svg>';
+  return `<button type="button" class="mk rk-kachel" id="m-ricky"><span style="display:flex;justify-content:space-between;width:100%">${baum}<span class="pill" style="padding:4px 10px;font-size:12px;border-color:#F4C95D;color:#F4C95D">🎄 Weihnachten</span></span>
+    <span class="num mk-t">Beat Rapid Ricky</span><span class="mk-x">${r.rekord ? `Dein Rekord: Level ${r.rekord}${r.gespeichert > 1 ? ' · weiter ab Level ' + r.gespeichert : ''}` : 'Level für Level gegen Ricky Evans – wie weit kommst du?'}</span></button>`;
+}
+function rickyHero() {
+  const m = new Date().getMonth();
+  if (m !== 11 && m !== 0) return '';
+  const r = Z.ricky || {}, top = (r.bestenliste || [])[0];
+  return `<button type="button" class="hero rk-hero" id="m-ricky2"><div class="rk-hero-fig">${RICKY_FIG.zeigt}</div>
+    <span style="display:flex;flex-direction:column;gap:8px;flex:1;text-align:left;min-width:0"><span class="lab" style="color:#F4C95D">🎄 Weihnachtsmodus</span>
+      <span class="num hero-t">Beat Rapid Ricky</span><span style="font-size:15px;color:#D6E2F2">${r.rekord ? `Dein Rekord: Level ${r.rekord}` : 'Ein Leg pro Level, Ricky wird immer stärker'}${top ? ` · Bestenliste: ${esc(top.name)} Level ${top.level}` : ''}</span></span>
+    <span class="hero-k" style="background:#D7263D;color:#fff">Spielen →</span></button>`;
+}

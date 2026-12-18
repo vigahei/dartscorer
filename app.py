@@ -30,6 +30,7 @@ import musik
 import wm
 import pairs
 import liga
+import beat_ricky
 import modi
 import treffer
 import schatten
@@ -130,6 +131,14 @@ class App:
         self._online_replay_wartet = {}  # (leg, set) -> Bilder vom Gegner, die vor seinem Checkout-Zug ankamen
         self.pairs = pairs.laden()   # laufende Pairs-WM oder None
         self.pairs_match = None      # {runde, index, teil, rundenname, art} waehrend eines Pairs-WM-Matches
+        # Weihnachtsmodus "Beat Rapid Ricky"
+        self.ricky = beat_ricky.laden()
+        self.ricky_lauf = None       # laufender Versuch: {name, level, im_set, walkon, ergebnis}
+        self.ricky_match = None      # waehrend eines Ricky-Legs: {name, level, avg, im_set, beendet}
+        self.ricky_song_fehlt = False
+        self._ricky_profile = []
+        self.ricky_online = beat_ricky.Bestenliste(self.ricky, self._geaendert)
+        self.ricky_online.starten()
 
     def _geaendert(self):
         self.version += 1
@@ -155,7 +164,10 @@ class App:
                          caller=os.path.isdir(os.path.join(HIER, "sounds", "caller", "scores")),
                          mc=os.path.isdir(os.path.join(HIER, "sounds", "mc", "saetze"))),
                      alternative=self.alternative, kamera=self.kamera, remote_url=self.remote_url,
-                     design=self._design(), slots=self._slots_info())
+                     design=self._design(), slots=self._slots_info(),
+                     ricky=beat_ricky.uebersicht(self.ricky, self.ricky_lauf, self._ricky_profile, self.ricky_song_fehlt,
+                                                 self.ricky_online.status, self.ricky_online.online),
+                     ricky_match=self.ricky_match)
             if self.match:
                 z["spiel"] = self.match.zustand()
                 cp = self._checkout_persoenlich()
@@ -187,6 +199,8 @@ class App:
         if self.einstellungen.get("turnier_designs") is False:
             return None
         b = self.bildschirm
+        if self.ricky_match or b.startswith("ricky"):
+            return "xmas"
         if self.wm_match or b == "wm":
             return "wm"
         if self.pairs_match or b == "pairs":
@@ -319,8 +333,9 @@ class App:
                    if isinstance(p, dict) and p.get("walkon") and cfg.get("walkons_an", True)]
         import ansagen_erzeugen as _gen
         leute = [w for t in m.team["mitglieder"] for w in t] if getattr(m, "team", None) else m.spieler
-        namen = [(p["name"], p["spitzname"], _gen.mc_intro(p["name"]) if (p["bot_avg"] or p["bot"]) else None)
-                 for p in leute]
+        eigene_intros = {p["name"]: p["mc_intro"] for p in cfg.get("spieler", []) if isinstance(p, dict) and p.get("mc_intro")}
+        namen = [(p["name"], p["spitzname"], eigene_intros.get(p["name"]) or (
+                  _gen.mc_intro(p["name"]) if (p["bot_avg"] or p["bot"]) else None)) for p in leute]
         intros = {n: i for n, _, i in namen}
         self._intros = intros
         if walkons:
@@ -363,7 +378,8 @@ class App:
                                                          for t in self.mc_vorspann.get(name, [])).upper(),
                                        ansage=((" … and ".join(self.mc_vorspann[name]) + " … ").capitalize()
                                                if self.mc_vorspann.get(name) else "") + self._ansage_text(name, spitz),
-                                       thema=WALKON_THEMEN.get(name),
+                                       thema=w.get("thema") or WALKON_THEMEN.get(name),
+                                       mc_dauer=self.ansage.mc_dauer(name, spitz, self._intros.get(name)),
                                        nr=random.randint(1, 10**9))
                     self._geaendert()
             refrain = float(w.get("start") or 0)
@@ -460,7 +476,8 @@ class App:
         import ansagen_erzeugen as gen
         intro = self._intros.get(name)
         if isinstance(intro, dict):
-            text = f"Ladies and gentlemen … {intro.get('intro', '')} … {intro.get('name', name)}"
+            text = (f"{intro.get('intro', '')} … {intro.get('name', name)}" if intro.get("ohne_ladies") else
+                    f"Ladies and gentlemen … {intro.get('intro', '')} … {intro.get('name', name)}")
         elif intro:
             text = f"Ladies and gentlemen … {intro} … {gen.mc_name(name, spitz)}"
         else:
@@ -586,12 +603,14 @@ class App:
                 self._tv_statistik(m, "Satz %d" % (m.set_nr - 1) if typ == "set" else "Leg %d" % (m.leg_nr - 1))
         if typ == "match":
             self._match_buchen(m)
-        elif not self.wm_match and not self.liga_match and not self.karriere_match and not self.online and not self.pairs_match:
+        elif not self.wm_match and not self.liga_match and not self.karriere_match and not self.online and not self.pairs_match \
+                and not self.ricky_match:
             self._spielstand_speichern()
         self.banner = None
         self.alternative = None
         if typ:
-            self._replay_merken(m, typ)
+            if not self.ricky_match:
+                self._replay_merken(m, typ)
             self.ansage.game_shot(typ)
             ov = m.overlay or {}
             self.effekt = dict(id=time.time(), typ=typ, name=ov.get("name"), finish=ov.get("finish"),
@@ -621,7 +640,10 @@ class App:
                     ch = wm.spieler(self.wm, self.wm["champion"])
                     if ch and ch["mensch"]:
                         self.effekt.update(typ="weltmeister", turnier=wm.turnier_stats(self.wm, ch["id"]))
-                self.bildschirm = "ende"
+                if self.ricky_match:
+                    self._ricky_ergebnis(m)
+                else:
+                    self.bildschirm = "ende"
             else:
                 self.bot_pause_bis = time.time() + (8.0 if typ == "leg" else 10.0)
                 naechster = _ruf(m, m.dran)
@@ -940,7 +962,8 @@ class App:
                     profile_db.titel_eintragen(m.spieler[m.sieger]["name"], "weltmeister")
             except Exception as e:
                 print("Profil konnte nicht aktualisiert werden:", e)
-        threading.Thread(target=self._endsong_starten, daemon=True).start()
+        if not self.ricky_match:
+            threading.Thread(target=self._endsong_starten, daemon=True).start()
         if self.wm_match and self.wm and not self.wm_match.get("beendet"):
             self._wm_ergebnis()
         if self.pairs_match and self.pairs and not self.pairs_match.get("beendet"):
@@ -953,7 +976,8 @@ class App:
             liga.eintragen(self.liga, self.liga_match["index"], self.liga_match["ids"][m.sieger], stand, stats)
             self.liga_match["beendet"] = True
 
-    _MERK_OBJEKTE = ("wm", "pairs", "karriere", "liga", "rekorde", "wm_match", "pairs_match", "karriere_match", "liga_match")
+    _MERK_OBJEKTE = ("wm", "pairs", "karriere", "liga", "rekorde", "wm_match", "pairs_match", "karriere_match", "liga_match",
+                     "ricky", "ricky_lauf", "ricky_match", "effekt")
 
     def _daten_merken(self):
         dateien = {}
@@ -1247,6 +1271,124 @@ class App:
         self.neues_spiel(cfg)
         self.config = None
 
+    # ---------------------------------------------- Weihnachtsmodus "Beat Rapid Ricky"
+    def _ricky_vorbereiten(self):
+        """Beim Oeffnen: Spielerliste holen, pruefen, ob "Merry Christmas Everyone" in der Walk-on-Playlist liegt
+        (Spotify: sonst automatisch hinzufuegen), Bestenliste verbinden."""
+        try:
+            self._ricky_profile = [p["name"] for p in profile_db.uebersicht()]
+        except Exception:
+            self._ricky_profile = []
+        self.ricky_online.starten()
+
+        def pruefen():
+            try:
+                songs, _ = musik.liste()
+                gefunden = musik.song_finden(songs, *beat_ricky.SONG)
+                if not gefunden and musik.quelle() == "spotify":
+                    import musik_spotify
+                    musik_spotify.playlist_auffuellen([beat_ricky.SONG])
+                    songs, _ = musik.liste()
+                    gefunden = musik.song_finden(songs, *beat_ricky.SONG)
+                self.ricky_song_fehlt = not gefunden
+            except Exception as e:
+                print("Beat Ricky: Playlist nicht geprueft:", e)
+            self._geaendert()
+        threading.Thread(target=pruefen, daemon=True).start()
+
+    def _ricky_walkon(self):
+        songs, _ = musik.liste()
+        so = musik.song_finden(songs, *beat_ricky.SONG)
+        if not so:
+            self.ricky_song_fehlt = True
+            return None
+        return dict(id=so["id"], titel=so["titel"], artist=so["artist"], start=0, dauer=14,
+                    intro_modus="laufen", intro_start=0, thema="xmas")
+
+    def _ricky_match_starten(self):
+        L = self.ricky_lauf
+        if not L:
+            return
+        level = L["level"]
+        mensch = dict(name=L["name"], inn="straight", out="double")
+        try:
+            pr = next((p for p in profile_db.uebersicht() if p["name"] == L["name"]), None)
+            if pr:
+                mensch.update(spitzname=pr.get("spitzname", ""), land=pr.get("land", ""))
+        except Exception:
+            pass
+        r = dict(beat_ricky.RICKY, inn="straight", out="double", bot_avg=float(beat_ricky.avg(level)),
+                 mc_intro=beat_ricky.MC_INTRO)
+        walkon = None
+        if not L.get("walkon"):                   # Walk-on nur am Anfang eines Versuchs
+            walkon = self._ricky_walkon()
+            L["walkon"] = True
+        if walkon:
+            r["walkon"] = walkon
+        cfg = dict(start=501, fmt="first", einheit="legs", anzahl=1, lps=3, walkons_an=bool(walkon),
+                   spieler=[mensch, r])
+        self.wm_match = self.liga_match = self.karriere_match = self.pairs_match = None
+        self.ricky_match = dict(name=L["name"], level=level, avg=beat_ricky.avg(level), im_set=L["im_set"],
+                                level_max=beat_ricky.LEVEL_MAX, set=beat_ricky.SET, beendet=False)
+        L["ergebnis"] = None
+        self.effekt = None
+        self.neues_spiel(cfg)
+        self.config = None
+
+    def _ricky_ergebnis(self, m):
+        """Leg vorbei: Sieg = naechstes Level (ohne Pause), alle 3 Siege Speicherpunkt, Niederlage = Level 1."""
+        L, R = self.ricky_lauf, self.ricky_match
+        if not L or not R or R.get("beendet"):
+            return
+        R["beendet"] = True
+        name, level = L["name"], L["level"]
+        e = beat_ricky.eintrag(self.ricky, name)
+        if m.sieger == 0:
+            if level >= beat_ricky.LEVEL_MAX:
+                neu = beat_ricky.rekord_setzen(self.ricky, name, beat_ricky.LEVEL_MAX, sieg=True)
+                e["level"] = 1
+                L["ergebnis"] = dict(art="gesamtsieg", level=level, neuer_rekord=neu)
+                self.bildschirm = "ricky_sieg"
+                self.effekt = None
+                threading.Thread(target=lambda: (time.sleep(2.0), musik.endsong() and setattr(self, "endsong", True)),
+                                 daemon=True).start()
+            else:
+                L["level"] = level + 1
+                L["im_set"] += 1
+                beat_ricky.rekord_setzen(self.ricky, name, L["level"])
+                neu = L["level"] > L.get("rekord_vorher", 0)
+                if L["im_set"] >= beat_ricky.SET:
+                    L["im_set"] = 0
+                    e["level"] = L["level"]            # Speicherpunkt
+                    L["ergebnis"] = dict(art="speicherpunkt", level=level, neuer_rekord=neu,
+                                         geschafft=[level - 2, level - 1, level])
+                    self.bildschirm = "ricky_pause"
+                    self.effekt = None
+                else:
+                    L["ergebnis"] = dict(art="level", level=level, neuer_rekord=neu)
+                    self.effekt = dict(id=time.time(), typ="ricky_level", level=L["level"], avg=beat_ricky.avg(L["level"]),
+                                       geschafft=level, level_max=beat_ricky.LEVEL_MAX, im_set=L["im_set"])
+                    lauf = L
+
+                    def weiter():
+                        time.sleep(3.6)
+                        with self.lock:
+                            if self.ricky_lauf is lauf and self.ricky_match and self.ricky_match.get("beendet") \
+                                    and self.bildschirm == "spiel":
+                                self._ricky_match_starten()
+                                self._geaendert()
+                    threading.Thread(target=weiter, daemon=True).start()
+        else:
+            beat_ricky.rekord_setzen(self.ricky, name, level)
+            neu = level > L.get("rekord_vorher", 0)
+            e["level"] = 1
+            L["ergebnis"] = dict(art="verloren", level=level, avg=beat_ricky.avg(level), neuer_rekord=neu,
+                                 platz=beat_ricky.platz(self.ricky, name, self.ricky_online.online))
+            self.bildschirm = "ricky_verloren"
+            self.effekt = None
+        beat_ricky.speichern(self.ricky)
+        self.ricky_online.senden(name)
+
     def _mein_zug(self):
         """Im Online-Duell: ist der Spieler an diesem Board dran?"""
         o = self.online
@@ -1360,7 +1502,7 @@ class App:
         typ = a.get("typ")
         if typ in ("menue", "neues_spiel", "revanche", "setup_oeffnen", "wm_zurueck", "setup", "wm_spielen", "pairs_zurueck", "pairs_spielen",
                    "liga_zurueck", "liga_spielen", "karriere_zurueck", "karriere_spielen", "karriere_turnier",
-                   "online_verlassen", "online_starten", "abbrechen"):
+                   "online_verlassen", "online_starten", "abbrechen", "ricky_revanche", "ricky_menue", "ricky_zurueck"):
             self._endsong_stoppen()
         if typ == "vorhoeren":
             threading.Thread(target=musik.vorhoeren, args=(a.get("id"), a.get("start", 0), a.get("dauer", 22)),
@@ -1460,12 +1602,15 @@ class App:
                 self._meldung_korrektur(alte_d, neue, ok_)
                 if self.match.sieger is not None:
                     self._match_buchen(self.match)
-                    self.bildschirm = "ende"
+                    if self.ricky_match:
+                        self._ricky_ergebnis(self.match)
+                    else:
+                        self.bildschirm = "ende"
             elif typ == "vorleg_korrigieren" and self.match and isinstance(self.match, Match) \
-                    and self.bildschirm in ("spiel", "ende"):
+                    and self.bildschirm in ("spiel", "ende", "ricky_verloren"):
                 m = self.match
                 neue = [dart(w) for w in a.get("darts", []) if dart(w)]
-                war_ende = self.bildschirm == "ende" and m.sieger is not None
+                war_ende = self.bildschirm in ("ende", "ricky_verloren") and m.sieger is not None
                 if war_ende and not getattr(self, "_vor_ende", None):
                     self.meldung = dict(id=time.time(), ok=False, text="Dieses Match ist schon abgeschlossen und lässt sich nicht mehr ändern")
                     return
@@ -1485,13 +1630,19 @@ class App:
                         self._daten_zurueck(self._vor_ende)
                         self._vor_ende = None
                         threading.Thread(target=self._endsong_stoppen, daemon=True).start()
+                        if self.ricky_match:
+                            beat_ricky.speichern(self.ricky)
                     self.effekt = self.banner = None
                     if m.sieger is not None:
                         self._match_buchen(m)
-                        self.bildschirm = "ende"
+                        if self.ricky_match:
+                            self._ricky_ergebnis(m)
+                        else:
+                            self.bildschirm = "ende"
                     else:
                         self.bildschirm = "spiel"
-                        if not self.wm_match and not self.liga_match and not self.karriere_match and not self.pairs_match:
+                        if not self.wm_match and not self.liga_match and not self.karriere_match and not self.pairs_match \
+                                and not self.ricky_match:
                             self._spielstand_speichern()
             elif typ == "abbrechen":
                 # laufendes Spiel beenden, ohne Ergebnis (WM-Match kann spaeter neu gestartet werden)
@@ -1509,11 +1660,14 @@ class App:
                 self.match, self.wm_match, self.banner, self.effekt, self.einblendung = None, None, None, None, None
                 self.ausbullen = None
                 self.pause = False
-                if not war_wm and not war_liga and not war_karriere and not war_pairs:
+                war_ricky = self.ricky_match is not None
+                if not war_wm and not war_liga and not war_karriere and not war_pairs and not war_ricky:
                     self._spielstand_loeschen()
                 self.bildschirm = "pairs" if war_pairs else "wm" if war_wm else ("liga" if war_liga else ("karriere" if war_karriere else (
-                    "online" if war_online else "menue")))
+                    "online" if war_online else ("ricky" if war_ricky else "menue"))))
                 self.liga_match = self.karriere_match = None
+                if war_ricky:                    # zurueck zum letzten Speicherpunkt
+                    self.ricky_match = self.ricky_lauf = None
             elif typ == "bull_hand" and self.ausbullen:
                 import math, random as _r
                 mm = {"bull": 3.0, "25": 11.0, "knapp": 26.0, "weit": 70.0}.get(a.get("wert"), 40.0)
@@ -1553,7 +1707,7 @@ class App:
                 if not self.pause:
                     self.bot_pause_bis = time.time() + 1.5
             elif typ == "speichern_verlassen" and self.match and not self.wm_match and not self.liga_match and not self.pairs_match \
-                    and not self.karriere_match and not self.online:
+                    and not self.karriere_match and not self.online and not self.ricky_match:
                 self._spielstand_speichern()
                 self.match, self.banner, self.effekt, self.pause = None, None, None, False
                 self.bildschirm = "menue"
@@ -1673,6 +1827,42 @@ class App:
                 pairs.loeschen()
                 self.pairs, self.pairs_match = None, None
                 self.bildschirm = "menue"
+            elif typ == "ricky_oeffnen" or typ == "ricky_menue":
+                if self.ricky_lauf and not self.ricky_match:
+                    self.ricky_lauf = None
+                self.ricky_match = None if self.bildschirm != "spiel" else self.ricky_match
+                self._ricky_vorbereiten()
+                self.bildschirm = "ricky"
+            elif typ == "ricky_spieler" and a.get("name"):
+                self.ricky["letzter"] = str(a["name"])[:40]
+                beat_ricky.speichern(self.ricky)
+            elif typ == "ricky_start":
+                name = (a.get("name") or self.ricky.get("letzter") or "").strip()[:40]
+                if name:
+                    e = beat_ricky.eintrag(self.ricky, name)
+                    if a.get("neu"):
+                        e["level"] = 1
+                    self.ricky["letzter"] = name
+                    beat_ricky.speichern(self.ricky)
+                    self.ricky_lauf = dict(name=name, level=e.get("level", 1), im_set=0, walkon=False, ergebnis=None,
+                                           rekord_vorher=e.get("rekord", 0))
+                    self.ricky_match = None
+                    self.bildschirm = "ricky_baum"
+            elif typ == "ricky_los" and self.ricky_lauf:
+                self._ricky_match_starten()
+            elif typ == "ricky_weiter" and self.ricky_lauf and self.bildschirm == "ricky_pause":
+                self._ricky_match_starten()
+            elif typ == "ricky_revanche" and self.ricky_lauf:
+                alt_name = self.ricky_lauf["name"]
+                self.ricky_lauf = dict(name=alt_name, level=1, im_set=0, walkon=False, ergebnis=None,
+                                       rekord_vorher=beat_ricky.eintrag(self.ricky, alt_name).get("rekord", 0))
+                self.ricky_match = None
+                self.match = None
+                self._ricky_match_starten()
+            elif typ == "ricky_zurueck":
+                self.ricky_lauf = self.ricky_match = None
+                self.match = None
+                self.bildschirm = "menue" if a.get("ziel") == "menue" else "ricky"
             elif typ == "liga_oeffnen":
                 self.bildschirm = "liga" if self.liga else "liga_setup"
             elif typ == "liga_setup":
@@ -1805,7 +1995,8 @@ class App:
                                  inn_offen=not m.ergebnis["drin"], out=sp["out"])
                 m.wurf(d)
                 self._nach_aenderung(False)
-                self.bot_naechster = jetzt + (2.8 if m.aufnahme_fertig() else 1.4)
+                schnell = 0.55 if self.ricky_match else 1.0     # "Rapid" Ricky wirft schneller
+                self.bot_naechster = jetzt + (2.8 if m.aufnahme_fertig() else 1.4) * schnell
             else:
                 self._abschliessen()
                 self.bot_naechster = jetzt + 2.5
@@ -2137,6 +2328,7 @@ def walkon_wunschliste():
         if p.get("intro_song"):
             wunsch.append((p.get("intro_song"), p.get("intro_artist", "")))
     wunsch.append((musik.ENDSONG, "Planet Funk"))
+    wunsch.append(beat_ricky.SONG)                  # Weihnachtsmodus: Ricky Evans' Walk-on
     gesehen, ergebnis = set(), []
     for t, a in wunsch:
         if t and (t.lower(), (a or "").lower()) not in gesehen:

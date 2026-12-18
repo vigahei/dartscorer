@@ -302,6 +302,8 @@ def mc_vorhanden(name, spitzname="", intro=None):
     aktuell = mc_datei(name, spitzname, intro)
     if os.path.exists(os.path.join(MC, "namen", aktuell + ".mp3")):
         return "namen/" + aktuell
+    if isinstance(intro, dict) and intro.get("eigen"):
+        return None                          # Sonderfassung (z. B. Weihnachten): keine alte Ansage nehmen
     praefix = name_datei(name)
     try:
         alte = [f for f in os.listdir(os.path.join(MC, "namen"))
@@ -316,6 +318,9 @@ def mc_vorhanden(name, spitzname="", intro=None):
 
 def mc_text(name, spitzname="", intro=None):
     if isinstance(intro, dict):              # eigener Namensaufruf, z. B. "Rapid... Ricky Evans!"
+        if intro.get("ohne_ladies"):
+            return (f"[booming arena announcer, building huge hype, slow and dramatic] {intro.get('intro', '')} "
+                    f"[shouting the name, long and stretched out] {intro.get('name', name)}")
         return (f"[booming arena announcer, building huge hype, slow and dramatic] Ladies and gentlemen... "
                 f"{intro.get('intro', '')}... [shouting the name, long and stretched out] {intro.get('name', name)}")
     if intro:

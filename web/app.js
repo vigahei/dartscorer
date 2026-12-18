@@ -117,6 +117,7 @@ const TURNIERE = {
   pl: ['Premier League', 'band'], wm: ['Weltmeisterschaft', 'zwei'], mp: ['World Matchplay', 'balken'], qs: ['Q-School', 'block'],
   pw: ['World Cup of Darts', 'zwei'], pc: ['Players Championship', 'balken'], et: ['European Tour', 'band'], uko: ['UK Open', 'block'],
   wgp: ['World Grand Prix', 'zwei'], gs: ['Grand Slam', 'band'], pcf: ['Players Championship Finals', 'balken'],
+  xmas: ['Beat Rapid Ricky', 'band'],
 };
 function turnierMarke(sub, d = Z && Z.design) {
   const t = TURNIERE[d];
@@ -130,6 +131,7 @@ function turnierSub() {
   if (Z.wm_match) return 'Darts-WM · ' + Z.wm_match.rundenname;
   if (Z.pairs_match) return 'Pairs-WM · ' + Z.pairs_match.rundenname + ' · ' + Z.pairs_match.art;
   if (Z.karriere_match) return Z.karriere_match.titel.replace(/^Premier League · /, '');
+  if (Z.ricky_match) return rickySub();
   return '';
 }
 
@@ -242,6 +244,7 @@ function rendern() {
   else if (b === 'online') { if (gezeigt !== 'online') onlineLobbyStart(); if (Z.online || gezeigt !== 'online') onlineLobbyRendern(); }
   else if (b === 'kameras') { kamerasRendern(gezeigt !== 'kameras'); }
   else if (b === 'spielstaende') { if ($modal.hidden) spielstaendeRendern(); }
+  else if (b.startsWith('ricky')) { if ($modal.hidden) rickyRendern(); }
   if (b !== 'karriere' || REMOTE) tafelZu();
   if (b !== 'spiel' || REMOTE) { const pe = document.getElementById('pause'); if (pe) pe.remove(); }
   if (b !== gezeigt && !BEWEGUNG_AUS) {
@@ -848,12 +851,12 @@ async function walkonListe() {
 // ============================================================ Spiel verlassen
 function verlassenDialog() {
   if (!Z || Z.bildschirm !== 'spiel') return;
-  const wmText = Z.online ? `Das Online-Duell wird beendet. ${esc((Z.online.gegner || {}).name || 'Dein Gegner')} bekommt Bescheid.` : Z.karriere_match ? 'Das Karriere-Match wird abgebrochen und zählt nicht. Du kannst es gleich neu starten.' : Z.liga_match ? 'Das Liga-Match wird abgebrochen und zählt nicht. Du kannst es später neu starten.' : Z.pairs_match ? 'Das Pairs-WM-Match wird abgebrochen und zählt nicht. Du kannst es gleich neu starten.' : Z.wm_match ? 'Das WM-Match wird abgebrochen und zählt nicht. Du kannst es im Turnierbaum später neu starten.'
+  const wmText = Z.ricky_match ? 'Dieses Leg zählt nicht. Du machst später an deinem letzten Speicherpunkt weiter.' : Z.online ? `Das Online-Duell wird beendet. ${esc((Z.online.gegner || {}).name || 'Dein Gegner')} bekommt Bescheid.` : Z.karriere_match ? 'Das Karriere-Match wird abgebrochen und zählt nicht. Du kannst es gleich neu starten.' : Z.liga_match ? 'Das Liga-Match wird abgebrochen und zählt nicht. Du kannst es später neu starten.' : Z.pairs_match ? 'Das Pairs-WM-Match wird abgebrochen und zählt nicht. Du kannst es gleich neu starten.' : Z.wm_match ? 'Das WM-Match wird abgebrochen und zählt nicht. Du kannst es im Turnierbaum später neu starten.'
     : 'Das laufende Spiel wird beendet und nicht gespeichert.';
   $modal.innerHTML = `<div class="card box"><div class="lab">Spiel verlassen?</div>
     <div style="font-size:15px;color:#C9D3CE;line-height:1.5">${wmText}</div>
     <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="knopf klein" id="v-nein">Weiterspielen</button>
-      <button type="button" class="knopf klein" id="v-ja" style="background:#E0474C;border-color:#E0474C;color:#fff;font-weight:700">${Z.online ? 'Duell beenden' : Z.karriere_match ? 'Zurück zur Karriere' : Z.liga_match ? 'Zurück zur Liga' : Z.pairs_match ? 'Zurück zur Pairs-WM' : Z.wm_match ? 'Zurück zur WM' : 'Zurück zum Menü'}</button></div></div>`;
+      <button type="button" class="knopf klein" id="v-ja" style="background:#E0474C;border-color:#E0474C;color:#fff;font-weight:700">${Z.ricky_match ? 'Zurück zu Beat Ricky' : Z.online ? 'Duell beenden' : Z.karriere_match ? 'Zurück zur Karriere' : Z.liga_match ? 'Zurück zur Liga' : Z.pairs_match ? 'Zurück zur Pairs-WM' : Z.wm_match ? 'Zurück zur WM' : 'Zurück zum Menü'}</button></div></div>`;
   $modal.hidden = false;
   document.getElementById('v-nein').onclick = () => { $modal.hidden = true; };
   document.getElementById('v-ja').onclick = () => { $modal.hidden = true; aktion('abbrechen'); };
@@ -920,7 +923,7 @@ function legEintraege() {
   return gruppen;
 }
 function verlaufDialog(startTab, nurBearbeiten) {
-  if (!Z || !Z.spiel || (Z.bildschirm !== 'spiel' && Z.bildschirm !== 'ende')) return;
+  if (!Z || !Z.spiel || (Z.bildschirm !== 'spiel' && Z.bildschirm !== 'ende' && Z.bildschirm !== 'ricky_verloren')) return;
   if (nurBearbeiten && Z.spiel.vorleg) {
     const v = Z.spiel.vorleg.verlauf, e = v[v.length - 1];
     return dartAendern(e, e.darts.length - 1, true, null);
@@ -1156,6 +1159,7 @@ function tvRendern() {
     <div class="sb-hinweis">${esc(Z.kamera)} · Handy: ${esc(Z.remote_url)}</div>
   </div></div>`;
   skalieren();
+  if (Z.ricky_match) rickySpielDeko();
   document.getElementById('sb-menue').onclick = verlassenDialog;
   restAnimieren();
   document.getElementById('sb-pause').onclick = () => aktion('pause', { an: true });
@@ -1171,6 +1175,7 @@ function teamWer(g, i) {
 // ------------------------------------------------------------ Walk-on
 function walkonRendern(remote) {
   const w = Z.walkon;
+  if (!remote && w.thema === 'xmas') return rickyWalkonRendern(w);
   if (remote) {
     $app.innerHTML = `<div class="remote" style="justify-content:center;align-items:center;text-align:center"><div class="lab" style="color:var(--accent)">Walk-on</div>
       ${w.spitzname ? `<div class="num" style="color:var(--amber);font-size:24px;letter-spacing:4px;text-transform:uppercase">${esc(w.spitzname)}</div>` : ''}
@@ -1262,6 +1267,10 @@ function effektZeigen(e) {
       <div class="num" style="font-weight:800;font-size:80px;text-transform:uppercase">${esc(e.name)}</div>
       <div class="reihe" style="gap:40px;margin-top:14px">${auf}</div>
       <div class="pill" style="margin-top:16px;background:rgba(0,0,0,.45);color:#F2E2C4;font-size:16px">Eingetragen in die Hall of Fame</div>`;
+  } else if (e.typ === 'ricky_level') {
+    dauer = 3400; klasse = ' rk-fx';
+    deko = `<g class="drehen">${strahlen(800, 450, 24, 1200, '#F4C95D', 0.07)}</g>`;
+    inhalt = rickyLevelEffekt(e);
   } else if (e.typ === '180') {
     deko = `<g class="drehen">${strahlen(800, 470, 24, 1100, '#3DFF8A', 0.07)}</g>${ringeSvg(800, 470)}`;
     inhalt = `<div class="sub" style="font-size:46px;letter-spacing:12px">One hundred and</div>
@@ -1476,6 +1485,7 @@ function remoteRendern() {
   document.getElementById('r-menue').onclick = verlassenDialog;
   document.getElementById('r-verlauf').onclick = () => verlaufDialog();
   document.getElementById('r-pause').onclick = () => aktion('pause', { an: !Z.pause });
+  if (Z.ricky_match) rickyHandySpielDeko();
   const n0 = document.getElementById('null'); if (n0) n0.onclick = () => aktion('fehlt_null');
   const ein = document.getElementById('eintragen'); if (ein) ein.onclick = () => aktion('banner_weg');
   const a = document.getElementById('alt'); if (a) a.onclick = () => aktion('alternative');
@@ -1781,6 +1791,7 @@ function menueRendern() {
     ${Z.gespeichert ? `<button type="button" class="hero fort" id="m-fort"><svg aria-hidden="true" width="54" height="54" viewBox="0 0 54 54"><circle cx="27" cy="27" r="25" fill="none" stroke="#3DFF8A" stroke-width="3"/><path d="M22 17 L37 27 L22 37 Z" fill="#3DFF8A"/></svg>
       <span style="display:flex;flex-direction:column;gap:6px;flex:1;text-align:left"><span class="lab" style="color:var(--accent)">Spiel fortsetzen</span><span class="num hero-t" style="font-size:40px">${esc(Z.gespeichert.namen.join(' vs '))} · ${esc(Z.gespeichert.stand)}</span><span style="font-size:14px;color:var(--muted)">${esc(Z.gespeichert.format)} · gespeichert ${esc(Z.gespeichert.zeit)}</span></span>
       <span class="hero-k" style="background:var(--accent);color:var(--ink)">Weiter →</span></button>` : ''}
+    ${rickyHero()}
     <div class="hero-reihe">${wmHero}
       <button type="button" class="hero schnell" id="m-schnell"><span class="lab" style="color:var(--ink)">Schnelles Spiel</span><span class="num hero-t" style="font-size:56px">${c ? c.start + ' starten' : 'Spiel einrichten'}</span><span style="font-size:15px">${schnellText}</span></button></div>
     <div class="mk-raster">
@@ -1793,12 +1804,15 @@ function menueRendern() {
       ${kachel('m-online', 'online', 'Online-Duell', Z.online ? 'Duell DART-' + esc(Z.online.code) + ' · ' + (Z.online.gegner ? 'mit ' + esc(Z.online.gegner.name) : 'wartet') : 'Gegeneinander übers Internet – jeder an seinem eigenen Board.')}
       ${kachel('m-kar', 'kar', 'Karriere', Z.karriere ? `Saison ${Z.karriere.saison} · ${Z.karriere.karte ? 'Platz ' + Z.karriere.rang + ' der Weltrangliste' : Z.karriere.phase === 'qschool' ? 'Q-School' : 'Challenge Tour'}` : 'Von ganz unten auf die Tour: Turniere, Preisgeld, Order of Merit.')}
       ${kachel('m-train', 'train', 'Training', "Bob's 27, 121, Around the Clock – auch allein.")}
+      ${rickyKachel()}
       ${kachel('m-einst', 'einst', 'Einstellungen', 'Kameras kalibrieren, Ansagen an/aus, Walk-on-Playlist.')}
     </div>
     <div class="statusleiste">${punkt(kamOk, esc(Z.kamera || ''))}${punkt(Z.status && Z.status.caller, Z.status && Z.status.caller ? 'Caller bereit' : 'Caller-Paket fehlt')}${punkt(Z.status && Z.status.mc, Z.status && Z.status.mc ? 'MC bereit' : 'MC fehlt')}${punkt(songs && songs.length, songs ? (songs.length ? musikName() + ': ' + songs.length + ' Walk-ons' : 'Keine Walk-on-Playlist') : musikName() + ' …')}${punkt(true, 'Handy: ' + esc((Z.remote_url || '').replace('http://', '')))}</div>
   </div>`;
   const b = (id, f) => { const el = document.getElementById(id); if (el) el.onclick = f; };
   b('m-wm', () => aktion('wm_oeffnen'));
+  b('m-ricky', () => aktion('ricky_oeffnen'));
+  b('m-ricky2', () => aktion('ricky_oeffnen'));
   b('m-wm2', () => aktion('wm_oeffnen'));
   b('m-pairs', () => aktion('pairs_oeffnen'));
   b('m-schnell', () => aktion(c ? 'revanche' : 'setup_oeffnen'));
