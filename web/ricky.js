@@ -265,9 +265,24 @@ function rickyLevelEffekt(e) {
 let rkWoUhren = [];
 function rickyWalkonRendern(w) {
   const vorhanden = document.getElementById('rk-wo');
-  if (vorhanden && vorhanden.dataset.nr === String(w.nr)) return;
-  rkWoUhren.forEach(clearTimeout); rkWoUhren = [];
-  $app.innerHTML = `<div class="rk rk-rahmen wo-xmas" id="rk-wo" data-nr="${w.nr}"><div class="buehne2 rk-st rk-wo">
+  if (!vorhanden || vorhanden.dataset.nr !== String(w.nr)) {
+    rkWoUhren.forEach(clearTimeout); rkWoUhren = [];
+    $app.innerHTML = w.thema === 'xmas_spieler' ? rkSpielerWalkonHtml(w) : rkRickyWalkonHtml(w);
+    skalieren();
+    document.getElementById('skip').onclick = () => aktion('walkon_skip');
+    document.getElementById('wo-menue').onclick = verlassenDialog;
+  }
+  // Animation erst, wenn die Musik wirklich spielt (Apple Music/Spotify brauchen unterschiedlich lange)
+  const box = document.getElementById('rk-wo');
+  if (!w.laeuft || box.dataset.los) return;
+  box.dataset.los = '1';
+  box.classList.add('musik');
+  if (w.thema === 'xmas_spieler') rkSpielerAblauf(w); else rkRickyAblauf(w);
+}
+const rkWoKnoepfe = '<div style="position:absolute;right:56px;top:70px;display:flex;gap:10px;z-index:5"><button type="button" class="knopf klein" id="wo-menue">Menü</button><button type="button" class="knopf klein" id="skip">Überspringen (Leertaste)</button></div>';
+const rkWarten = '<div class="rk-warten">♪ Musik startet …</div>';
+function rkRickyWalkonHtml(w) {
+  return `<div class="rk rk-rahmen wo-xmas" id="rk-wo" data-nr="${w.nr}"><div class="buehne2 rk-st rk-wo">
     <div class="rk-spot"></div>${rkGirlande()}${rkSchnee(140)}
     <div class="rk-wo-fig">${RICKY_FIG.jubelt}${RICKY_DEKO}</div>
     <div class="rk-mc" id="rk-mc1"><small>MC</small>„And now… it wouldn't be Christmas without him.“</div>
@@ -277,12 +292,9 @@ function rickyWalkonRendern(w) {
     <div class="rk-wname" id="rk-wname">Ricky Evans</div>
     <div class="rk-song" id="rk-song">♪ <b>${esc(w.titel)}</b> · ${esc(w.artist)}</div>
     <div class="rk-wchips" id="rk-wchips">${Z.ricky_match ? `<span class="rk-chip">Level <b>${Z.ricky_match.level}</b></span><span class="rk-chip">Ricky Ø <b>${Z.ricky_match.avg}</b></span>` : ''}<span class="rk-chip">501 · <b>1 Leg</b></span></div>
-    <div style="position:absolute;right:56px;top:70px;display:flex;gap:10px;z-index:5"><button type="button" class="knopf klein" id="wo-menue">Menü</button><button type="button" class="knopf klein" id="skip">Überspringen (Leertaste)</button></div>
-    ${RK_DRIFT}</div></div>`;
-  skalieren();
-  document.getElementById('skip').onclick = () => aktion('walkon_skip');
-  document.getElementById('wo-menue').onclick = verlassenDialog;
-  // Ablauf nach der Laenge der MC-Ansage (startet ca. 1,2 s nach dem Song)
+    ${rkWarten}${rkWoKnoepfe}${RK_DRIFT}</div></div>`;
+}
+function rkRickyAblauf(w) {
   const D = Math.max(6, w.mc_dauer || 10), t0 = 1200;
   const zeit = (ms, f) => rkWoUhren.push(setTimeout(f, ms));
   const an = (id, cls) => { const el = document.getElementById(id); if (el) el.classList.add(cls || 'an'); };
@@ -293,11 +305,40 @@ function rickyWalkonRendern(w) {
   zeit(t0 + D * 640, () => { aus('rk-mc2'); an('rk-its'); });
   zeit(t0 + D * 820, () => {
     aus('rk-its'); an('rk-rapid'); an('rk-wname');
-    const st = document.querySelector('.rk-wo'); if (st) { st.classList.add('knall'); }
+    const st = document.querySelector('.rk-wo'); if (st) st.classList.add('knall');
     an('rk-wo', 'fig-da');
   });
   zeit(t0 + D * 820 + 1300, () => an('rk-wo', 'deko-da'));
   zeit(t0 + D * 820 + 2000, () => { an('rk-song'); an('rk-wchips'); });
+}
+// Spieler-Walk-on im Weihnachtsmodus: wie ein Geschenk, das aufgeht (rot/gold statt Ricky-Nachthimmel)
+function rkSpielerWalkonHtml(w) {
+  const gr = Math.max(110, Math.min(220, Math.floor(1300 / (Math.max(1, w.name.length) * 0.58))));
+  const sterne = Array.from({ length: 46 }, (_, k) => { const x = (k * 347) % 1600, y = (k * 211) % 880, r = 1 + (k % 3); return `<circle cx="${x}" cy="${y}" r="${r}" fill="#F4C95D" opacity="${0.25 + (k % 4) * 0.15}"/>`; }).join('');
+  const schleife = `<svg class="rk-schleife" viewBox="0 0 240 130" width="240" height="130" aria-hidden="true"><path d="M120 70 C60 -10 0 20 30 70 C50 100 100 85 120 70 Z" fill="#F4C95D"/><path d="M120 70 C180 -10 240 20 210 70 C190 100 140 85 120 70 Z" fill="#E0B248"/><path d="M112 70 L80 128 L100 122 L110 130 L120 76 Z" fill="#C99A2E"/><path d="M128 70 L160 128 L140 122 L130 130 L120 76 Z" fill="#C99A2E"/><circle cx="120" cy="70" r="16" fill="#FFE39A"/></svg>`;
+  return `<div class="rk rk-rahmen wo-xmas" id="rk-wo" data-nr="${w.nr}"><div class="buehne2 rk-st rk-swo">
+    <svg class="rk-sterne" width="1600" height="900" aria-hidden="true">${sterne}</svg>
+    <div class="rk-band rk-band-v"></div><div class="rk-band rk-band-h"></div>
+    ${rkSchnee(90)}
+    <div class="rk-swo-mitte">
+      <div class="rk-swo-lab" id="rk-s-lab">Der Herausforderer</div>
+      ${schleife}
+      ${w.spitzname ? `<div class="rk-swo-spitz" id="rk-s-spitz">„${esc(w.spitzname)}“</div>` : ''}
+      <div class="rk-swo-name" id="rk-s-name" style="font-size:${gr}px">${esc(w.name)}</div>
+      <div class="rk-swo-song" id="rk-s-song">♪ <b>${esc(w.titel)}</b> · ${esc(w.artist)}</div>
+      <div class="rk-wchips rk-swo-chips" id="rk-s-chips">${Z.ricky_match ? `<span class="rk-chip">Level <b>${Z.ricky_match.level}</b></span><span class="rk-chip">gegen <b>Rapid Ricky</b></span>` : ''}</div>
+    </div>
+    <div class="rk-mc rk-swo-mc" id="rk-s-mc"><small>MC</small>„${esc(w.ansage || 'Ladies and gentlemen … ' + w.name + '!')}“</div>
+    ${rkWarten}${rkWoKnoepfe}${RK_DRIFT}</div></div>`;
+}
+function rkSpielerAblauf(w) {
+  const D = Math.max(5, w.mc_dauer || 8), t0 = 1200;
+  const zeit = (ms, f) => rkWoUhren.push(setTimeout(f, ms));
+  const st = () => document.querySelector('.rk-swo');
+  zeit(100, () => st() && st().classList.add('baender'));
+  zeit(t0, () => st() && st().classList.add('mc'));
+  zeit(t0 + D * 860, () => st() && st().classList.add('auf'));
+  zeit(t0 + D * 860 + 1400, () => st() && st().classList.add('fertig'));
 }
 
 // ------------------------------------------------------------ Menue

@@ -1175,7 +1175,7 @@ function teamWer(g, i) {
 // ------------------------------------------------------------ Walk-on
 function walkonRendern(remote) {
   const w = Z.walkon;
-  if (!remote && w.thema === 'xmas') return rickyWalkonRendern(w);
+  if (!remote && (w.thema === 'xmas' || w.thema === 'xmas_spieler')) return rickyWalkonRendern(w);
   if (remote) {
     $app.innerHTML = `<div class="remote" style="justify-content:center;align-items:center;text-align:center"><div class="lab" style="color:var(--accent)">Walk-on</div>
       ${w.spitzname ? `<div class="num" style="color:var(--amber);font-size:24px;letter-spacing:4px;text-transform:uppercase">${esc(w.spitzname)}</div>` : ''}

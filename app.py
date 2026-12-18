@@ -400,6 +400,10 @@ class App:
             if not ok:
                 print("Walk-on konnte nicht abgespielt werden:", name, "-", w.get("titel", ""))
                 continue
+            if zeigen and self.walkon and self.walkon.get("name") == name:
+                with self.lock:     # erst jetzt laeuft die Musik wirklich: Animation darf starten
+                    self.walkon = dict(self.walkon, laeuft=True)
+                    self._geaendert()
             phase(name, "intro")
             time.sleep(1.2)
             if not self.walkon_abbruch:
@@ -1311,6 +1315,7 @@ class App:
             return
         level = L["level"]
         mensch = dict(name=L["name"], inn="straight", out="double")
+        pr = None
         try:
             pr = next((p for p in profile_db.uebersicht() if p["name"] == L["name"]), None)
             if pr:
@@ -1320,12 +1325,16 @@ class App:
         r = dict(beat_ricky.RICKY, inn="straight", out="double", bot_avg=float(beat_ricky.avg(level)),
                  mc_intro=beat_ricky.MC_INTRO)
         walkon = None
-        if not L.get("walkon"):                   # Walk-on nur am Anfang eines Versuchs
+        if not L.get("walkon"):                   # Walk-ons nur am Anfang eines Versuchs: erst der Spieler, dann Ricky
             walkon = self._ricky_walkon()
             L["walkon"] = True
+            eigen = (pr or {}).get("walkon")
+            if isinstance(eigen, dict) and eigen.get("id"):
+                mensch["walkon"] = dict(eigen, thema="xmas_spieler")
         if walkon:
             r["walkon"] = walkon
-        cfg = dict(start=501, fmt="first", einheit="legs", anzahl=1, lps=3, walkons_an=bool(walkon),
+        cfg = dict(start=501, fmt="first", einheit="legs", anzahl=1, lps=3,
+                   walkons_an=bool(walkon or mensch.get("walkon")),
                    spieler=[mensch, r])
         self.wm_match = self.liga_match = self.karriere_match = self.pairs_match = None
         self.ricky_match = dict(name=L["name"], level=level, avg=beat_ricky.avg(level), im_set=L["im_set"],

@@ -1140,3 +1140,33 @@ html[data-turnier="xmas"] .sb{isolation:isolate}
 #rk-wo.deko-da .rk-wo-fig .rk-svg{animation:rkWipp .5s 1s ease-in-out 10}
 @keyframes rkWipp{50%{transform:translateY(-14px)}}
 @media (prefers-reduced-motion: reduce){.rk-flocke{display:none}}
+/* Walk-on erst nach Musikstart */
+.rk-warten{position:absolute;left:0;right:0;bottom:200px;text-align:center;font-size:22px;letter-spacing:3px;color:var(--rk-muted);z-index:4;animation:rkPuls 1.4s ease-in-out infinite}
+#rk-wo.musik .rk-warten{display:none}
+/* Spieler-Walk-on Weihnachten: Geschenk */
+.rk-swo{background:radial-gradient(ellipse 70% 70% at 50% 45%,#6A0F1F 0%,#3A0812 50%,#14050A 100%)}
+.rk-sterne{position:absolute;inset:0}
+.rk-band{position:absolute;background:linear-gradient(90deg,#B8892A,#F4C95D 30%,#FFE9A8 50%,#F4C95D 70%,#B8892A);box-shadow:0 0 40px rgba(244,201,93,.35)}
+.rk-band-v{left:740px;top:0;width:120px;height:900px;transform:scaleY(0);transform-origin:50% 0;transition:transform .9s cubic-bezier(.3,1,.4,1)}
+.rk-band-h{left:0;top:390px;width:1600px;height:120px;transform:scaleX(0);transform-origin:0 50%;transition:transform .9s .25s cubic-bezier(.3,1,.4,1);background:linear-gradient(180deg,#B8892A,#F4C95D 30%,#FFE9A8 50%,#F4C95D 70%,#B8892A)}
+.rk-swo.baender .rk-band{transform:none}
+.rk-swo.auf .rk-band-v{transform:translateX(-1100px) rotate(-8deg);opacity:0;transition:transform .8s cubic-bezier(.6,0,.8,.4),opacity .3s .6s}
+.rk-swo.auf .rk-band-h{transform:translateY(700px) rotate(4deg);opacity:0;transition:transform .8s cubic-bezier(.6,0,.8,.4),opacity .3s .6s}
+.rk-swo-mitte{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:4}
+.rk-schleife{position:absolute;left:680px;top:380px;transform:scale(0) rotate(-30deg);transition:transform .5s .6s cubic-bezier(.2,1.5,.4,1)}
+.rk-swo.baender .rk-schleife{transform:none}
+.rk-swo.auf .rk-schleife{transform:translateY(-700px) rotate(40deg);transition:transform .6s ease-in}
+.rk-swo-lab{font-size:20px;letter-spacing:8px;text-transform:uppercase;color:var(--rk-gold);opacity:0;transform:translateY(20px);transition:all .5s .2s}
+.rk-swo-spitz{font-family:var(--num);font-weight:700;font-size:44px;letter-spacing:8px;text-transform:uppercase;color:var(--rk-gold);opacity:0;transition:opacity .4s .35s}
+.rk-swo-name{font-family:var(--num);font-weight:800;line-height:.85;letter-spacing:4px;text-transform:uppercase;white-space:nowrap;color:#fff;text-shadow:0 0 0 #F4C95D,0 8px 0 #A3162A,0 20px 50px rgba(0,0,0,.6);opacity:0;transform:scale(.3) rotate(-6deg)}
+.rk-swo.auf .rk-swo-lab,.rk-swo.auf .rk-swo-spitz{opacity:1;transform:none}
+.rk-swo.auf .rk-swo-name{animation:rkGeschenk .8s .15s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes rkGeschenk{0%{opacity:0;transform:scale(.3) rotate(-6deg)}60%{opacity:1;transform:scale(1.12) rotate(2deg)}100%{opacity:1;transform:none}}
+.rk-swo.auf{animation:rkWackel .3s .5s}
+.rk-swo-song{display:flex;gap:10px;align-items:center;padding:12px 24px;border-radius:999px;border:2px solid var(--rk-gold);color:var(--rk-gold);font-size:24px;background:rgba(20,5,10,.7);opacity:0;transform:translateY(30px);transition:all .5s}
+.rk-swo-song b{color:#fff}
+.rk-swo-chips{position:static;opacity:0;transform:translateY(30px);transition:all .5s .15s}
+.rk-swo.fertig .rk-swo-song,.rk-swo.fertig .rk-swo-chips{opacity:1;transform:none}
+.rk-swo-mc{bottom:110px;left:200px;right:200px;padding:18px 30px;border-radius:14px;background:rgba(20,5,10,.82);border:1px solid rgba(244,201,93,.35)}
+.rk-swo.mc .rk-swo-mc{opacity:1;transform:none}
+.rk-swo.auf .rk-swo-mc{opacity:0;transition:opacity .3s}
