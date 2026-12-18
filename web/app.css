@@ -1195,3 +1195,46 @@ html[data-turnier="xmas"] .sb{isolation:isolate}
 .rk-hboden{position:absolute;left:0;right:0;bottom:-2px;width:100%;height:26px;z-index:2;pointer-events:none}
 @media (max-width:1100px){.rk-szene{display:none}}
 @media (max-width:700px){.rk-hero{height:auto;min-height:170px;padding:40px 18px 30px 130px;flex-wrap:wrap;gap:12px}.rk-hfig{width:110px;left:10px}.rk-ht{font-size:40px}.rk-zw{display:none}}
+
+/* ===== Neue Menue-Kacheln (Entwurf) ===== */
+.mk-raster{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1250px){.mk-raster{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:760px){.mk-raster{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mk2{--c:#3DFF8A;--b1:#0E1A14;--b2:#07100C;position:relative;overflow:hidden;isolation:isolate;min-height:220px;justify-content:flex-end;gap:8px;padding:80px 20px 20px;border-radius:14px;
+  background:var(--panel);border:1px solid var(--line);transition:transform .3s,box-shadow .3s,border-color .3s}
+/* Farbwelt liegt unsichtbar darunter und blendet erst beim Hover ein */
+.mk2:after{content:"";position:absolute;inset:0;z-index:-1;opacity:0;transition:opacity .35s;
+  background:radial-gradient(ellipse 90% 70% at 100% 100%,color-mix(in srgb,var(--c) 22%,transparent),transparent 70%),linear-gradient(160deg,var(--b1),var(--b2))}
+.mk2:before{content:"";position:absolute;left:20px;width:28px;top:0;height:2px;border-radius:0 0 2px 2px;background:var(--c);opacity:.55;transition:all .35s}
+.mk2:hover:not(:disabled),.mk2:focus-visible{transform:translateY(-3px);border-color:color-mix(in srgb,var(--c) 70%,transparent);box-shadow:0 14px 34px color-mix(in srgb,var(--c) 18%,transparent)}
+.mk2:hover:after,.mk2:focus-visible:after{opacity:1}
+.mk2:hover:before,.mk2:focus-visible:before{width:calc(100% - 40px);opacity:.9}
+.mk-wz{position:absolute;right:-26px;bottom:-26px;width:150px;height:150px;color:#fff;opacity:.035;transition:transform .5s cubic-bezier(.2,1,.3,1),opacity .35s,color .35s}
+.mk-wz svg,.mk-chip svg{width:100%;height:100%;display:block}
+.mk2:hover .mk-wz,.mk2:focus-visible .mk-wz{color:var(--c);opacity:.28;transform:rotate(-8deg) scale(1.08)}
+.mk-chip{position:absolute;left:20px;top:22px;width:42px;height:42px;padding:9px;border-radius:11px;color:var(--c);background:rgba(255,255,255,.04);border:1px solid var(--line);transition:all .35s}
+.mk-chip svg{stroke-width:7}
+.mk2:hover .mk-chip{background:color-mix(in srgb,var(--c) 14%,transparent);border-color:color-mix(in srgb,var(--c) 35%,transparent)}
+.mk2 .mk-t{font-size:26px;position:relative}
+.mk2 .mk-x{position:relative;font-size:13px;color:var(--muted);padding-right:18px;transition:color .35s}
+.mk2:hover .mk-x{color:color-mix(in srgb,var(--c) 30%,#C8D0DA)}
+.mk-pf{position:absolute;right:18px;top:22px;font-size:22px;color:var(--c);opacity:0;transform:translateX(-8px);transition:all .25s}
+.mk2:hover .mk-pf{opacity:1;transform:none}
+.mk-setup{--c:#3DFF8A;--b1:#0F1D16;--b2:#07110C}
+.mk-wm{--c:#D7F94B;--b1:#0A2416;--b2:#03140B}
+.mk-liga{--c:#FF3FD1;--b1:#1F0A33;--b2:#10051C}
+.mk-pairs{--c:#3FD0FF;--b1:#06213D;--b2:#031426}
+.mk-profil{--c:#FFC531;--b1:#211A0A;--b2:#120E05}
+.mk-online{--c:#8C7CFF;--b1:#16123A;--b2:#0B0920}
+.mk-kar{--c:#FFD400;--b1:#0C2272;--b2:#061344}
+.mk-train{--c:#FF7A3D;--b1:#26120A;--b2:#140904}
+.mk-einst{--c:#AEB8C6;--b1:#1A1F27;--b2:#0E1116}
+.mk-einst .mk-wz{animation:mkDreh 30s linear infinite paused}.mk-einst:hover .mk-wz{animation-play-state:running}
+@keyframes mkDreh{to{rotate:360deg}}
+/* Ricky: in Ruhe nur die Schneekappe als Weihnachtshinweis */
+.mk-ricky{--c:#F4C95D;--b1:#4A0B17;--b2:#0C2A1E}
+.mk2.rk-kachel{padding-top:80px!important;background:var(--panel)!important;border-color:var(--line)!important}
+.mk2.rk-kachel:hover{border-color:rgba(244,201,93,.6)!important}
+.mk-ricky .mk-wz{filter:grayscale(1)}.mk-ricky:hover .mk-wz{filter:none;opacity:.4}
+.mk-ricky .mk-chip{top:30px}.mk-ricky .rk-kappe{opacity:.45;transition:opacity .35s}.mk-ricky:hover .rk-kappe{opacity:1}
+@media (max-width:480px){.mk-raster{gap:10px}.mk2{min-height:150px;padding:62px 14px 14px}.mk2 .mk-t{font-size:20px}.mk2 .mk-x{display:none}.mk-chip{left:14px;top:14px;width:36px;height:36px;padding:7px}.mk-wz{width:110px;height:110px;right:-20px;bottom:-20px;opacity:.06}.mk2.rk-kachel{padding-top:62px!important}.mk-ricky .mk-chip{top:22px}}

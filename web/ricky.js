@@ -349,9 +349,9 @@ function rkSpielerAblauf(w) {
 // ------------------------------------------------------------ Menue
 function rickyKachel() {
   const r = Z.ricky || {};
-  const baum = '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34"><path d="M17 2 L27 14 L22 14 L30 25 L4 25 L12 14 L7 14 Z" fill="#2E8F64"/><rect x="14" y="25" width="6" height="6" fill="#8B5A2B"/><circle cx="17" cy="3" r="2.5" fill="#F4C95D"/><circle cx="13" cy="18" r="1.8" fill="#D7263D"/><circle cx="21" cy="21" r="1.8" fill="#F4C95D"/></svg>';
-  return `<button type="button" class="mk rk-kachel" id="m-ricky">${rkKappe()}<span style="display:flex;justify-content:space-between;width:100%">${baum}<span class="pill" style="padding:4px 10px;font-size:12px;border-color:#F4C95D;color:#F4C95D">🎄 Weihnachten</span></span>
-    <span class="num mk-t">Beat Rapid Ricky</span><span class="mk-x">${r.rekord ? `Dein Rekord: Level ${r.rekord}${r.gespeichert > 1 ? ' · weiter ab Level ' + r.gespeichert : ''}` : 'Level für Level gegen Ricky Evans – wie weit kommst du?'}</span></button>`;
+  const baum = '<svg viewBox="0 0 120 120"><path d="M60 8 L94 52 L80 52 L106 92 L14 92 L40 52 L26 52 Z" fill="#2E8F64"/><path d="M60 8 L60 92 L14 92 L40 52 L26 52 Z" fill="#1E6B4A"/><rect x="52" y="92" width="16" height="18" fill="#8B5A2B"/><circle cx="60" cy="8" r="6" fill="#F4C95D"/><circle cx="46" cy="44" r="5" fill="#D7263D"/><circle cx="72" cy="66" r="5" fill="#F4C95D"/><circle cx="40" cy="80" r="5" fill="#4FA3FF"/><circle cx="84" cy="84" r="5" fill="#D7263D"/></svg>';
+  return `<button type="button" class="mk mk2 mk-ricky rk-kachel" id="m-ricky">${rkKappe()}<span class="mk-wz" aria-hidden="true">${baum}</span><span class="mk-chip" aria-hidden="true">${baum}</span>
+    <span class="num mk-t">Beat Rapid Ricky</span><span class="mk-x">${r.rekord ? `Dein Rekord: Level ${r.rekord}${r.gespeichert > 1 ? ' · weiter ab Level ' + r.gespeichert : ''}` : 'Level für Level gegen Ricky Evans.'}</span><span class="mk-pf" aria-hidden="true">→</span></button>`;
 }
 function rkKappe() {
   return '<svg class="rk-kappe" viewBox="0 0 1220 26" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 H1220 V10 C1180 26 1150 12 1110 20 C1060 30 1030 12 980 18 C930 26 900 10 850 18 C800 26 770 12 720 20 C670 28 640 10 590 18 C540 26 510 12 460 20 C410 28 380 10 330 18 C280 26 250 12 200 20 C150 28 120 10 70 18 C40 24 20 16 0 20 Z" fill="#F7F3EE"/></svg>';
