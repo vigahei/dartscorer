@@ -79,7 +79,12 @@ STANDARD_REFRAIN = 45        # Sekunde, an der der Refrain meist laeuft (pro Son
 
 
 # besondere Walk-on-Bildschirme
-WALKON_THEMEN = {"Phil Taylor": "blitz", "Michael van Gerwen": "gruen"}
+WALKON_THEMEN = {"Phil Taylor": "blitz",
+                 # eigene Designs fuer die Top 10 der Welt (web/walkon_top10*.js)
+                 "Luke Littler": "t10_littler", "Gian van Veen": "t10_vanveen", "Gerwyn Price": "t10_price",
+                 "Luke Humphries": "t10_humphries", "Jonny Clayton": "t10_clayton", "Michael van Gerwen": "t10_mvg",
+                 "Ross Smith": "t10_smith", "James Wade": "t10_wade", "Nathan Aspinall": "t10_aspinall",
+                 "Stephen Bunting": "t10_bunting"}
 
 class App:
     def __init__(self, ansage):
@@ -442,6 +447,10 @@ class App:
                 else:
                     musik.springen_weich(refrain)      # Intro vorbei -> Refrain
             phase(name, "refrain")
+            if zeigen and self.walkon and self.walkon.get("name") == name:
+                with self.lock:     # Name gesagt: Walk-on-Design schaltet auf den grossen Effekt
+                    self.walkon = dict(self.walkon, refrain=time.time(), rest=max(8.0, gesamt))
+                    self._geaendert()
             ende = time.time() + max(8.0, gesamt)
             while time.time() < ende and not self.walkon_abbruch:
                 time.sleep(0.2)
