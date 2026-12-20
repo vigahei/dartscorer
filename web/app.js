@@ -1857,6 +1857,10 @@ function menueRendern() {
     modalSetzen(`<div class="card box"><div class="lab">Einstellungen</div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Caller, MC & Effekt-Sounds</span><div class="chips"><button type="button" class="chip${Z.ansagen ? ' an' : ''}" id="e-an">An</button><button type="button" class="chip${Z.ansagen ? '' : ' an'}" id="e-aus">Aus</button></div></div>
       ${musikBox}
+      ${REMOTE ? '' : (() => { const L = Z.licht || {}; return `<div style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>LED-Licht an der Wand <span style="color:var(--muted);font-size:14px">(WLED${L.an ? ' · ' + esc(L.status || '') : ''})</span></span><div class="chips"><button type="button" class="chip${L.an ? ' an' : ''}" id="li-an">An</button><button type="button" class="chip${L.an ? '' : ' an'}" id="li-aus">Aus</button></div></div>
+        ${L.an ? `<div style="display:flex;gap:8px;align-items:center"><input id="li-ip" class="mu-feld" autocomplete="off" placeholder="IP des Controllers, z. B. 192.168.2.189" value="${esc(L.ip || '')}" style="flex:1"><button type="button" class="knopf klein" id="li-ok">Speichern</button><button type="button" class="knopf klein" id="li-test">Testen</button></div>
+        <label style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)">Helligkeit <input type="range" id="li-hell" min="20" max="255" value="${L.hell || 160}" style="flex:1"></label>` : ''}</div>`; })()}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Kamera <span style="color:var(--muted);font-size:14px">(${esc(Z.kamera || '')})</span></span><button type="button" class="knopf klein" id="e-kal">Kameras kalibrieren</button></div>
       <label style="display:flex;align-items:center;gap:10px;font-size:15px"><input type="checkbox" id="e-replay" ${(Z.einstellungen || {}).replay !== false ? 'checked' : ''}> Siegdart-Replay auf dem TV <span style="color:var(--muted);font-size:14px">(Kamerabilder vom Checkout-Dart nach jedem Leg)</span></label>
       <div style="display:flex;flex-direction:column;gap:8px"><span>Farbthema für normale Spiele</span><div class="chips">${Object.entries(THEMEN).map(([k, n]) => `<button type="button" class="chip${(Z.einstellungen || {}).thema === k ? ' an' : ''}" data-thema="${k}">${n}</button>`).join('')}</div>
@@ -1877,6 +1881,17 @@ function menueRendern() {
     $modal.querySelectorAll('[data-thema]').forEach((el) => el.onclick = () => { Z.einstellungen = Object.assign({}, Z.einstellungen, { thema: el.dataset.thema }); themaAnwenden(); aktion('einstellung', { schluessel: 'thema', wert: el.dataset.thema }); $modal.querySelectorAll('[data-thema]').forEach((x) => x.classList.toggle('an', x === el)); });
     document.getElementById('e-auto').onchange = (ev) => aktion('einstellung', { schluessel: 'auto_thema', wert: ev.target.checked });
     document.getElementById('e-replay').onchange = (ev) => aktion('einstellung', { schluessel: 'replay', wert: ev.target.checked });
+    const liAn = document.getElementById('li-an');
+    if (liAn) {
+      liAn.onclick = async () => { await aktion('licht', { an: true, ip: (Z.licht || {}).ip || '192.168.2.189' }); setTimeout(einst, 250); };
+      document.getElementById('li-aus').onclick = async () => { await aktion('licht', { an: false }); setTimeout(einst, 250); };
+      const ok = document.getElementById('li-ok');
+      if (ok) {
+        ok.onclick = async () => { await aktion('licht', { ip: document.getElementById('li-ip').value.trim() }); setTimeout(einst, 250); };
+        document.getElementById('li-test').onclick = async () => { await aktion('licht', { ip: document.getElementById('li-ip').value.trim() }); aktion('licht_test'); setTimeout(einst, 3000); };
+        document.getElementById('li-hell').onchange = (ev) => aktion('licht', { hell: +ev.target.value });
+      }
+    }
     $modal.querySelectorAll('[data-mq]').forEach((el) => el.onclick = async () => {
       await aktion('einstellung', { schluessel: 'musik_quelle', wert: el.dataset.mq });
       songs = null; songsLaden(); setTimeout(einst, 300);

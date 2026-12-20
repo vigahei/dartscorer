@@ -31,6 +31,7 @@ import wm
 import pairs
 import liga
 import beat_ricky
+import licht
 import modi
 import treffer
 import schatten
@@ -143,6 +144,7 @@ class App:
         self.ricky_song_fehlt = False
         self._ricky_profile = []
         self.ricky_online = beat_ricky.Bestenliste(self.ricky, self._geaendert)
+        self.licht = licht.Licht(self)          # LED-Wand ueber WLED
         self.ricky_online.starten()
 
     def _geaendert(self):
@@ -162,7 +164,7 @@ class App:
                      ende_korrigierbar=bool(self.bildschirm == "ende" and self.match and getattr(self, "_vor_ende", None)),
                      online=self.online.zustand() if self.online else None,
                      ausbullen=self._ausbullen_zustand(), pause=self.pause, gespeichert=self._spielstand_info(),
-                     einstellungen=self.einstellungen, rekorde=self.rekorde,
+                     einstellungen=self.einstellungen, rekorde=self.rekorde, licht=self.licht.uebersicht(),
                      kameras=self._kamera_info(),
                      handys=sum(1 for t in self.remotes.values() if time.time() - t < 6),
                      ansagen=self.ansage.an, status=dict(
@@ -1706,6 +1708,19 @@ class App:
                 json_speichern(EINSTELLUNGEN, self.einstellungen)
                 if a["schluessel"] == "musik_quelle":
                     musik.quelle_setzen(a.get("wert"))
+            elif typ == "licht":
+                c = dict(self.einstellungen.get("licht") or {})
+                for k in ("an", "ip", "hell"):
+                    if k in a:
+                        c[k] = a[k]
+                self.einstellungen["licht"] = c
+                json_speichern(EINSTELLUNGEN, self.einstellungen)
+                self.licht._effekte = {}          # neu verbinden (IP evtl. geaendert)
+                self.licht._letzt["grund"] = None
+                if not c.get("an"):
+                    self.licht.status = "aus"
+            elif typ == "licht_test":
+                threading.Thread(target=self.licht.testen, daemon=True).start()
             elif typ == "spotify_client_id":
                 import musik_spotify
                 musik_spotify.client_id_setzen(a.get("wert", ""))
