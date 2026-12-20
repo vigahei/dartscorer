@@ -1715,8 +1715,7 @@ class App:
                         c[k] = a[k]
                 self.einstellungen["licht"] = c
                 json_speichern(EINSTELLUNGEN, self.einstellungen)
-                self.licht._effekte = {}          # neu verbinden (IP evtl. geaendert)
-                self.licht._letzt["grund"] = None
+                self.licht._eingeschaltet = 0     # neu verbinden (IP evtl. geaendert)
                 if not c.get("an"):
                     self.licht.status = "aus"
             elif typ == "licht_test":
