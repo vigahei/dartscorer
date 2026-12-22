@@ -1431,16 +1431,38 @@ class App:
             self.online.zug(dict(typ="bull", x=x, y=y))
         self.ausbullen_wurf(x, y)
 
+    @staticmethod
+    def _ausrichten(alte, neue):
+        """Ordnet korrigierte Darts den alten zu (nach Feldern, nicht nur nach Position): Wird ein Phantom-Dart
+        aus der Mitte geloescht, ruecken die anderen nach vorn, sind aber nicht falsch erkannt worden.
+        Gibt [(index_alt, neuer_dart oder None)] fuer jeden alten Dart zurueck."""
+        import difflib
+        la = [(d or {}).get("label") for d in alte]
+        ln = [(d or {}).get("label") for d in neue]
+        ops = difflib.SequenceMatcher(None, la, ln, autojunk=False).get_opcodes()
+        gleich = sum(a2 - a1 for op, a1, a2, _, _ in ops if op == "equal")
+        if len(la) == len(ln) and gleich <= sum(x == y for x, y in zip(la, ln)):
+            return list(zip(range(len(alte)), neue))      # nur Felder korrigiert, nichts geloescht
+        paare = []
+        for op, a1, a2, b1, b2 in ops:
+            for k in range(a2 - a1):
+                if op == "equal" or (op == "replace" and k < b2 - b1):
+                    paare.append((a1 + k, neue[b1 + k]))
+                else:
+                    paare.append((a1 + k, None))
+        return paare
+
     def _fehlerbilder(self, alte, neue):
         """Korrigierte Darts: das Kamerabild dazu in protokoll_kameras/korrigiert ablegen, mit falschem und
         richtigem Wert im Namen. So laesst sich spaeter genau sehen, was die Kameras falsch erkannt haben."""
         try:
             neue = list(neue or [])
-            for j, d in enumerate(alte or []):
+            alte = list(alte or [])
+            for j, n in self._ausrichten(alte, neue):
+                d = alte[j]
                 quelle = (d or {}).get("bild")
                 if not quelle or not os.path.isfile(quelle):
                     continue
-                n = neue[j] if j < len(neue) else None
                 richtig = n["label"] if n else "geloescht"
                 if n and n["label"] == d["label"]:
                     continue
@@ -1617,10 +1639,10 @@ class App:
                 k_ = int(a.get("index", -1))
                 hist = getattr(self.match, "_historie", None) or []
                 alte_d = hist[k_]["darts"] if 0 <= k_ < len(hist) and isinstance(hist[k_], dict) else []
-                for i_, d_ in enumerate(neue):      # Kamerabilder behalten (fuers Replay), Feld ist jetzt von Hand
-                    if i_ < len(alte_d) and alte_d[i_].get("bild"):
-                        d_["bild"] = alte_d[i_]["bild"]
-                        if d_["label"] != alte_d[i_]["label"]:
+                for j_, d_ in self._ausrichten(alte_d, neue):   # Kamerabilder behalten (fuers Replay)
+                    if d_ is not None and alte_d[j_].get("bild"):
+                        d_["bild"] = alte_d[j_]["bild"]
+                        if d_["label"] != alte_d[j_]["label"]:
                             d_["korrigiert"] = True
                 leg_vorher = (getattr(self.match, "set_nr", 1), getattr(self.match, "leg_nr", 0))
                 ok_ = self.match.aufnahme_korrigieren(k_, neue)
@@ -2459,6 +2481,18 @@ def main():
     ip = lokale_ip()
     app.remote_url = f"http://{ip}:{PORT}/remote"
     threading.Thread(target=sicherung.automatisch, args=("start",), daemon=True).start()
+
+    def _spotify_auffuellen():
+        # Fehlen Walk-on- oder Intro-Lieder in der Spotify-Playlist, werden sie beim Start automatisch ergaenzt
+        time.sleep(8)
+        try:
+            if musik.quelle() == "spotify":
+                import musik_spotify
+                if musik_spotify.status().get("verbunden"):
+                    musik_spotify.playlist_auffuellen(walkon_wunschliste())
+        except Exception as e:
+            print("Spotify-Playlist nicht ergaenzt:", e)
+    threading.Thread(target=_spotify_auffuellen, daemon=True).start()
     print("\nDart-Scorer laeuft!")
     print(f"  Fernseher/Laptop:  http://localhost:{PORT}")
     print(f"  Handy-Fernbedienung (gleiches WLAN):  {app.remote_url}\n")
