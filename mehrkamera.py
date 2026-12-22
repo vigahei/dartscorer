@@ -1130,7 +1130,7 @@ class MehrkameraSystem:
                              daemon=True).start()
             if getattr(self, "ki_sammeln", False):
                 threading.Thread(target=self._ki_daten, args=(datei, roh_vorher, dict(bilder), punkt.copy(), n,
-                                                              {i: k["px"].copy() for i, k in kandidaten.items()},
+                                                              {i: (k["px"].copy(), k["achse"].copy()) for i, k in kandidaten.items()},
                                                               [list(map(float, d["punkt"])) for d in self.darts + neue]),
                                  daemon=True).start()
             neue.append(dict(punkt=tuple(punkt), n=n, datei=datei, zeit=time.time(), kams={
@@ -1471,7 +1471,8 @@ class MehrkameraSystem:
                 meta["kams"][str(i)] = dict(
                     ausschnitt=[x0, y0, x1, y1],
                     spitze_px=[float(spitze[0] - x0), float(spitze[1] - y0)],
-                    erkannt_px=([float(kand_px[i][0] - x0), float(kand_px[i][1] - y0)] if i in kand_px else None),
+                    erkannt_px=([float(kand_px[i][0][0] - x0), float(kand_px[i][0][1] - y0)] if i in kand_px else None),
+                    erkannt_achse=([float(kand_px[i][1][0]), float(kand_px[i][1][1])] if i in kand_px else None),
                     darts_px=[[float(p[0] - x0), float(p[1] - y0)] for p in andere],
                     kalibrierung=self.kalib["kameras"].get(str(i), {}),
                     verdreht=getattr(self, "verdreht", {}).get(i))     # dann stimmt spitze_px dieser Kamera nicht
