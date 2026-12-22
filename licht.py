@@ -28,6 +28,11 @@ GOLD = (255, 190, 40)
 WARM = (255, 190, 120)
 TANNE = (46, 143, 100)
 
+SPIEL_FARBE = (255, 170, 50)       # abgesegnet: warmes Goldgelb in allen Spielen
+THEMA_FARBE = {"klassik": GRUEN, "gold": (255, 181, 71), "lila": (185, 140, 255), "eis": (90, 200, 255)}
+TURNIER_FARBE = {"pl": (255, 63, 209), "wm": (215, 249, 75), "mp": (232, 52, 63), "et": (255, 210, 31),
+                 "wgp": (255, 212, 0), "gs": (60, 255, 110), "uko": (255, 255, 255), "pc": (255, 255, 255),
+                 "pcf": (229, 38, 46), "qs": (211, 18, 46), "pw": (63, 208, 255)}
 DESIGN_FARBE = {None: GRUEN, "wm": (215, 249, 75), "pw": (63, 208, 255), "pl": (255, 63, 209),
                 "gs": GOLD, "wc": (63, 208, 255)}
 
@@ -377,15 +382,33 @@ class Licht:
 
     # ---------------------------------------------------------------- Zustand -> Bild
     def _spielfarbe(self):
-        return DESIGN_FARBE.get(self.app._design(), GRUEN)
+        return SPIEL_FARBE
+
+    def _menuefarbe(self):
+        """Wie das Farbthema der App: Karriere-Menue in der Turnierfarbe, sonst das eingestellte Thema
+        (mit "automatisch": WM/Pairs Gold, Liga Lila)."""
+        a = self.app
+        b = a.bildschirm
+        if b == "karriere":
+            d = a._design()
+            if d in TURNIER_FARBE:
+                return TURNIER_FARBE[d]
+        e = a.einstellungen or {}
+        thema = e.get("thema") or "klassik"
+        if e.get("auto_thema") is not False:
+            if getattr(a, "wm_match", None) or getattr(a, "pairs_match", None) or b in ("wm", "wm_setup", "pairs", "pairs_setup"):
+                thema = "gold"
+            elif getattr(a, "liga_match", None) or b in ("liga", "liga_setup"):
+                thema = "lila"
+        return THEMA_FARBE.get(thema, GRUEN)
 
     def _grund(self, t):
         a = self.app
         if a._design() == "xmas":
             return mal_liste(fx_chase(t, [ROT, TANNE], {"v": 12, "len": 10}), .45)
         if a.match is not None and a.bildschirm in ("spiel", "ende"):
-            return [mal(self._spielfarbe(), .28)] * N
-        return [mal(WARM, .32)] * N
+            return [mal(SPIEL_FARBE, .28)] * N
+        return [mal(self._menuefarbe(), .32)] * N
 
     def _phasen_bild(self, phasen, t, ende_offen=False):
         """Bild aus einer Phasenliste; gibt None zurueck, wenn das Programm vorbei ist."""
