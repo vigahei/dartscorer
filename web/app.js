@@ -1863,6 +1863,7 @@ function menueRendern() {
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)">Helligkeit <input type="range" id="li-hell" min="20" max="255" value="${L.hell || 160}" style="flex:1"></label>` : ''}</div>`; })()}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Kamera <span style="color:var(--muted);font-size:14px">(${esc(Z.kamera || '')})</span></span><button type="button" class="knopf klein" id="e-kal">Kameras kalibrieren</button></div>
       <label style="display:flex;align-items:center;gap:10px;font-size:15px"><input type="checkbox" id="e-replay" ${(Z.einstellungen || {}).replay !== false ? 'checked' : ''}> Siegdart-Replay auf dem TV <span style="color:var(--muted);font-size:14px">(Kamerabilder vom Checkout-Dart nach jedem Leg)</span></label>
+      ${REMOTE ? '' : `<label style="display:flex;align-items:center;gap:10px;font-size:15px"><input type="checkbox" id="e-ki" ${(Z.einstellungen || {}).ki_daten ? 'checked' : ''}> KI-Trainingsdaten sammeln <span style="color:var(--muted);font-size:14px">(${Z.ki ? Z.ki.anzahl + ' Darts · ' + (Z.ki.mb >= 1000 ? (Z.ki.mb / 1000).toFixed(1) + ' GB' : Z.ki.mb + ' MB') : 'bleibt auf diesem Rechner'})</span></label>`}
       <div style="display:flex;flex-direction:column;gap:8px"><span>Farbthema für normale Spiele</span><div class="chips">${Object.entries(THEMEN).map(([k, n]) => `<button type="button" class="chip${(Z.einstellungen || {}).thema === k ? ' an' : ''}" data-thema="${k}">${n}</button>`).join('')}</div>
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)"><input type="checkbox" id="e-auto" ${(Z.einstellungen || {}).auto_thema !== false ? 'checked' : ''}> WM in Gold und Liga in Lila (automatisch je Wettbewerb)</label></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Walk-ons <span style="color:var(--muted);font-size:14px">(eigene Spieler und Profis anhören und einstellen)</span></span><button type="button" class="knopf klein" id="e-profi">Öffnen</button></div>
@@ -1881,6 +1882,8 @@ function menueRendern() {
     $modal.querySelectorAll('[data-thema]').forEach((el) => el.onclick = () => { Z.einstellungen = Object.assign({}, Z.einstellungen, { thema: el.dataset.thema }); themaAnwenden(); aktion('einstellung', { schluessel: 'thema', wert: el.dataset.thema }); $modal.querySelectorAll('[data-thema]').forEach((x) => x.classList.toggle('an', x === el)); });
     document.getElementById('e-auto').onchange = (ev) => aktion('einstellung', { schluessel: 'auto_thema', wert: ev.target.checked });
     document.getElementById('e-replay').onchange = (ev) => aktion('einstellung', { schluessel: 'replay', wert: ev.target.checked });
+    const eKi = document.getElementById('e-ki');
+    if (eKi) eKi.onchange = (ev) => aktion('einstellung', { schluessel: 'ki_daten', wert: ev.target.checked });
     const liAn = document.getElementById('li-an');
     if (liAn) {
       liAn.onclick = async () => { await aktion('licht', { an: true, ip: (Z.licht || {}).ip || '192.168.2.189' }); setTimeout(einst, 250); };

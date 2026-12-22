@@ -34,6 +34,8 @@ def kamera_oeffnen(i, versuch=0):
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 KALIB_DATEI = os.path.join(HIER, "kalibrierung.json")
+KI_ORDNER = os.path.join(HIER, "ki_daten")        # Trainingsdaten fuer eine spaetere KI (bleibt auf dem Rechner)
+KI_MIN_FREI_GB = 5                                 # so viel Platz bleibt immer frei
 GRUEN = [s for k, s in enumerate(ORDER) if k % 2 == 1]
 BREITE, HOEHE, FPS = 1280, 720, 15
 
@@ -249,6 +251,22 @@ def kalibrieren(bild, vorne):
         return None, f"Kalibrierung ungenau ({n} Punkte, {err:.1f} mm) – Board leer?"
     m.punkte, m.fehler = n, err
     return m, f"Kalibriert ({err:.1f} mm, {n} Punkte)"
+
+
+def korrektur_merken(protokoll_bild, falsch, richtig):
+    """Traegt eine Korrektur in die KI-Daten des Darts ein (richtig = neues Feld oder "geloescht")."""
+    try:
+        meta = os.path.join(KI_ORDNER, os.path.basename(os.path.dirname(protokoll_bild)),
+                            os.path.basename(protokoll_bild)[:-4], "meta.json")
+        if not os.path.isfile(meta):
+            return
+        with open(meta) as f:
+            m = json.load(f)
+        m["korrektur"] = dict(falsch=falsch, richtig=richtig, zeit=time.time())
+        with open(meta, "w") as f:
+            json.dump(m, f)
+    except Exception as e:
+        print("KI-Korrektur nicht gespeichert:", e)
 
 
 def overlay(bild, m, spitzen=()):
@@ -790,6 +808,8 @@ class MehrkameraSystem:
             self.erk[index] = KameraErkenner(m, bild)
             self.status[index] = info
             getattr(self, "verschoben", set()).discard(index)
+            getattr(self, "verdreht", {}).pop(index, None)
+            getattr(self, "_dreh", {}).pop(index, None)
             self.darts = []
             self.letzte_spitzen = {}
         return True, info
@@ -845,6 +865,10 @@ class MehrkameraSystem:
             return "Keine Kamera gefunden"
         if not aktiv:
             return "Kameras nicht kalibriert – Einstellungen > Kameras"
+        verdreht = getattr(self, "verdreht", {})
+        if verdreht:
+            return " · ".join(f"Kamera {i} scheint um {abs(k)} Feld{'er' if abs(k) > 1 else ''} verdreht – bitte neu "
+                              f"kalibrieren (Zahl vorne prüfen)" for i, k in sorted(verdreht.items()))
         bewegt = sorted(getattr(self, "verschoben", ()))
         if bewegt:
             return f"Kamera {', '.join(str(i) for i in bewegt)} wurde bewegt – bitte neu kalibrieren"
@@ -1014,6 +1038,10 @@ class MehrkameraSystem:
                 gross += 1
             if ks:
                 kands[i] = ks
+        try:
+            fundpunkte = {i: [self.erk[i].fund(k)[0] for k in ks] for i, ks in kands.items()}
+        except Exception:
+            fundpunkte = {}
         if gross >= max(1, len(bilder) // 2 + 1) and not kands:
             if not self.unklar:
                 self.unklar = True
@@ -1100,11 +1128,20 @@ class MehrkameraSystem:
                              daemon=True).start()
             threading.Thread(target=self._rohbilder, args=(datei, roh_vorher, dict(bilder), punkt.copy(), n),
                              daemon=True).start()
+            if getattr(self, "ki_sammeln", False):
+                threading.Thread(target=self._ki_daten, args=(datei, roh_vorher, dict(bilder), punkt.copy(), n,
+                                                              {i: k["px"].copy() for i, k in kandidaten.items()},
+                                                              [list(map(float, d["punkt"])) for d in self.darts + neue]),
+                                 daemon=True).start()
             neue.append(dict(punkt=tuple(punkt), n=n, datei=datei, zeit=time.time(), kams={
                 i: dict(nach=bilder[i].copy(), vor=roh_vorher[i][0].copy(), maske=cv2.dilate(k["maske"], np.ones((5, 5), np.uint8)))
                 for i, k in kandidaten.items()}, kandidaten=kandidaten))
         if len(neue) > 1:
             neue = self._nach_einschlag_ordnen(neue)
+        try:
+            self._drehung_pruefen(fundpunkte, neue, list(bilder))
+        except Exception as ex:
+            print("Drehungspruefung:", ex)
         mehr = self._mehr_darts_als_gefunden(ergebnisse, len(neue))
         for d in neue:
             if mehr:
@@ -1339,6 +1376,111 @@ class MehrkameraSystem:
             finally:
                 self._nachkal_laeuft = False
         threading.Thread(target=arbeit, daemon=True).start()
+
+    # --- Wachhund: ist eine Kamera verdreht kalibriert?
+    def _drehung_pruefen(self, fundpunkte, neue, kameras):
+        """Vergleicht bei jedem sicher erkannten Dart (mind. 2 Kameras) den Fund jeder Kamera mit dem Ergebnis.
+        Liegt der Fund einer Kamera immer wieder ein ganzes Feld oder mehr daneben (gleicher Abstand zum Bull,
+        aber anderer Winkel), ist ihre Kalibrierung verdreht – meist stimmt die Zahl "vorne" nicht mehr."""
+        if len(kameras) < 3:
+            return
+        dreh = self.__dict__.setdefault("_dreh", {})
+        verdreht = self.__dict__.setdefault("verdreht", {})
+
+        def winkel(p):
+            return float(np.degrees(np.arctan2(p[0], -p[1])))
+        for d in neue:
+            if d.get("n", 0) < 2:
+                continue
+            P = np.array(d["punkt"], float)
+            rP = float(np.hypot(*P))
+            if not 25 < rP < 175:
+                continue
+            for i in kameras:
+                best = None
+                for q in fundpunkte.get(i, []):
+                    rq = float(np.hypot(*q))
+                    if rq < 15 or abs(rq - rP) > 30:
+                        continue
+                    dw = (winkel(q) - winkel(P) + 180) % 360 - 180
+                    if best is None or abs(dw) < abs(best):
+                        best = dw
+                if best is None or abs(best) > 60:
+                    continue
+                dq = dreh.setdefault(i, deque(maxlen=40))
+                dq.append(best)
+                if len(dq) < 15:
+                    continue
+                w = np.array(dq)
+                daneben = float(np.mean(np.abs(w) > 10))
+                med = float(np.median(w))
+                if daneben > 0.7 and abs(med) > 12:
+                    k = int(round(med / 18)) or (1 if med > 0 else -1)
+                    if verdreht.get(i) != k:
+                        print(f"ACHTUNG: Kamera {i} liegt meist {med:+.0f} Grad daneben – Kalibrierung verdreht? "
+                              f"Bitte im Kameramenue neu kalibrieren und die Zahl vorne pruefen.")
+                    verdreht[i] = k
+                elif daneben < 0.4 and i in verdreht:
+                    del verdreht[i]
+
+    # --- Trainingsdaten fuer eine spaetere KI
+    def ki_uebersicht(self):
+        if not hasattr(self, "_ki_anzahl"):
+            n, groesse = 0, 0
+            try:
+                for tag in os.scandir(KI_ORDNER):
+                    if tag.is_dir():
+                        for d in os.scandir(tag.path):
+                            if d.is_dir():
+                                n += 1
+                                for f in os.scandir(d.path):
+                                    groesse += f.stat().st_size
+            except FileNotFoundError:
+                pass
+            self._ki_anzahl, self._ki_bytes = n, groesse
+        return dict(anzahl=self._ki_anzahl, mb=round(self._ki_bytes / 1e6))
+
+    def _ki_daten(self, datei, vorher, bilder, punkt, n, kand_px, alle_darts):
+        """Pro erkanntem Dart: unveraenderte Kamerabilder (vorher/nachher, auf das Board zugeschnitten, volle
+        Aufloesung) plus wo die Spitze laut Ergebnis in jedem Bild liegt. Wird der Dart spaeter korrigiert,
+        landet die Korrektur in meta.json (siehe korrektur_merken)."""
+        try:
+            if shutil.disk_usage(HIER).free < KI_MIN_FREI_GB * 1e9:
+                return
+            self.ki_uebersicht()
+            ordner = os.path.join(KI_ORDNER, os.path.basename(os.path.dirname(datei)), os.path.basename(datei)[:-4])
+            os.makedirs(ordner, exist_ok=True)
+            meta = dict(punkt=[float(punkt[0]), float(punkt[1])], feld=feld(*punkt)[0], kameras=n, zeit=time.time(),
+                        darts_auf_board=alle_darts, korrektur=None, kams={})
+            groesse = 0
+            for i, b in bilder.items():
+                m = self.erk[i].m
+                h, w = b.shape[:2]
+                rand = m.board_zu_bild([bpt(235, a) for a in range(0, 360, 10)])
+                x0, y0 = max(0, int(rand[:, 0].min())), max(0, int(rand[:, 1].min()))
+                x1, y1 = min(w, int(rand[:, 0].max()) + 1), min(h, int(rand[:, 1].max()) + 1)
+                if x1 - x0 < 50 or y1 - y0 < 50:
+                    x0, y0, x1, y1 = 0, 0, w, h
+                ref = vorher[i][0]
+                for name, bild in (("vor", ref), ("nach", b)):
+                    f = os.path.join(ordner, f"kam{i}_{name}.jpg")
+                    cv2.imwrite(f, bild[y0:y1, x0:x1], [cv2.IMWRITE_JPEG_QUALITY, 85])
+                    groesse += os.path.getsize(f)
+                spitze = m.board_zu_bild([punkt])[0]
+                andere = m.board_zu_bild(alle_darts) if alle_darts else np.zeros((0, 2))
+                meta["kams"][str(i)] = dict(
+                    ausschnitt=[x0, y0, x1, y1],
+                    spitze_px=[float(spitze[0] - x0), float(spitze[1] - y0)],
+                    erkannt_px=([float(kand_px[i][0] - x0), float(kand_px[i][1] - y0)] if i in kand_px else None),
+                    darts_px=[[float(p[0] - x0), float(p[1] - y0)] for p in andere],
+                    kalibrierung=self.kalib["kameras"].get(str(i), {}),
+                    verdreht=getattr(self, "verdreht", {}).get(i))     # dann stimmt spitze_px dieser Kamera nicht
+            with open(os.path.join(ordner, "meta.json"), "w") as f:
+                json.dump(meta, f)
+            self._ki_anzahl += 1
+            self._ki_bytes += groesse
+        except Exception as e:
+            print("KI-Daten nicht gespeichert:", e)
 
     def _protokoll_datei(self, punkt, zusatz=""):
         """Dateiname fuers Protokollbild; ein Unterordner pro Tag, damit der Ordner uebersichtlich bleibt."""

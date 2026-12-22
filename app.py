@@ -165,6 +165,7 @@ class App:
                      online=self.online.zustand() if self.online else None,
                      ausbullen=self._ausbullen_zustand(), pause=self.pause, gespeichert=self._spielstand_info(),
                      einstellungen=self.einstellungen, rekorde=self.rekorde, licht=self.licht.uebersicht(),
+                     ki=(self.system.ki_uebersicht() if getattr(self, "system", None) is not None and hasattr(self.system, "ki_uebersicht") else None),
                      kameras=self._kamera_info(),
                      handys=sum(1 for t in self.remotes.values() if time.time() - t < 6),
                      ansagen=self.ansage.an, status=dict(
@@ -1451,6 +1452,8 @@ class App:
                 if os.path.isdir(roh):
                     shutil.copytree(roh, ziel[:-4] + "_roh", dirs_exist_ok=True)
                 print(f"Korrektur gemerkt: {d['label']} -> {richtig} ({os.path.basename(ziel)})")
+                import mehrkamera as _mk
+                _mk.korrektur_merken(quelle, d["label"], richtig)
         except Exception as e:
             print("Fehlerbild nicht gespeichert:", e)
 
@@ -1703,7 +1706,7 @@ class App:
                 w = _r.uniform(0, 2 * math.pi)
                 threading.Thread(target=self._bull, args=(round(mm * math.cos(w), 1), round(mm * math.sin(w), 1)),
                                  daemon=True).start()
-            elif typ == "einstellung" and a.get("schluessel") in ("thema", "auto_thema", "musik_quelle", "replay"):
+            elif typ == "einstellung" and a.get("schluessel") in ("thema", "auto_thema", "musik_quelle", "replay", "ki_daten"):
                 self.einstellungen[a["schluessel"]] = a.get("wert")
                 json_speichern(EINSTELLUNGEN, self.einstellungen)
                 if a["schluessel"] == "musik_quelle":
@@ -2339,6 +2342,12 @@ def kamera_schleife(app, indizes=None):
             ereignis = None
             time.sleep(0.5)
         app.kamera_laeuft = bool(system.erk)
+        system.ki_sammeln = bool(app.einstellungen.get("ki_daten"))
+        z = system.zusammenfassung()
+        if z != app.kamera and not app.kamera.startswith("Ohne"):
+            with app.lock:
+                app.kamera = z
+                app._geaendert()
         if ereignis:
             if ereignis[0] == "dart":
                 _, mm, (haupt, alt), n = ereignis[:4]
