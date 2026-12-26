@@ -107,7 +107,8 @@ function themaAnwenden() {
   }
   if (document.documentElement.dataset.thema !== t) document.documentElement.dataset.thema = t;
   // Turnier-Design (WM, Pairs-WM, Karriere-Turniere) auf TV und Handy
-  const d = Z.design && TURNIERE[Z.design] && (!REMOTE || Z.bildschirm === 'spiel') ? Z.design : '';
+  const d = window.tafelDesign && document.getElementById('tafel') ? window.tafelDesign
+    : Z.design && TURNIERE[Z.design] && (!REMOTE || Z.bildschirm === 'spiel') ? Z.design : '';
   if ((document.documentElement.dataset.turnier || '') !== d) {
     if (d) document.documentElement.dataset.turnier = d; else delete document.documentElement.dataset.turnier;
   }

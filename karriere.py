@@ -692,39 +692,175 @@ def _still_simulieren(k):
 
 
 # ------------------------------------------------------------ MC: Erfolge beim Walk-on
-ZAHLWORT = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
+_EINER = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+          "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+_ZEHNER = {2: "twenty", 3: "thirty", 4: "forty", 5: "fifty"}
+
+
+def zahlwort(n):
+    if n < 20:
+        return _EINER[n]
+    z, e = divmod(n, 10)
+    return _ZEHNER.get(z, str(n)) + ("-" + _EINER[e] if e else "")
+
+
+ZAHLWORT = {n: zahlwort(n) for n in range(2, 33)}
+_PROTOUR_NAMEN = {"pc": "Players Championship", "et": "European Tour"}
 
 
 def mc_titel(k, name, pl_abend=False):
     """Bis zu zwei Erfolge fuer die MC-Ansage, z. B. ["the world number one", "the reigning world champion"]."""
     kand = []
     rg = rang(k, name) if (name != k["name"] or k.get("karte")) else 999
+    erg = k["ergebnisse"]
     if rg == 1:
         kand.append((1, "the world number one"))
-    wms = [x for x in k["ergebnisse"] if x.get("id") == "wm"]
+    wms = [x for x in erg if x.get("id") == "wm"]
     if wms and wms[-1]["sieger"] == name:
         kand.append((2, "the reigning world champion"))
-    plos = [x for x in k["ergebnisse"] if x.get("id") == "plo"]
+    plos = [x for x in erg if x.get("id") == "plo"]
     if plos and plos[-1]["sieger"] == name:
         kand.append((3, "the reigning Premier League champion"))
+    # Major-Titel: mehrfach -> "the two-time ...", einmal -> Titelverteidiger ("reigning") oder "former"
     zaehler = {}
-    for x in k["ergebnisse"]:
+    for x in erg:
         if x.get("sieger") == name and x.get("id") in TITEL_NAMEN:
             zaehler[x["id"]] = zaehler.get(x["id"], 0) + 1
-    if zaehler:
-        tid, n = max(zaehler.items(), key=lambda z: (z[1], z[0] == "wm"))
+    for tid, n in sorted(zaehler.items(), key=lambda z: (-z[1], z[0] != "wm")):
+        letzter = [x for x in erg if x.get("id") == tid][-1]
+        tname = TITEL_NAMEN[tid] if tid != "wm" else "world"
         if n >= 2:
-            kand.append((4, f"the {ZAHLWORT.get(n, str(n))}-time {TITEL_NAMEN[tid]} champion"))
+            kand.append((4, f"the {zahlwort(n)}-time {TITEL_NAMEN[tid]} champion"))
+        elif letzter["sieger"] == name:
+            if tid not in ("wm", "plo"):          # die beiden stehen schon oben
+                kand.append((4.5, f"the reigning {tname} champion"))
+        else:
+            kand.append((7, f"the former {tname} champion"))
     if pl_abend and k.get("pl") and name in k["pl"]["teilnehmer"] and pl_tabelle(k)[0] == name and k["pl"]["abend"] > 0:
         kand.append((5, "the Premier League leader"))
     if 2 <= rg <= 8:
-        kand.append((6, f"ranked number {ZAHLWORT[rg]} in the world"))
-    kand.sort()
+        kand.append((6, f"ranked number {zahlwort(rg)} in the world"))
+    elif 9 <= rg <= 32:
+        kand.append((8, f"ranked number {zahlwort(rg)} in the world"))
+    # Pro-Tour-Siege (Players Championships, European Tour), auch ein einzelner
+    for art, p in (("pc", 9), ("et", 9.5)):
+        n = sum(1 for x in erg if x.get("art") == art and x.get("sieger") == name)
+        if n == 1:
+            kand.append((p, f"a {_PROTOUR_NAMEN[art]} winner"))
+        elif n >= 2:
+            kand.append((p, f"a {zahlwort(n)}-time {_PROTOUR_NAMEN[art]} winner"))
+    kand.sort(key=lambda x: x[0])
     titel = [t for _, t in kand]
     # "Weltmeister" schlaegt "zweifacher Weltmeister" nicht doppelt
     if any("time World champion" in t for t in titel) and "the reigning world champion" in titel:
         titel.remove("the reigning world champion")
     return titel[:2]
+
+
+# ------------------------------------------------------------ Volle Ranglisten (live) und Preisgeld
+# Welche Turnierarten in welche Rangliste zaehlen
+ZAEHLT_WELT = ("pc", "et", "major", "wm")
+ZAEHLT_PRO = ("pc", "et")
+GRENZEN_WELT = [(8, "Top 8 · Premier League"), (16, "Top 16 · World Matchplay & World Grand Prix"),
+                (40, "Top 40 · WM-Startplatz"), (64, "Top 64 · Tour Card sicher")]
+GRENZEN_PRO = [(32, "Top 32 · Players Championship Finals")]
+
+
+def _laufend_gesichert(t):
+    """Waehrend eines laufenden Turniers: {name: (sicheres Preisgeld, Status)} fuer alle Teilnehmer."""
+    if not t or t.get("fertig") or t["art"] not in ZAEHLT_WELT:
+        return {}
+    namen = rundennamen(t["feld"]) if not t.get("gruppen") else ["Gruppenphase"] + rundennamen(8)
+    kurz = {"Achtelfinale": "AF", "Viertelfinale": "VF", "Halbfinale": "HF", "Finale": "F", "Gruppenphase": "Gruppe"}
+    versatz = 1 if t.get("gruppen") else 0
+    aus = {}
+    for n in _teilnehmer(t):
+        r = _ausgeschieden_in(t, n)
+        if r is not None:
+            aus[n] = (t["preis"][min(r, len(t["preis"]) - 1)], "raus " + kurz.get(namen[r], namen[r].replace("Runde ", "R")))
+            continue
+        # noch dabei: sicher ist das Geld der Runde, in der er gerade steht
+        r = 0
+        for i, runde in enumerate(t["runden"]):
+            if any(n in (m["a"], m["b"]) for m in runde):
+                r = i + versatz
+        status = "im " + namen[r] if namen[r] in ("Achtelfinale", "Viertelfinale", "Halbfinale", "Finale") else \
+            ("in der Gruppe" if namen[r] == "Gruppenphase" else "in " + namen[r])
+        aus[n] = (t["preis"][min(r, len(t["preis"]) - 1)], status)
+    return aus
+
+
+def volle_rangliste(k, art="welt"):
+    """Ganze Weltrangliste bzw. Pro-Tour-Rangliste, waehrend eines Turniers mit dem schon sicheren Preisgeld."""
+    ich = k["name"]
+    pro = art == "pro"
+    tab = protour_tabelle(k) if pro else tabelle(k)
+    geldfn = protour_geld if pro else geld
+    t = k.get("turnier")
+    gesichert = _laufend_gesichert(t) if t and t["art"] in (ZAEHLT_PRO if pro else ZAEHLT_WELT) else {}
+    if not pro and not k.get("karte"):
+        tab = [n for n in tab if n != ich]
+    live = {n: geldfn(k, n) + gesichert.get(n, (0, ""))[0] for n in tab}
+    if pro:
+        neu = sorted(tab, key=lambda n: (-live[n], -geld(k, n), n))
+    else:
+        neu = sorted(tab, key=lambda n: (-live[n], n))
+    vorher = {n: i + 1 for i, n in enumerate(tab)}
+    zeilen = []
+    for i, n in enumerate(neu):
+        inf = info(k, n) if n != ich else dict(land=k["land"])
+        g = gesichert.get(n)
+        zeilen.append(dict(platz=i + 1, name=n, land=inf.get("land", ""), ich=n == ich, geld=live[n],
+                           plus=g[0] if g else None, status=g[1] if g else ("nicht dabei" if gesichert else ""),
+                           diff=vorher[n] - (i + 1)))
+    return dict(zeilen=zeilen, live=bool(gesichert), turnier=t["name"] if gesichert else None,
+                grenzen=[dict(platz=p, text=tx) for p, tx in (GRENZEN_PRO if pro else GRENZEN_WELT) if p < len(neu)])
+
+
+def _zaehlt_fuer(art):
+    return {"pc": ["Weltrangliste", "Pro Tour"], "et": ["Weltrangliste", "Pro Tour"], "major": ["Weltrangliste"],
+            "wm": ["Weltrangliste"], "ct": ["Challenge-Tour-Rangliste"], "qs": [], "pl": [], "plo": []}.get(art, [])
+
+
+def preisgeld_info(k):
+    """Preisgeld pro Runde fuer das laufende (oder naechste) Turnier, mit deinem Stand."""
+    t = k.get("turnier")
+    ich = k["name"]
+    if t:
+        art, name, preis = t["art"], t["name"], t["preis"]
+        namen = (["Gruppenphase"] + rundennamen(8) if t.get("gruppen") else rundennamen(t["feld"])) + ["Sieg"]
+        erreicht = aktuell = None
+        if t.get("mensch"):
+            r = _ausgeschieden_in(t, ich)
+            if r is not None:
+                erreicht = r
+            else:
+                aktuell = 0
+                versatz = 1 if t.get("gruppen") else 0
+                for i, runde in enumerate(t["runden"]):
+                    if any(ich in (m["a"], m["b"]) for m in runde):
+                        aktuell = i + versatz
+    else:
+        e = aktuelles_event(k)
+        art, name = e["art"], e["name"]
+        if art in ("pc", "et") and not k.get("karte"):
+            art, name, preis = "ct", "Challenge Tour", CHALLENGE["preis"]
+            namen = rundennamen(CHALLENGE["feld"]) + ["Sieg"]
+        else:
+            preis = e["preis"]
+            namen = (["Gruppenphase"] + rundennamen(8) if e.get("gruppen") else rundennamen(e["feld"])) + ["Sieg"]
+        erreicht = aktuell = None
+    if art in ("pl", "plo"):
+        hinweis = "Premier League: Punkte statt Preisgeld (Sieg 5 · Finale 3 · Halbfinale 2)."
+        rund = []
+    elif art == "qs":
+        hinweis = "Q-School: kein Preisgeld. Wer das Halbfinale erreicht, bekommt die Tour Card."
+        rund = []
+    else:
+        hinweis = "Betrag = was du bekommst, wenn du in dieser Runde ausscheidest."
+        rund = [dict(name=n, betrag=preis[min(i, len(preis) - 1)]) for i, n in enumerate(namen)]
+    return dict(turnier=name, art=art, design=design(art, (t or {}).get("id") or aktuelles_event(k).get("id")),
+                zaehlt=_zaehlt_fuer(art), runden=rund, erreicht=erreicht, aktuell=aktuell, hinweis=hinweis)
 
 
 # ------------------------------------------------------------ Anzeige
@@ -853,4 +989,5 @@ def uebersicht(k):
                 ct=sorted(k.get("ct", {}).items(), key=lambda x: -x[1])[:5] if not k.get("karte") else None,
                 ct_geld=k.get("ct", {}).get(ich, 0), meldungen=k.get("meldungen", []), mc_titel=titel_mc,
                 erfolge=[dict(name=n, erreicht=key in k["erfolge"]) for key, n in ERFOLGE], titel=k["titel"],
-                anzahl=len(tabelle(k)))
+                anzahl=len(tabelle(k)), voll=dict(welt=volle_rangliste(k, "welt"), pro=volle_rangliste(k, "pro")),
+                preisgeld=preisgeld_info(k))

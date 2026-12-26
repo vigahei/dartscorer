@@ -120,6 +120,7 @@ function karriereRendern() {
           <div class="chips" style="padding-bottom:10px">${tabs.map(([id, l]) => `<button type="button" class="chip${karTab === id ? ' an' : ''}" data-ktab="${id}">${l}</button>`).join('')}</div>
           <div style="font-size:13px;color:var(--dim);padding-bottom:8px">${unter}</div>
           ${liste}
+          ${k.voll ? `<div style="padding-top:12px;display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="knopf klein" data-kvoll="${karTab === 'pro' ? 'pro' : 'rang'}">${karTab === 'pro' ? 'Ganze Pro-Tour-Rangliste' : 'Ganze Weltrangliste (' + k.voll.welt.zeilen.length + ')'}${k.voll.welt.live ? ' · live' : ''}</button>${k.preisgeld ? '<button type="button" class="knopf klein" data-kvoll="preis">Preisgeld-Übersicht</button>' : ''}</div>` : ''}
           <div style="padding-top:16px;display:flex;gap:8px;flex-wrap:wrap">${k.erfolge.map((e) => `<span class="kar-e${e.erreicht ? ' an' : ''}">${e.erreicht ? '✓ ' : ''}${esc(e.name)}</span>`).join('')}</div>
           ${k.titel.length ? `<div style="padding-top:10px;font-size:14px;color:var(--amber)">${k.titel.length} ${k.titel.length === 1 ? 'Titel' : 'Titel'}: ${Object.entries(k.titel.reduce((o, x) => { const n = x.turnier.replace(/ \d+$/, ''); o[n] = (o[n] || 0) + 1; return o; }, {})).map(([n, z]) => (z > 1 ? z + '× ' : '') + esc(n)).join(' · ')}</div>` : ''}
         </div></div></div></div>`;
@@ -129,6 +130,7 @@ function karriereRendern() {
   b('k-turnier', () => aktion('karriere_turnier'));
   b('k-baum', () => turnierbaumZeigen());
   b('k-einst', () => karriereEinstellungen(k));
+  $app.querySelectorAll('[data-kvoll]').forEach((el) => el.onclick = () => turnierbaumZeigen(el.dataset.kvoll));
   $app.querySelectorAll('[data-ktab]').forEach((el) => el.onclick = () => { karTab = el.dataset.ktab; karriereRendern(); });
   b('k-neu', () => aktion('karriere_setup'));
   b('k-staende', () => aktion('spielstaende', { art: 'karriere' }));
